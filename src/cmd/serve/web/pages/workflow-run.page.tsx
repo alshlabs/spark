@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useRouteParams } from "@alshdavid/rx";
 import {
   cancelWorkflowRun,
+  deleteWorkflowRun,
   getWorkflow,
   getWorkflowRun,
   NotFoundError,
@@ -110,6 +111,18 @@ function WorkflowRunView({ id }: { id: string }) {
     }
   }
 
+  async function remove() {
+    if (!confirm(`Delete this run of "${name ?? "the workflow"}"?`)) {
+      return;
+    }
+    try {
+      await deleteWorkflowRun(id);
+      navigation.navigate("/");
+    } catch (e) {
+      setCancelError((e as Error).message);
+    }
+  }
+
   const status = run?.status;
 
   return (
@@ -127,6 +140,11 @@ function WorkflowRunView({ id }: { id: string }) {
               onClick={cancel}
             >
               {cancelling ? "Cancelling…" : "Cancel"}
+            </button>
+          )}
+          {status && status !== "running" && (
+            <button class="button danger" type="button" onClick={remove}>
+              Delete
             </button>
           )}
         </div>

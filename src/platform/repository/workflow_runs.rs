@@ -160,6 +160,32 @@ pub async fn finish_workflow_run(
   Ok(())
 }
 
+/// Deletes run `id` and its log. Returns whether it was saved.
+pub async fn delete_workflow_run(
+  pool: &SqlitePool,
+  id: &str,
+) -> Result<bool, RepositoryError> {
+  let mut transaction = pool
+    .begin()
+    .await
+    .map_err(RepositoryError::DeleteWorkflowRun)?;
+  sqlx::query("DELETE FROM workflow_run_logs WHERE workflow_run_id = ?")
+    .bind(id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(RepositoryError::DeleteWorkflowRun)?;
+  let result = sqlx::query("DELETE FROM workflow_runs WHERE id = ?")
+    .bind(id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(RepositoryError::DeleteWorkflowRun)?;
+  transaction
+    .commit()
+    .await
+    .map_err(RepositoryError::DeleteWorkflowRun)?;
+  Ok(result.rows_affected() > 0)
+}
+
 /// Run `id` with the graph it started with and the lines of its log after `after_seq`, in order, or
 /// `None` if it is not saved.
 pub async fn get_workflow_run(

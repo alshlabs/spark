@@ -430,6 +430,10 @@ export async function cancelWorkflowRun(id: string): Promise<void> {
   await send("POST", `/api/workflow-runs/${id}/cancel`);
 }
 
+export async function deleteWorkflowRun(id: string): Promise<void> {
+  await send("DELETE", `/api/workflow-runs/${id}`);
+}
+
 /** Workflow run `id` with the lines of its log after line `after`. */
 export async function getWorkflowRun(
   id: string,

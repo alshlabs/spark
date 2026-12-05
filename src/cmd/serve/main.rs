@@ -113,6 +113,10 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   app.post("/api/webhooks/:token", handlers::api_webhooks_token_post);
   app.get("/api/workflow-runs", handlers::api_workflow_runs_get);
   app.get("/api/workflow-runs/:id", handlers::api_workflow_runs_id_get);
+  app.delete(
+    "/api/workflow-runs/:id",
+    handlers::api_workflow_runs_id_delete,
+  );
   app.post(
     "/api/workflow-runs/:id/cancel",
     handlers::api_workflow_runs_id_cancel_post,

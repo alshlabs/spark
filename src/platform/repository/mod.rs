@@ -22,6 +22,7 @@ pub use workflow_runs::WorkflowRunGraph;
 pub use workflow_runs::WorkflowRunLog;
 pub use workflow_runs::WorkflowRunStatus;
 pub use workflow_runs::append_workflow_run_log;
+pub use workflow_runs::delete_workflow_run;
 pub use workflow_runs::fail_interrupted_workflow_runs;
 pub use workflow_runs::finish_workflow_run;
 pub use workflow_runs::get_workflow_run;
@@ -83,6 +84,8 @@ pub enum RepositoryError {
   NodeIdTooLarge(u64),
   #[error("unable to finish workflow run")]
   FinishWorkflowRun(#[source] sqlx::Error),
+  #[error("unable to delete workflow run")]
+  DeleteWorkflowRun(#[source] sqlx::Error),
   #[error("unable to read workflow run")]
   GetWorkflowRun(#[source] sqlx::Error),
   #[error("unable to list workflow runs")]

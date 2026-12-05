@@ -14,6 +14,7 @@ use super::append_workflow_run_log;
 use super::clear_workflow_storage;
 use super::delete_prompt_run;
 use super::delete_workflow_data;
+use super::delete_workflow_run;
 use super::fail_interrupted_workflow_runs;
 use super::finish_workflow_run;
 use super::get_or_create_webhook_token;
@@ -552,6 +553,29 @@ async fn deleting_a_workflow_removes_its_runs_and_their_logs() {
   assert_eq!(get_workflow_run(&db.pool, "run-a", 0).await.unwrap(), None);
   assert_eq!(run_log(&db.pool, "run-b", 0).await.2.len(), 1);
   // A run saved again under a deleted run's id starts a fresh log.
+  insert_workflow_run(&db.pool, "run-a", &workflow("a", "triage"))
+    .await
+    .unwrap();
+  assert_eq!(run_log(&db.pool, "run-a", 0).await.2, []);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn deleting_a_workflow_run_removes_it_and_its_log_once() {
+  let db = TempDb::open().await;
+  for run in ["run-a", "run-b"] {
+    insert_workflow_run(&db.pool, run, &workflow("a", "triage"))
+      .await
+      .unwrap();
+    append_workflow_run_log(&db.pool, run, None, LogLevel::Info, &"hi".into())
+      .await
+      .unwrap();
+  }
+
+  assert!(delete_workflow_run(&db.pool, "run-a").await.unwrap());
+  assert!(!delete_workflow_run(&db.pool, "run-a").await.unwrap());
+  assert_eq!(get_workflow_run(&db.pool, "run-a", 0).await.unwrap(), None);
+  assert_eq!(run_log(&db.pool, "run-b", 0).await.2.len(), 1);
   insert_workflow_run(&db.pool, "run-a", &workflow("a", "triage"))
     .await
     .unwrap();
