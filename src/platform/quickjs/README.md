@@ -115,6 +115,15 @@ dropped, so a script that waits on one must `await` a promise the timer resolves
 against the `execute` timeout. Both return an id, and `clearTimeout(id)`/`clearInterval(id)`
 (interchangeable) cancel it.
 
+### `AbortController`
+
+Scripts get `AbortController` and `AbortSignal` from the web API, without an `EventTarget` base:
+`signal.aborted`, `signal.reason`, `signal.onabort`, `addEventListener("abort", callback)` and
+`removeEventListener` (listeners fire once, `{ once }` is implied), `throwIfAborted()`, and the
+static `AbortSignal.abort(reason)` and `AbortSignal.timeout(ms)`. `abort()` without a reason gives
+an `AbortError`, and `AbortSignal.timeout` a `TimeoutError`; a later `abort()` does nothing. Nothing
+in the engine consumes a signal yet: `fetch` ignores `init.signal`.
+
 ### `$`
 
 Scripts get `$` and `ShellError`, a tagged template modeled on `zx` that runs a program without a
@@ -150,6 +159,7 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `session.storage.getString` … `clear` | Async, as `workflow.storage`. Sent to the `QuickjsBindings::storage_session_*` methods. |
 | `node.skip()`                     | Throws, and makes `execute` return `QuickJsError::Skipped`.          |
 | `fetch`, `Headers`                | See [`fetch`](#fetch).                                               |
+| `AbortController`, `AbortSignal`  | See [`AbortController`](#abortcontroller).                           |
 | `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` | See [Timers](#timers).                         |
 | `$`, `ShellError`                 | See `$` under API.                                                  |
 

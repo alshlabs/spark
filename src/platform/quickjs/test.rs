@@ -678,6 +678,87 @@ async fn set_interval_repeats_until_cleared() {
 }
 
 #[tokio::test]
+async fn abort_controller_aborts_once_and_notifies_listeners() {
+  let code = r#"export default async () => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const heard = [];
+    const listener = (event) => heard.push(["listener", event.type, event.target === signal]);
+    signal.addEventListener("abort", listener);
+    signal.addEventListener("abort", () => heard.push(["removed"]));
+    signal.addEventListener("abort", (event) => heard.push(["baseline", event.type]));
+    signal.removeEventListener("abort", listener);
+    signal.onabort = (event) => heard.push(["onabort", event.currentTarget === signal]);
+    const before = [signal.aborted, signal.reason, signal.throwIfAborted()];
+    controller.abort("stop");
+    controller.abort("again");
+    signal.addEventListener("abort", () => heard.push(["late"]));
+    let thrown;
+    try {
+      signal.throwIfAborted();
+    } catch (error) {
+      thrown = error;
+    }
+    return { heard, before, after: [signal.aborted, signal.reason, thrown] };
+  }"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(
+    output.ok(),
+    Some(json!({
+      "heard": [["removed"], ["baseline", "abort"], ["onabort", true]],
+      "before": [false, null, null],
+      "after": [true, "stop", "stop"],
+    }))
+  );
+}
+
+#[tokio::test]
+async fn abort_signal_factories_produce_aborted_signals() {
+  let code = r#"export default async () => {
+    const unnamed = AbortSignal.abort();
+    const named = AbortSignal.abort("why");
+    const timed = AbortSignal.timeout(5);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return [
+      unnamed.aborted,
+      unnamed.reason.name,
+      named.reason,
+      timed.aborted,
+      timed.reason.name,
+      AbortSignal.timeout(1000).aborted,
+    ];
+  }"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    Some(Duration::from_secs(5)),
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(
+    output.ok(),
+    Some(json!([
+      true,
+      "AbortError",
+      "why",
+      true,
+      "TimeoutError",
+      false
+    ]))
+  );
+}
+
+#[tokio::test]
 async fn shell_runs_the_program_with_one_argument_per_value() {
   let code = r#"export default async () =>
     (await $`printf ${"%s|"} ${"a b"} x${1}y ${["c", 2]}`).stdout"#;

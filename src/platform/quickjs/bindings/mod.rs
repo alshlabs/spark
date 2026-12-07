@@ -1,3 +1,4 @@
+mod abort;
 mod console;
 mod fetch;
 mod node;
@@ -5,6 +6,7 @@ mod shell;
 mod storage;
 mod timers;
 
+pub(crate) use abort::abort;
 pub(crate) use console::console;
 pub(crate) use fetch::fetch;
 pub(crate) use node::node;

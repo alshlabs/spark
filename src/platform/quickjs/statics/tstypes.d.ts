@@ -117,6 +117,35 @@ declare function setInterval<A extends unknown[]>(callback: (...args: A) => void
 /** Cancels a `setInterval`. */
 declare function clearInterval(id?: number): void;
 
+interface AbortSignalEvent {
+  readonly type: "abort";
+  readonly target: AbortSignal;
+  readonly currentTarget: AbortSignal;
+  readonly timeStamp: number;
+}
+
+/** Aborted once by its controller, after which `aborted` stays true and `reason` keeps its value. */
+declare class AbortSignal {
+  readonly aborted: boolean;
+  /** `AbortError` when aborted without one. */
+  readonly reason: any;
+  onabort: ((event: AbortSignalEvent) => void) | null;
+  /** Throws `reason` when aborted. */
+  throwIfAborted(): void;
+  addEventListener(type: "abort", callback: (event: AbortSignalEvent) => void): void;
+  removeEventListener(type: "abort", callback: (event: AbortSignalEvent) => void): void;
+  /** A signal that is already aborted with `reason`. */
+  static abort(reason?: any): AbortSignal;
+  /** A signal aborted with a `TimeoutError` after `ms` milliseconds, unless the script stops first. */
+  static timeout(ms: number): AbortSignal;
+}
+
+declare class AbortController {
+  readonly signal: AbortSignal;
+  /** Aborts `signal`; later calls do nothing. */
+  abort(reason?: any): void;
+}
+
 type ShellArg = string | number | (string | number)[];
 
 interface ShellOptions {
