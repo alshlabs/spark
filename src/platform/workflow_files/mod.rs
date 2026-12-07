@@ -7,6 +7,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
+/// Type of a node that starts a run when its webhook is called.
+pub const TRIGGER_WEBHOOK: &str = "trigger_webhook";
 /// Type of a node that runs a prompt through an agent harness.
 pub const AGENT_HARNESS: &str = "agent_harness";
 /// Type of a node whose code runs once per input.

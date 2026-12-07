@@ -1,6 +1,5 @@
 use super::HandlerContext;
 use super::WorkflowResponse;
-use crate::platform::repository;
 use crate::platform::workflow_files;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowLink;
@@ -14,7 +13,7 @@ struct WorkflowRequest {
   links: Vec<WorkflowLink>,
 }
 
-/// Replaces the name, nodes and links of the workflow and returns it with its webhook token.
+/// Replaces the name, nodes and links of the workflow and returns it with its webhook tokens.
 pub async fn api_workflows_id_patch(
   mut req: uhttp::Request,
   res: uhttp::Response,
@@ -50,9 +49,7 @@ pub async fn api_workflows_id_patch(
   if !workflow_files::update(&workflows_dir, &workflow).await? {
     return res.status(404).json(unknown());
   }
-  let webhook_token = repository::get_or_create_webhook_token(&db, &workflow.id).await?;
-  res.status(200).json(WorkflowResponse {
-    workflow,
-    webhook_token,
-  })
+  res
+    .status(200)
+    .json(WorkflowResponse::new(&db, workflow).await?)
 }

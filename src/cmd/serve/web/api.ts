@@ -120,8 +120,8 @@ export type NewWorkflow = {
 
 export type Workflow = NewWorkflow & {
   id: string;
-  /** Secret addressing the workflow's webhook; distinct from `id`. */
-  webhook_token: string;
+  /** Secret addressing each webhook trigger node's webhook, by node id; distinct from `id`. */
+  webhook_tokens: Record<number, string>;
 };
 
 export type ContentBlock =
@@ -344,7 +344,7 @@ export async function listWorkflows(): Promise<(Workflow | BrokenWorkflow)[]> {
   return json.workflows;
 }
 
-/** Saves a new workflow, draft or not, and returns it with its webhook token. */
+/** Saves a new workflow, draft or not, and returns it with its webhook tokens. */
 export async function createWorkflow(workflow: NewWorkflow): Promise<Workflow> {
   const res = await send("POST", "/api/workflows", workflow);
   return res.json();

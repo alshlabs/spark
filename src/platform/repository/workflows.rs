@@ -30,7 +30,7 @@ pub async fn delete_workflow_data(
     .execute(&mut *transaction)
     .await
     .map_err(RepositoryError::DeleteWorkflow)?;
-  sqlx::query("DELETE FROM workflow_webhooks WHERE workflow_id = ?")
+  sqlx::query("DELETE FROM workflow_webhook_triggers WHERE workflow_id = ?")
     .bind(id)
     .execute(&mut *transaction)
     .await

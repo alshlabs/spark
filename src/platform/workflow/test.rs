@@ -149,7 +149,7 @@ async fn run<H: Host>(
   host: H,
 ) -> Result<(), RunError> {
   let db = TempDb::open().await;
-  let result = plan(workflow)
+  let result = plan(workflow, 1)
     .unwrap()
     .run(
       event(),
@@ -393,6 +393,30 @@ fn rejects_a_model_api_node_without_an_api() {
 }
 
 #[test]
+fn runs_only_the_nodes_the_given_trigger_leads_to() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      node(2, "agent_harness"),
+      node(3, "trigger_webhook"),
+      node(4, "agent_harness"),
+    ]),
+    serde_json::json!([link(1, 2), link(3, 4)]),
+  );
+
+  for (trigger, prompt) in [(1, 2), (3, 4)] {
+    assert_eq!(
+      plan(&workflow, trigger)
+        .unwrap()
+        .prompts()
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>(),
+      vec![prompt]
+    );
+  }
+}
+
+#[test]
 fn ignores_nodes_the_trigger_does_not_lead_to() {
   let workflow = workflow(
     serde_json::json!([
@@ -406,7 +430,7 @@ fn ignores_nodes_the_trigger_does_not_lead_to() {
   );
 
   assert_eq!(
-    plan(&workflow)
+    plan(&workflow, 1)
       .unwrap()
       .prompts()
       .map(|(id, _)| id)
@@ -526,12 +550,12 @@ fn rejects_workflows_that_cannot_run() {
     (
       serde_json::json!([node(2, "agent_harness")]),
       serde_json::json!([]),
-      PlanError::NoTrigger,
+      PlanError::NotATrigger(1),
     ),
     (
-      serde_json::json!([node(1, "trigger_webhook"), node(2, "trigger_webhook")]),
+      serde_json::json!([node(1, "agent_harness")]),
       serde_json::json!([]),
-      PlanError::MultipleTriggers,
+      PlanError::NotATrigger(1),
     ),
     (
       serde_json::json!([node(1, "trigger_webhook"), node(1, "agent_harness")]),
@@ -912,7 +936,7 @@ fn assert_rejects(
 ) {
   for (nodes, links, error) in cases {
     assert_eq!(
-      plan(&workflow(nodes, links)).unwrap_err().to_string(),
+      plan(&workflow(nodes, links), 1).unwrap_err().to_string(),
       error.to_string()
     );
   }
@@ -976,7 +1000,7 @@ async fn typescript_shares_the_workflow_and_session_storage() {
   let host = FakeHost::default();
   for _ in 0..2 {
     assert!(
-      plan(&workflow)
+      plan(&workflow, 1)
         .unwrap()
         .run(
           event(),
@@ -1030,7 +1054,7 @@ async fn typescript_reads_the_env() {
   };
   let db = TempDb::open().await;
   let host = FakeHost::default();
-  let result = plan(&workflow)
+  let result = plan(&workflow, 1)
     .unwrap()
     .run(
       event(),
@@ -1066,7 +1090,7 @@ async fn typescript_shell_commands_get_the_env() {
   };
   let db = TempDb::open().await;
   let host = FakeHost::default();
-  let result = plan(&workflow)
+  let result = plan(&workflow, 1)
     .unwrap()
     .run(
       event(),
@@ -1106,7 +1130,7 @@ async fn keeps_storage_written_before_typescript_throws() {
     .unwrap();
 
   assert!(matches!(
-    plan(&workflow)
+    plan(&workflow, 1)
       .unwrap()
       .run(
         event(),
@@ -1995,7 +2019,7 @@ async fn stops_the_run_before_the_next_node_once_cancelled() {
   };
   let db = TempDb::open().await;
 
-  let result = plan(&workflow)
+  let result = plan(&workflow, 1)
     .unwrap()
     .run(
       event(),

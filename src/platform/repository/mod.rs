@@ -33,7 +33,7 @@ pub use workflow_storage::get_workflow_storage_item;
 pub use workflow_storage::remove_workflow_storage_item;
 pub use workflow_storage::set_workflow_storage_item;
 pub use workflow_webhooks::get_or_create_webhook_token;
-pub use workflow_webhooks::get_workflow_id_by_webhook_token;
+pub use workflow_webhooks::get_webhook_trigger_by_token;
 pub use workflows::delete_workflow_data;
 
 /// Failure to open or query the Spark database.

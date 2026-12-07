@@ -60,6 +60,21 @@
   margin-top: 10px;
 }
 
+.workflow-sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.workflow-sidebar-heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .workflow-webhook-body {
   font-family: ui-monospace, monospace;
   font-size: 12px;

@@ -1,7 +1,6 @@
 use super::HandlerContext;
 use super::WorkflowResponse;
 use super::error_chain;
-use crate::platform::repository;
 use crate::platform::workflow_files;
 use crate::platform::workflow_files::BrokenWorkflow;
 
@@ -22,11 +21,9 @@ pub async fn api_workflows_get(
         continue;
       }
     };
-    let webhook_token = repository::get_or_create_webhook_token(&db, &workflow.id).await?;
-    workflows.push(serde_json::to_value(WorkflowResponse {
-      workflow,
-      webhook_token,
-    })?);
+    workflows.push(serde_json::to_value(
+      WorkflowResponse::new(&db, workflow).await?,
+    )?);
   }
   res
     .status(200)

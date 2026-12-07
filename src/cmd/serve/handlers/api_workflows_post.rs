@@ -1,6 +1,5 @@
 use super::HandlerContext;
 use super::WorkflowResponse;
-use crate::platform::repository;
 use crate::platform::workflow_files;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowLink;
@@ -14,7 +13,7 @@ struct WorkflowRequest {
   links: Vec<WorkflowLink>,
 }
 
-/// Saves a new workflow, draft or not, with a fresh webhook token, then returns it.
+/// Saves a new workflow, draft or not, then returns it with a fresh token for each webhook trigger.
 pub async fn api_workflows_post(
   mut req: uhttp::Request,
   res: uhttp::Response,
@@ -39,9 +38,7 @@ pub async fn api_workflows_post(
   };
 
   workflow_files::create(&workflows_dir, &workflow).await?;
-  let webhook_token = repository::get_or_create_webhook_token(&db, &workflow.id).await?;
-  res.status(201).json(WorkflowResponse {
-    workflow,
-    webhook_token,
-  })
+  res
+    .status(201)
+    .json(WorkflowResponse::new(&db, workflow).await?)
 }

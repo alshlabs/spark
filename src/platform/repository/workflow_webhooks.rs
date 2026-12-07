@@ -5,9 +5,11 @@ use super::RepositoryError;
 
 pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
   sqlx::query(
-    "CREATE TABLE IF NOT EXISTS workflow_webhooks (
-      workflow_id TEXT PRIMARY KEY NOT NULL,
-      token TEXT NOT NULL UNIQUE
+    "CREATE TABLE IF NOT EXISTS workflow_webhook_triggers (
+      workflow_id TEXT NOT NULL,
+      node_id INTEGER NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      PRIMARY KEY (workflow_id, node_id)
     )",
   )
   .execute(pool)
@@ -24,30 +26,40 @@ pub(super) fn new_token() -> Result<String, RepositoryError> {
   Ok(hex::encode(bytes))
 }
 
-/// The workflow's webhook token, creating one the first time it is asked for.
+/// The token of the workflow's webhook trigger node `node_id`, creating one the first time it is
+/// asked for.
 pub async fn get_or_create_webhook_token(
   pool: &SqlitePool,
   workflow_id: &str,
+  node_id: u64,
 ) -> Result<String, RepositoryError> {
-  sqlx::query("INSERT OR IGNORE INTO workflow_webhooks (workflow_id, token) VALUES (?, ?)")
-    .bind(workflow_id)
-    .bind(new_token()?)
-    .execute(pool)
-    .await
-    .map_err(RepositoryError::SaveWebhookToken)?;
-  sqlx::query_scalar("SELECT token FROM workflow_webhooks WHERE workflow_id = ?")
-    .bind(workflow_id)
-    .fetch_one(pool)
-    .await
-    .map_err(RepositoryError::GetWebhookToken)
+  let node_id = i64::try_from(node_id).map_err(|_| RepositoryError::NodeIdTooLarge(node_id))?;
+  sqlx::query(
+    "INSERT OR IGNORE INTO workflow_webhook_triggers (workflow_id, node_id, token) VALUES (?, ?, ?)",
+  )
+  .bind(workflow_id)
+  .bind(node_id)
+  .bind(new_token()?)
+  .execute(pool)
+  .await
+  .map_err(RepositoryError::SaveWebhookToken)?;
+  sqlx::query_scalar(
+    "SELECT token FROM workflow_webhook_triggers WHERE workflow_id = ? AND node_id = ?",
+  )
+  .bind(workflow_id)
+  .bind(node_id)
+  .fetch_one(pool)
+  .await
+  .map_err(RepositoryError::GetWebhookToken)
 }
 
-/// The id of the workflow `token` addresses, or `None` if no workflow has it.
-pub async fn get_workflow_id_by_webhook_token(
+/// The id of the workflow and of the trigger node `token` addresses, or `None` if no trigger has
+/// it.
+pub async fn get_webhook_trigger_by_token(
   pool: &SqlitePool,
   token: &str,
-) -> Result<Option<String>, RepositoryError> {
-  sqlx::query_scalar("SELECT workflow_id FROM workflow_webhooks WHERE token = ?")
+) -> Result<Option<(String, u64)>, RepositoryError> {
+  sqlx::query_as("SELECT workflow_id, node_id FROM workflow_webhook_triggers WHERE token = ?")
     .bind(token)
     .fetch_optional(pool)
     .await

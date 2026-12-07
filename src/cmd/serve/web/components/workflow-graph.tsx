@@ -33,6 +33,9 @@ import type {
 /** The part of a workflow the graph edits. */
 export type WorkflowGraphContent = Pick<NewWorkflow, "nodes" | "links">;
 
+/** A webhook trigger node as the graph shows it. */
+export type WebhookTrigger = { id: number; title: string };
+
 class WebhookTriggerNode extends LGraphNode {
   static override title = "Trigger (Webhook)";
 
@@ -704,8 +707,8 @@ class LoopNode extends LGraphNode {
 
 // Saved node types, and the litegraph types that are also their place in the add-node menu
 const NODE_TYPES = {
-  trigger_webhook: "Triggers/Trigger (Webhook)",
-  trigger_cron: "Triggers/Trigger (Cron)",
+  trigger_webhook: "Triggers/Webhook",
+  trigger_cron: "Triggers/Cron",
   text: "Inputs/Text",
   typescript_simple: "Processing/TypeScript (Simple)",
   typescript: "Processing/TypeScript",
@@ -731,12 +734,6 @@ LiteGraph.registerNodeType(NODE_TYPES.loop, LoopNode);
 LiteGraph.registerNodeType(NODE_TYPES.agent_harness, AgentHarnessNode);
 LiteGraph.registerNodeType(NODE_TYPES.model_api, ModelApiNode);
 LiteGraph.registerNodeType(NODE_TYPES.debug_log, DebugLogNode);
-
-const TRIGGER_NODES = [WebhookTriggerNode, CronTriggerNode];
-
-function isTrigger(node: LGraphNode): boolean {
-  return TRIGGER_NODES.some((trigger) => node instanceof trigger);
-}
 
 // Dropping a link on empty space opens a menu to add a node connected to it
 LiteGraph.release_link_on_empty_shows_menu = true;
@@ -866,17 +863,19 @@ function read(graph: LGraph): WorkflowGraphContent {
 const ACTIVE_OUTLINE = { color: "#e53935", lineWidth: 4, padding: 8 };
 
 /**
- * Litegraph node editor filling its container, showing `initial` or else a lone webhook trigger,
- * with the nodes whose ids are in `active` outlined in red.
+ * Litegraph node editor filling its container, showing `initial` or else an empty graph, with the
+ * nodes whose ids are in `active` outlined in red.
  * Sets `reader` to a function returning the graph as it is now, and `titles` to one returning a
  * node's title by id. With `readOnly` the graph can be panned and zoomed but not edited. Calls
- * `onLoad` once its nodes are added.
+ * `onLoad` once its nodes are added, and `onWebhookTriggers` with the webhook trigger nodes, in the
+ * order they were added, once loaded and whenever the graph changes.
  */
 export function WorkflowGraph({
   initial,
   active,
   readOnly,
   onLoad,
+  onWebhookTriggers,
   reader,
   titles,
 }: {
@@ -884,6 +883,7 @@ export function WorkflowGraph({
   active?: ReadonlySet<number>;
   readOnly?: boolean;
   onLoad?: () => void;
+  onWebhookTriggers?: (triggers: WebhookTrigger[]) => void;
   reader?: RefObject<(() => WorkflowGraphContent) | undefined>;
   titles?: RefObject<((id: number) => string | undefined) | undefined>;
 }) {
@@ -892,6 +892,8 @@ export function WorkflowGraph({
   const graphCanvasRef = useRef<LGraphCanvas>(undefined);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const onWebhookTriggersRef = useRef(onWebhookTriggers);
+  onWebhookTriggersRef.current = onWebhookTriggers;
 
   useEffect(() => graphCanvasRef.current?.setDirty(true), [active]);
 
@@ -938,7 +940,6 @@ export function WorkflowGraph({
       }
     };
 
-    const height = container.current.clientHeight;
     // Nodes are added once harnesses load, so a loaded Agent Harness node can list its harness's models
     Promise.all([
       listHarnesses()
@@ -975,35 +976,22 @@ export function WorkflowGraph({
             if (node instanceof TextareaNode) node.textarea.readOnly = true;
           }
         }
-      } else {
-        const trigger = LiteGraph.createNode(NODE_TYPES.trigger_webhook);
-        if (trigger) {
-          // pos is the top of the node's body; its title bar sits above it
-          trigger.pos = [
-            40,
-            (height - trigger.size[1] + LiteGraph.NODE_TITLE_HEIGHT) / 2,
-          ];
-          graph.add(trigger);
-        }
       }
-      // A workflow has one trigger: triggers leave the add menu while the graph has one, and a
-      // second added another way (search box, paste, clone) is taken out again. Set up after
-      // loading so a saved draft with several triggers loads as it was saved.
-      const syncTriggerMenu = () => {
-        const hidden = graph.nodes.some(isTrigger);
-        for (const trigger of TRIGGER_NODES) trigger.skip_list = hidden;
-      };
-      syncTriggerMenu();
+      // Titles change without adding or removing a node, so every change re-reports them
+      const reportWebhookTriggers = () =>
+        onWebhookTriggersRef.current?.(
+          graph.nodes
+            .filter((node) => node instanceof WebhookTriggerNode)
+            .map((node) => ({ id: Number(node.id), title: node.title })),
+        );
+      reportWebhookTriggers();
       graph.nodes.forEach(outlineWhenActive);
       graph.onNodeAdded = (node) => {
         outlineWhenActive(node);
-        if (isTrigger(node) && graph.nodes.find(isTrigger) !== node) {
-          // Deferred so whatever added it (e.g. a paste wiring up links) finishes first
-          queueMicrotask(() => graph.remove(node));
-        }
-        syncTriggerMenu();
+        reportWebhookTriggers();
       };
-      graph.onNodeRemoved = syncTriggerMenu;
+      graph.onNodeRemoved = reportWebhookTriggers;
+      graph.onAfterChange = reportWebhookTriggers;
       onLoad?.();
     });
 

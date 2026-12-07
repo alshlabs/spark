@@ -32,6 +32,7 @@ use crate::platform::workflow::Log;
 use crate::platform::workflow::ModelApiCall;
 use crate::platform::workflow::RunError;
 use crate::platform::workflow_files;
+use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowFilesError;
 
@@ -178,8 +179,8 @@ impl workflow::Host for PromptHost {
   }
 }
 
-/// Starts a run of the workflow the token addresses, with the request as its event, and responds
-/// with the run's id while it goes on in the background.
+/// Starts a run of the workflow from the webhook trigger node the token addresses, with the request
+/// as its event, and responds with the run's id while it goes on in the background.
 ///
 /// A `concurrency_key` query parameter cancels the running run of this workflow with the same key,
 /// and this run starts once that one has stopped.
@@ -224,13 +225,21 @@ pub async fn api_webhooks_token_post(
   }
 
   let unknown = || serde_json::json!({ "error": "unknown webhook" });
-  let Some(workflow_id) = repository::get_workflow_id_by_webhook_token(&ctx.db, token).await?
+  let Some((workflow_id, trigger)) =
+    repository::get_webhook_trigger_by_token(&ctx.db, token).await?
   else {
     return res.status(404).json(unknown());
   };
   let workflow = match workflow_files::get(&ctx.workflows_dir, &workflow_id).await {
-    Ok(Some(workflow)) => workflow,
-    Ok(None) => return res.status(404).json(unknown()),
+    Ok(Some(workflow))
+      if workflow
+        .nodes
+        .iter()
+        .any(|node| node.id == trigger && node.kind == TRIGGER_WEBHOOK) =>
+    {
+      workflow
+    }
+    Ok(_) => return res.status(404).json(unknown()),
     Err(error @ WorkflowFilesError::Decode { .. }) => {
       return res
         .status(422)
@@ -271,7 +280,7 @@ pub async fn api_webhooks_token_post(
   let workflow_runs = Arc::clone(&ctx.workflow_runs);
   let id = workflow_run_id.clone();
   ctx.runs.clone().spawn(async move {
-    execute(ctx, workflow, id.clone(), event, claim, cancel).await;
+    execute(ctx, workflow, trigger, id.clone(), event, claim, cancel).await;
     workflow_runs.lock().remove(&id);
   });
   res
@@ -421,13 +430,14 @@ fn event(
   })
 }
 
-/// Waits for the run this one replaced to stop, then plans the workflow, checks every Agent Harness
-/// against the configured harnesses, and runs it until no node is running, a node fails, or the run
-/// is cancelled. Logs what goes wrong, cancels the prompt still going when the run is cancelled, and
+/// Waits for the run this one replaced to stop, then plans the workflow from `trigger`, checks every
+/// Agent Harness against the configured harnesses, and runs it until no node is running, a node
+/// fails, or the run is cancelled. Logs what goes wrong, cancels the prompt still going when the run is cancelled, and
 /// finishes the run.
 async fn execute(
   ctx: HandlerContext,
   workflow: Workflow,
+  trigger: u64,
   workflow_run_id: String,
   event: serde_json::Value,
   claim: Option<Claim>,
@@ -437,7 +447,7 @@ async fn execute(
     finish(&ctx, &workflow_run_id, WorkflowRunStatus::Cancelled).await;
     return;
   }
-  let plan = match workflow::plan(&workflow) {
+  let plan = match workflow::plan(&workflow, trigger) {
     Ok(plan) => plan,
     Err(error) => {
       end(

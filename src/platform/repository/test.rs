@@ -6,6 +6,7 @@ use sqlx::SqlitePool;
 use super::LogLevel;
 use super::NewPromptRun;
 use super::PromptRunSummary;
+use super::RepositoryError;
 use super::WorkflowRun;
 use super::WorkflowRunGraph;
 use super::WorkflowRunLog;
@@ -19,7 +20,7 @@ use super::fail_interrupted_workflow_runs;
 use super::finish_workflow_run;
 use super::get_or_create_webhook_token;
 use super::get_prompt_run_events;
-use super::get_workflow_id_by_webhook_token;
+use super::get_webhook_trigger_by_token;
 use super::get_workflow_run;
 use super::get_workflow_storage_item;
 use super::insert_prompt_run;
@@ -255,24 +256,24 @@ fn workflow(
 }
 
 #[tokio::test]
-async fn saving_a_workflow_gives_it_a_webhook_token() {
+async fn a_webhook_trigger_keeps_its_token() {
   let db = TempDb::open().await;
-  let token = get_or_create_webhook_token(&db.pool, "a").await.unwrap();
+  let token = get_or_create_webhook_token(&db.pool, "a", 1).await.unwrap();
 
   assert_eq!(token.len(), 64);
   assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
   assert_eq!(
-    get_or_create_webhook_token(&db.pool, "a").await.unwrap(),
+    get_or_create_webhook_token(&db.pool, "a", 1).await.unwrap(),
     token
   );
   assert_eq!(
-    get_workflow_id_by_webhook_token(&db.pool, &token)
+    get_webhook_trigger_by_token(&db.pool, &token)
       .await
       .unwrap(),
-    Some("a".to_owned())
+    Some(("a".to_owned(), 1))
   );
   assert_eq!(
-    get_workflow_id_by_webhook_token(&db.pool, "missing")
+    get_webhook_trigger_by_token(&db.pool, "missing")
       .await
       .unwrap(),
     None
@@ -281,46 +282,40 @@ async fn saving_a_workflow_gives_it_a_webhook_token() {
 }
 
 #[tokio::test]
-async fn workflows_get_different_webhook_tokens() {
+async fn webhook_triggers_get_different_tokens() {
   let db = TempDb::open().await;
+  let a1 = get_or_create_webhook_token(&db.pool, "a", 1).await.unwrap();
+  let a2 = get_or_create_webhook_token(&db.pool, "a", 2).await.unwrap();
+  let b1 = get_or_create_webhook_token(&db.pool, "b", 1).await.unwrap();
 
-  assert_ne!(
-    get_or_create_webhook_token(&db.pool, "a").await.unwrap(),
-    get_or_create_webhook_token(&db.pool, "b").await.unwrap()
+  assert_ne!(a1, a2);
+  assert_ne!(a1, b1);
+  assert_eq!(
+    get_webhook_trigger_by_token(&db.pool, &a2).await.unwrap(),
+    Some(("a".to_owned(), 2))
   );
   db.remove().await;
 }
 
 #[tokio::test]
-async fn a_webhook_token_is_created_for_a_workflow_not_in_the_database() {
+async fn a_webhook_token_is_rejected_for_a_node_id_too_large_to_save() {
   let db = TempDb::open().await;
-  let token = get_or_create_webhook_token(&db.pool, "on-disk")
-    .await
-    .unwrap();
 
-  assert_eq!(
-    get_or_create_webhook_token(&db.pool, "on-disk")
-      .await
-      .unwrap(),
-    token
-  );
-  assert_eq!(
-    get_workflow_id_by_webhook_token(&db.pool, &token)
-      .await
-      .unwrap(),
-    Some("on-disk".to_owned())
-  );
+  assert!(matches!(
+    get_or_create_webhook_token(&db.pool, "a", u64::MAX).await,
+    Err(RepositoryError::NodeIdTooLarge(u64::MAX))
+  ));
   db.remove().await;
 }
 
 #[tokio::test]
 async fn deleting_a_workflow_removes_its_webhook_token() {
   let db = TempDb::open().await;
-  let token = get_or_create_webhook_token(&db.pool, "a").await.unwrap();
+  let token = get_or_create_webhook_token(&db.pool, "a", 1).await.unwrap();
 
   delete_workflow_data(&db.pool, "a").await.unwrap();
   assert_eq!(
-    get_workflow_id_by_webhook_token(&db.pool, &token)
+    get_webhook_trigger_by_token(&db.pool, &token)
       .await
       .unwrap(),
     None

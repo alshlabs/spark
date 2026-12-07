@@ -29,6 +29,7 @@ mod api_workflows_id_get;
 mod api_workflows_id_patch;
 mod api_workflows_post;
 
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -68,7 +69,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::cmd::serve::config::LoadedConfig;
 use crate::platform::prompt_stream::PromptStream;
+use crate::platform::repository;
+use crate::platform::repository::RepositoryError;
 use crate::platform::workflow::ConcurrencyKeys;
+use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowFilesError;
 
@@ -105,10 +109,30 @@ fn error_chain(error: WorkflowFilesError) -> String {
   format!("{:#}", anyhow::Error::from(error))
 }
 
-/// A workflow as the API returns it: with its webhook token, which is stored apart from it.
+/// A workflow as the API returns it: with the token of each webhook trigger node by node id, which
+/// are stored apart from it.
 #[derive(serde::Serialize)]
 struct WorkflowResponse {
   #[serde(flatten)]
   workflow: Workflow,
-  webhook_token: String,
+  webhook_tokens: BTreeMap<u64, String>,
+}
+
+impl WorkflowResponse {
+  async fn new(
+    db: &sqlx::SqlitePool,
+    workflow: Workflow,
+  ) -> Result<Self, RepositoryError> {
+    let mut webhook_tokens = BTreeMap::new();
+    for node in &workflow.nodes {
+      if node.kind == TRIGGER_WEBHOOK {
+        let token = repository::get_or_create_webhook_token(db, &workflow.id, node.id).await?;
+        webhook_tokens.insert(node.id, token);
+      }
+    }
+    Ok(Self {
+      workflow,
+      webhook_tokens,
+    })
+  }
 }

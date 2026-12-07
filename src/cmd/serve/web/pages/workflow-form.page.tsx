@@ -1,4 +1,4 @@
-import { Fragment, h } from "preact";
+import { h } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useRouteParams } from "@alshdavid/rx";
 import {
@@ -18,7 +18,10 @@ import type {
 import { AppLayout, PageHeader } from "../components/app-layout.tsx";
 import { WorkflowIcon } from "../components/icons.tsx";
 import { WorkflowGraph } from "../components/workflow-graph.tsx";
-import type { WorkflowGraphContent } from "../components/workflow-graph.tsx";
+import type {
+  WebhookTrigger,
+  WorkflowGraphContent,
+} from "../components/workflow-graph.tsx";
 import { WorkflowRunLog } from "../components/workflow-run-log.tsx";
 
 export function WorkflowNewPage() {
@@ -93,10 +96,13 @@ function WorkflowForm({
   const [error, setError] = useState<string>();
   const reader = useRef<() => WorkflowGraphContent>(undefined);
   const titles = useRef<(id: number) => string | undefined>(undefined);
-  const [webhookBody, setWebhookBody] = useState("");
-  const [triggering, setTriggering] = useState(false);
+  const [webhookTriggers, setWebhookTriggers] = useState<WebhookTrigger[]>([]);
+  const [webhookBodies, setWebhookBodies] = useState<Record<number, string>>(
+    {},
+  );
+  const [triggering, setTriggering] = useState<number>();
   const [triggered, setTriggered] = useState<
-    { runId: string } | { error: string }
+    { node: number } & ({ runId: string } | { error: string })
   >();
   const [activeNodes, setActiveNodes] = useState<ReadonlySet<number>>();
   const [run, setRun] = useState<{
@@ -140,15 +146,16 @@ function WorkflowForm({
     };
   }, [watchedRunId]);
 
-  async function trigger(token: string) {
-    setTriggering(true);
+  async function trigger(node: number, token: string) {
+    setTriggering(node);
     setTriggered(undefined);
     try {
-      setTriggered({ runId: await triggerWebhook(token, webhookBody) });
+      const runId = await triggerWebhook(token, webhookBodies[node] ?? "");
+      setTriggered({ node, runId });
     } catch (e) {
-      setTriggered({ error: (e as Error).message });
+      setTriggered({ node, error: (e as Error).message });
     } finally {
-      setTriggering(false);
+      setTriggering(undefined);
     }
   }
 
@@ -223,6 +230,7 @@ function WorkflowForm({
               active={activeNodes}
               reader={reader}
               titles={titles}
+              onWebhookTriggers={setWebhookTriggers}
             />
           ) : (
             <div class="workflow-graph" />
@@ -249,47 +257,64 @@ function WorkflowForm({
             value={name}
             onInput={(e) => setName(e.currentTarget.value)}
           />
-          {initial && (
-            <>
-              <label class="workflow-sidebar-label" for="workflow-webhook">
-                Webhook URL
-              </label>
-              <input
-                id="workflow-webhook"
-                readOnly
-                value={`${location.origin}/api/webhooks/${initial.webhook_token}`}
-                onFocus={(e) => e.currentTarget.select()}
-              />
-              <label class="workflow-sidebar-label" for="workflow-webhook-body">
-                Webhook body
-              </label>
-              <textarea
-                id="workflow-webhook-body"
-                class="workflow-webhook-body"
-                rows={8}
-                spellcheck={false}
-                placeholder='{ "hello": "world" }'
-                value={webhookBody}
-                onInput={(e) => setWebhookBody(e.currentTarget.value)}
-              />
-              <button
-                class="button"
-                type="button"
-                disabled={triggering}
-                onClick={() => trigger(initial.webhook_token)}
-              >
-                {triggering ? "Triggering…" : "Trigger webhook"}
-              </button>
-              {triggered &&
-                ("runId" in triggered ? (
-                  <p class="workflow-webhook-result">
-                    Started workflow run {triggered.runId}
-                  </p>
-                ) : (
-                  <p class="banner error">{triggered.error}</p>
-                ))}
-            </>
-          )}
+          {webhookTriggers.map(({ id, title }) => {
+            const token = initial?.webhook_tokens[id];
+            const result = triggered?.node === id ? triggered : undefined;
+            return (
+              <section key={id} class="workflow-sidebar-section">
+                <h3 class="workflow-sidebar-heading">{title}</h3>
+                <label
+                  class="workflow-sidebar-label"
+                  for={`workflow-webhook-${id}`}
+                >
+                  Webhook URL
+                </label>
+                <input
+                  id={`workflow-webhook-${id}`}
+                  readOnly
+                  placeholder="Save to get a URL"
+                  value={
+                    token ? `${location.origin}/api/webhooks/${token}` : ""
+                  }
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <label
+                  class="workflow-sidebar-label"
+                  for={`workflow-webhook-body-${id}`}
+                >
+                  Webhook body
+                </label>
+                <textarea
+                  id={`workflow-webhook-body-${id}`}
+                  class="workflow-webhook-body"
+                  rows={8}
+                  spellcheck={false}
+                  placeholder='{ "hello": "world" }'
+                  value={webhookBodies[id] ?? ""}
+                  onInput={(e) => {
+                    const body = e.currentTarget.value;
+                    setWebhookBodies((bodies) => ({ ...bodies, [id]: body }));
+                  }}
+                />
+                <button
+                  class="button"
+                  type="button"
+                  disabled={!token || triggering !== undefined}
+                  onClick={() => token && trigger(id, token)}
+                >
+                  {triggering === id ? "Triggering…" : "Trigger webhook"}
+                </button>
+                {result &&
+                  ("runId" in result ? (
+                    <p class="workflow-webhook-result">
+                      Started workflow run {result.runId}
+                    </p>
+                  ) : (
+                    <p class="banner error">{result.error}</p>
+                  ))}
+              </section>
+            );
+          })}
         </form>
       </div>
     </AppLayout>

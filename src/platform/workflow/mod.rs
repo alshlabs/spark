@@ -26,13 +26,13 @@ use crate::platform::repository::RepositoryError;
 use crate::platform::workflow_files::AGENT_HARNESS;
 use crate::platform::workflow_files::TEXT;
 use crate::platform::workflow_files::TEXT_HANDLEBARS;
+use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::TYPESCRIPT;
 use crate::platform::workflow_files::TYPESCRIPT_SIMPLE;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowLink;
 use crate::platform::workflow_files::WorkflowNode;
 
-const TRIGGER_WEBHOOK: &str = "trigger_webhook";
 const MODEL_API: &str = "model_api";
 const DEBUG_LOG: &str = "debug_log";
 const MERGE: &str = "merge";
@@ -190,10 +190,8 @@ pub trait Host: Clone + Send + Sync + 'static {
 /// Why a workflow cannot run.
 #[derive(Debug, thiserror::Error)]
 pub enum PlanError {
-  #[error("the workflow has no webhook trigger")]
-  NoTrigger,
-  #[error("the workflow has more than one webhook trigger")]
-  MultipleTriggers,
+  #[error("node {0} is not a webhook trigger")]
+  NotATrigger(u64),
   #[error("more than one node has id {0}")]
   DuplicateNode(u64),
   #[error("a link refers to node {0}, which does not exist")]
@@ -264,11 +262,14 @@ struct Shared<H> {
   host: H,
 }
 
-/// The run the workflow's webhook trigger starts: every node the trigger leads to, and the nodes
-/// feeding those. Nodes with no linked inputs fire when the run starts; the rest fire as values
-/// reach them.
-pub fn plan(workflow: &Workflow) -> Result<Plan, PlanError> {
-  let (nodes, needed) = needed(workflow)?;
+/// The run the workflow's webhook trigger node `trigger` starts: every node the trigger leads to,
+/// and the nodes feeding those. Nodes with no linked inputs fire when the run starts; the rest fire
+/// as values reach them.
+pub fn plan(
+  workflow: &Workflow,
+  trigger: u64,
+) -> Result<Plan, PlanError> {
+  let (nodes, needed) = needed(workflow, trigger)?;
   check_supported(workflow, &nodes, &needed)?;
   let mut planned = build(&needed, &nodes)?;
   attach(&workflow.links, &needed, &mut planned)?;
@@ -283,20 +284,24 @@ pub fn plan(workflow: &Workflow) -> Result<Plan, PlanError> {
   })
 }
 
-/// The workflow's nodes by id, and the nodes the trigger leads to together with the nodes feeding
+/// The workflow's nodes by id, and the nodes `trigger` leads to together with the nodes feeding
 /// those.
-fn needed(workflow: &Workflow) -> Result<(BTreeMap<u64, &WorkflowNode>, BTreeSet<u64>), PlanError> {
+fn needed(
+  workflow: &Workflow,
+  trigger: u64,
+) -> Result<(BTreeMap<u64, &WorkflowNode>, BTreeSet<u64>), PlanError> {
   let mut nodes = BTreeMap::new();
-  let mut trigger = None;
   for node in &workflow.nodes {
     if nodes.insert(node.id, node).is_some() {
       return Err(PlanError::DuplicateNode(node.id));
     }
-    if node.kind == TRIGGER_WEBHOOK && trigger.replace(node.id).is_some() {
-      return Err(PlanError::MultipleTriggers);
-    }
   }
-  let trigger = trigger.ok_or(PlanError::NoTrigger)?;
+  if nodes
+    .get(&trigger)
+    .is_none_or(|node| node.kind != TRIGGER_WEBHOOK)
+  {
+    return Err(PlanError::NotATrigger(trigger));
+  }
 
   let mut edges_out = BTreeMap::<u64, Vec<u64>>::new();
   let mut edges_in = BTreeMap::<u64, Vec<u64>>::new();
