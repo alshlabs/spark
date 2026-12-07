@@ -12,6 +12,7 @@ import {
   SystemPromptNewPage,
 } from "./pages/system-prompt-form.page.tsx";
 import { SystemPromptsPage } from "./pages/system-prompts.page.tsx";
+import { UsersPage } from "./pages/users.page.tsx";
 import { WorkflowNewPage, WorkflowPage } from "./pages/workflow-form.page.tsx";
 import { WorkflowRunPage } from "./pages/workflow-run.page.tsx";
 import { WorkflowsPage } from "./pages/workflows.page.tsx";
@@ -37,6 +38,7 @@ router.path("/workflows/:id", ({ mount }) => mount(WorkflowPage));
 router.path("/workflow-runs/:id", ({ mount }) => mount(WorkflowRunPage));
 router.path("/embed/prompts/:id", ({ mount }) => mount(EmbedPromptPage));
 router.path("/embed/workflows/:id", ({ mount }) => mount(EmbedWorkflowPage));
+router.path("/users", ({ mount }) => mount(UsersPage));
 router.path("/settings", ({ mount }) => mount(SettingsPage));
 
 router.bootstrap();

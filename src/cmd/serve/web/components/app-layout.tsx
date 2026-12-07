@@ -4,6 +4,7 @@ import {
   SettingsIcon,
   SkillsIcon,
   TasksIcon,
+  UsersIcon,
   WorkflowIcon,
 } from "./icons.tsx";
 
@@ -52,10 +53,17 @@ export function AppLayout({ children }: { children: ComponentChildren }) {
         />
         <a
           class={
-            path === "/settings"
-              ? "app-nav-item app-nav-settings active"
-              : "app-nav-item app-nav-settings"
+            path === "/users" || path.startsWith("/users/")
+              ? "app-nav-item app-nav-bottom active"
+              : "app-nav-item app-nav-bottom"
           }
+          href="/users"
+        >
+          <UsersIcon />
+          <span>Users</span>
+        </a>
+        <a
+          class={path === "/settings" ? "app-nav-item active" : "app-nav-item"}
           href="/settings"
         >
           <SettingsIcon />
