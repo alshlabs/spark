@@ -1,5 +1,5 @@
 // Globals available to TypeScript workflow nodes, on top of the ECMAScript standard library.
-// No other DOM or Node.js globals exist: `fetch`, `$` and `setTimeout` are the only ones, and there is no filesystem or module loader.
+// No other DOM or Node.js globals exist: `fetch`, `$` and the timer functions are the only ones, and there is no filesystem or module loader.
 
 interface Console {
   /** Formats the arguments (objects as indented JSON) and writes them to the run's log. */
@@ -110,6 +110,12 @@ declare function setTimeout<A extends unknown[]>(callback: (...args: A) => void,
 
 /** Cancels a pending `setTimeout`, so its `callback` is not called. */
 declare function clearTimeout(id?: number): void;
+
+/** Calls `callback` with `args` every `ms` milliseconds. Returns an id for `clearInterval`. */
+declare function setInterval<A extends unknown[]>(callback: (...args: A) => void, ms?: number, ...args: A): number;
+
+/** Cancels a `setInterval`. */
+declare function clearInterval(id?: number): void;
 
 type ShellArg = string | number | (string | number)[];
 

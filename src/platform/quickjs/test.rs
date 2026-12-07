@@ -651,6 +651,33 @@ async fn clear_timeout_cancels_a_pending_call() {
 }
 
 #[tokio::test]
+async fn set_interval_repeats_until_cleared() {
+  let code = r#"export default async () => {
+    const ticks = [];
+    await new Promise((resolve, reject) => {
+      let count = 0;
+      const id = setInterval((value) => {
+        ticks.push(value);
+        count += 1;
+        if (count === 3) clearInterval(id);
+      }, 5, "tick");
+      setTimeout(() => resolve(ticks.length), 30);
+    });
+    return ticks;
+  }"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    Some(Duration::from_secs(5)),
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(output.ok(), Some(json!(["tick", "tick", "tick"])));
+}
+
+#[tokio::test]
 async fn shell_runs_the_program_with_one_argument_per_value() {
   let code = r#"export default async () =>
     (await $`printf ${"%s|"} ${"a b"} x${1}y ${["c", 2]}`).stdout"#;
