@@ -1369,6 +1369,27 @@ fn rejects_branching_workflows_that_cannot_run() {
 }
 
 #[tokio::test]
+async fn other_webhook_triggers_into_a_merge_do_not_fire() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      node(2, "trigger_webhook"),
+      merge(3),
+      node(4, "debug_log"),
+    ]),
+    serde_json::json!([
+      branch_link(1, "on_event", 3, "a"),
+      branch_link(2, "on_event", 3, "b"),
+      branch_link(3, "output", 4, "input"),
+    ]),
+  );
+  let host = FakeHost::default();
+
+  assert!(run(&workflow, host.clone()).await.is_ok());
+  assert_eq!(logged(&host, 4), vec![event()]);
+}
+
+#[tokio::test]
 async fn merges_pass_on_every_value_they_get() {
   let workflow = workflow(
     serde_json::json!([

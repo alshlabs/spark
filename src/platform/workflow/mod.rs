@@ -315,6 +315,14 @@ fn needed(
       .entry(link.from_node)
       .or_default()
       .push(link.to_node);
+    // Another webhook trigger only fires when its own webhook is called
+    if link.from_node != trigger
+      && nodes
+        .get(&link.from_node)
+        .is_some_and(|node| node.kind == TRIGGER_WEBHOOK)
+    {
+      continue;
+    }
     edges_in
       .entry(link.to_node)
       .or_default()
@@ -437,7 +445,7 @@ fn attach(
   planned: &mut BTreeMap<u64, Node>,
 ) -> Result<(), PlanError> {
   for link in links {
-    if !needed.contains(&link.to_node) {
+    if !needed.contains(&link.to_node) || !needed.contains(&link.from_node) {
       continue;
     }
     let Some(from) = planned.get(&link.from_node) else {
