@@ -759,6 +759,121 @@ async fn abort_signal_factories_produce_aborted_signals() {
 }
 
 #[tokio::test]
+async fn event_target_dispatches_to_listeners_in_order() {
+  let code = r#"export default () => {
+    class Target extends EventTarget {}
+    const target = new Target();
+    const heard = [];
+    const listener = function (event) {
+      heard.push(["listener", this === target, event.target === target, event.currentTarget === target]);
+    };
+    target.addEventListener("go", listener);
+    target.addEventListener("go", listener);
+    target.addEventListener("go", () => heard.push(["once"]), { once: true });
+    target.addEventListener("go", (event) => heard.push(["capture", event.eventPhase]), true);
+    target.removeEventListener("go", listener);
+    target.addEventListener("go", listener);
+    target.oncgo = "ignored";
+    target.ongo = (event) => heard.push(["on", event.type]);
+    const event = new Event("go");
+    const returned = target.dispatchEvent(event);
+    target.dispatchEvent(event);
+    return {
+      heard,
+      returned,
+      phase: event.eventPhase,
+      current: event.currentTarget,
+      target: event.target === target,
+    };
+  }"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(
+    output.ok(),
+    Some(json!({
+      "heard": [
+        ["once"],
+        ["capture", 2],
+        ["listener", true, true, true],
+        ["on", "go"],
+        ["capture", 2],
+        ["listener", true, true, true],
+        ["on", "go"],
+      ],
+      "returned": true,
+      "phase": 0,
+      "current": null,
+      "target": true,
+    }))
+  );
+}
+
+#[tokio::test]
+async fn event_target_honours_cancel_and_stop_and_reports_failures() {
+  let code = r#"export default () => {
+    const recorder = new EventTarget();
+    const heard = [];
+    recorder.addEventListener("a", () => heard.push("first"));
+    recorder.addEventListener("a", () => { throw new Error("boom"); });
+    recorder.addEventListener("a", (event) => { heard.push("third"); event.preventDefault(); });
+    const cancelable = new Event("a", { cancelable: true });
+    const returned = recorder.dispatchEvent(cancelable);
+
+    recorder.addEventListener("b", (event) => { heard.push("b"); event.stopImmediatePropagation(); });
+    recorder.addEventListener("b", () => heard.push("skipped"));
+    recorder.dispatchEvent(new Event("b"));
+
+    const errors = [];
+    for (const run of [
+      () => recorder.dispatchEvent({}),
+      () => new Event(),
+      () => new Event("a", { cancelable: true }).composedPath(),
+    ]) {
+      try {
+        run();
+        errors.push(null);
+      } catch (error) {
+        errors.push(error.constructor.name);
+      }
+    }
+
+    let nested;
+    const event = new Event("a");
+    recorder.addEventListener("a", () => {
+      try {
+        recorder.dispatchEvent(event);
+        nested = null;
+      } catch (error) {
+        nested = error.constructor.name;
+      }
+    }, { once: true });
+    recorder.dispatchEvent(event);
+
+    return { heard, returned, prevented: cancelable.defaultPrevented, errors, nested };
+  }"#;
+  let recorder = Recorder::default();
+  let output = execute(code, "test", &recorder, &json!(null), None, HEAP_LIMIT).await;
+  assert_eq!(
+    output.ok(),
+    Some(json!({
+      "heard": ["first", "third", "b", "first", "third"],
+      "returned": false,
+      "prevented": true,
+      "errors": ["TypeError", "TypeError", null],
+      "nested": "TypeError",
+    }))
+  );
+  assert_eq!(recorder.stderr.lock().len(), 2);
+}
+
+#[tokio::test]
 async fn shell_runs_the_program_with_one_argument_per_value() {
   let code = r#"export default async () =>
     (await $`printf ${"%s|"} ${"a b"} x${1}y ${["c", 2]}`).stdout"#;

@@ -210,6 +210,7 @@ async fn run(
   input: String,
 ) -> rquickjs::Result<Option<String>> {
   bindings::console(js, bindings)?;
+  bindings::event(js)?;
   bindings::abort(js)?;
   bindings::node(js, skipped)?;
   bindings::storage(js, bindings)?;

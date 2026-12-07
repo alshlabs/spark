@@ -10,22 +10,11 @@
   const abortReason = (value) =>
     value === undefined ? abortError("AbortError", "signal is aborted without reason") : value;
 
-  const abort = (signal, value) => {
-    const state = states.get(signal);
-    if (state.aborted) return;
-    state.aborted = true;
-    state.reason = value;
-    const listeners = [...state.listeners];
-    const onabort = state.onabort;
-    state.listeners.clear();
-    const event = { type: "abort", target: signal, currentTarget: signal, timeStamp: Date.now() };
-    for (const listener of listeners) listener.call(signal, event);
-    if (typeof onabort === "function") onabort.call(signal, event);
-  };
-
-  class AbortSignal {
+  class AbortSignal extends EventTarget {
     constructor() {
-      states.set(this, { aborted: false, reason: undefined, listeners: new Set(), onabort: null });
+      super();
+      states.set(this, { aborted: false, reason: undefined });
+      this.onabort = null;
     }
 
     get aborted() {
@@ -36,33 +25,15 @@
       return states.get(this).reason;
     }
 
-    get onabort() {
-      return states.get(this).onabort;
-    }
-
-    set onabort(handler) {
-      states.get(this).onabort = handler;
-    }
-
     throwIfAborted() {
       const state = states.get(this);
       if (state.aborted) throw state.reason;
     }
 
-    addEventListener(type, callback) {
-      if (type === "abort" && typeof callback === "function") {
-        states.get(this).listeners.add(callback);
-      }
-    }
-
-    removeEventListener(type, callback) {
-      if (type === "abort") states.get(this).listeners.delete(callback);
-    }
-
-    static abort(value) {
-      const signal = new AbortSignal();
-      abort(signal, abortReason(value));
-      return signal;
+    static abort(reason) {
+      const controller = new AbortController();
+      controller.abort(reason);
+      return controller.signal;
     }
 
     static timeout(ms) {
@@ -77,8 +48,12 @@
       Object.defineProperty(this, "signal", { value: new AbortSignal(), enumerable: true });
     }
 
-    abort(value) {
-      abort(this.signal, abortReason(value));
+    abort(reason) {
+      const state = states.get(this.signal);
+      if (state.aborted) return;
+      state.aborted = true;
+      state.reason = abortReason(reason);
+      this.signal.dispatchEvent(new Event("abort"));
     }
   }
 

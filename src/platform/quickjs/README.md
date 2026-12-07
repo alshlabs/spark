@@ -115,14 +115,25 @@ dropped, so a script that waits on one must `await` a promise the timer resolves
 against the `execute` timeout. Both return an id, and `clearTimeout(id)`/`clearInterval(id)`
 (interchangeable) cancel it.
 
+### `EventTarget`
+
+Scripts get `Event` and `EventTarget` from the web API, without a tree: a target has no parent, so
+every dispatch happens at the target, `capture` only tells listeners apart on removal, and
+`bubbles`, `composed`, `eventPhase` and `composedPath()` are there to read but change nothing.
+`addEventListener(type, callback, { capture, once })` accepts a function or a `handleEvent` object,
+skips a duplicate listener, and `{ once }` removes it before it runs. `dispatchEvent(event)` runs the
+listeners in the order they were added with the target as `this`, then the target's `on<type>`
+handler, and returns `!defaultPrevented`; a listener that throws is reported with `console.error`
+and does not stop the others. `stopPropagation()` and `stopImmediatePropagation()` end the
+dispatch, and an event that is already dispatching throws a `TypeError`.
+
 ### `AbortController`
 
-Scripts get `AbortController` and `AbortSignal` from the web API, without an `EventTarget` base:
-`signal.aborted`, `signal.reason`, `signal.onabort`, `addEventListener("abort", callback)` and
-`removeEventListener` (listeners fire once, `{ once }` is implied), `throwIfAborted()`, and the
-static `AbortSignal.abort(reason)` and `AbortSignal.timeout(ms)`. `abort()` without a reason gives
-an `AbortError`, and `AbortSignal.timeout` a `TimeoutError`; a later `abort()` does nothing. Nothing
-in the engine consumes a signal yet: `fetch` ignores `init.signal`.
+Scripts get `AbortController` and `AbortSignal`, a real `EventTarget`, with `aborted`, `reason`,
+`onabort`, `throwIfAborted()`, and the static `AbortSignal.abort(reason)` and
+`AbortSignal.timeout(ms)`. `abort()` without a reason gives an `AbortError`, and
+`AbortSignal.timeout` a `TimeoutError`; a later `abort()` does nothing. Nothing in the engine
+consumes a signal yet: `fetch` ignores `init.signal`.
 
 ### `$`
 
@@ -159,6 +170,7 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `session.storage.getString` … `clear` | Async, as `workflow.storage`. Sent to the `QuickjsBindings::storage_session_*` methods. |
 | `node.skip()`                     | Throws, and makes `execute` return `QuickJsError::Skipped`.          |
 | `fetch`, `Headers`                | See [`fetch`](#fetch).                                               |
+| `Event`, `EventTarget`            | See [`EventTarget`](#eventtarget).                                   |
 | `AbortController`, `AbortSignal`  | See [`AbortController`](#abortcontroller).                           |
 | `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` | See [Timers](#timers).                         |
 | `$`, `ShellError`                 | See `$` under API.                                                  |

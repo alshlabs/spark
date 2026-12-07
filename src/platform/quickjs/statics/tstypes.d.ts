@@ -117,23 +117,70 @@ declare function setInterval<A extends unknown[]>(callback: (...args: A) => void
 /** Cancels a `setInterval`. */
 declare function clearInterval(id?: number): void;
 
-interface AbortSignalEvent {
-  readonly type: "abort";
-  readonly target: AbortSignal;
-  readonly currentTarget: AbortSignal;
+interface EventInit {
+  bubbles?: boolean;
+  cancelable?: boolean;
+  composed?: boolean;
+}
+
+declare class Event {
+  constructor(type: string, init?: EventInit);
+  readonly type: string;
+  readonly bubbles: boolean;
+  readonly cancelable: boolean;
+  readonly composed: boolean;
+  /** Set only while the event is being dispatched. */
+  readonly target: EventTarget | null;
+  readonly currentTarget: EventTarget | null;
+  readonly eventPhase: number;
+  readonly defaultPrevented: boolean;
   readonly timeStamp: number;
+  readonly isTrusted: boolean;
+  readonly NONE: 0;
+  readonly CAPTURING_PHASE: 1;
+  readonly AT_TARGET: 2;
+  readonly BUBBLING_PHASE: 3;
+  /** Only marks a cancelable event, so `dispatchEvent` returns false. */
+  preventDefault(): void;
+  stopPropagation(): void;
+  /** Also skips the rest of the listeners on the target. */
+  stopImmediatePropagation(): void;
+  /** The target while dispatching, otherwise empty. */
+  composedPath(): EventTarget[];
+}
+
+interface EventListenerObject {
+  handleEvent(event: Event): void;
+}
+
+type EventListener = ((event: Event) => void) | EventListenerObject;
+
+interface AddEventListenerOptions {
+  /** Only this value is used, to tell listeners apart on removal. */
+  capture?: boolean;
+  once?: boolean;
+}
+
+/**
+ * Listeners run in the order they were added, once per dispatch, with the target as `this`. There
+ * is no tree above the target, so every dispatch is at the target and `capture` never changes the
+ * order. A listener that throws is reported with `console.error` and does not stop the others.
+ */
+declare class EventTarget {
+  addEventListener(type: string, callback: EventListener | null, options?: boolean | AddEventListenerOptions): void;
+  removeEventListener(type: string, callback: EventListener | null, options?: boolean | AddEventListenerOptions): void;
+  /** Runs the `on<type>` handler, then `on<type>` as a function if set. Returns `!defaultPrevented`. */
+  dispatchEvent(event: Event): boolean;
 }
 
 /** Aborted once by its controller, after which `aborted` stays true and `reason` keeps its value. */
-declare class AbortSignal {
+declare class AbortSignal extends EventTarget {
   readonly aborted: boolean;
   /** `AbortError` when aborted without one. */
   readonly reason: any;
-  onabort: ((event: AbortSignalEvent) => void) | null;
+  onabort: ((event: Event) => void) | null;
   /** Throws `reason` when aborted. */
   throwIfAborted(): void;
-  addEventListener(type: "abort", callback: (event: AbortSignalEvent) => void): void;
-  removeEventListener(type: "abort", callback: (event: AbortSignalEvent) => void): void;
   /** A signal that is already aborted with `reason`. */
   static abort(reason?: any): AbortSignal;
   /** A signal aborted with a `TimeoutError` after `ms` milliseconds, unless the script stops first. */
