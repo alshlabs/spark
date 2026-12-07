@@ -1,5 +1,6 @@
 [package]
 name = "spark_cli"
+# version = "0.0.1"
 version = "0.0.0-local"
 edition = "2024"
 description = "Template for Rust CLI applications with self-upgrade support"

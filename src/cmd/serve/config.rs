@@ -8,7 +8,8 @@ pub struct Config {
   /// Adds a `pi` and a `claude` harness found on `PATH`, see [`Config::with_detected_harnesses`].
   #[serde(default = "default_true")]
   pub auto_detect_harnesses: bool,
-  /// Pulls and pushes the Spark home directory every 30 seconds when it is a git repository.
+  /// Commits, pulls and pushes the Spark home directory every 30 seconds when it is a git
+  /// repository.
   #[serde(default)]
   pub auto_sync_git_home: bool,
   #[serde(default)]

@@ -9,8 +9,8 @@ use super::handlers::HandlerContext;
 const INTERVAL: Duration = Duration::from_secs(30);
 const GIT_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Every 30 seconds until `stop`, pulls then pushes the Spark home directory when
-/// `auto_sync_git_home` is set and the directory is a git repository.
+/// Every 30 seconds until `stop`, commits local changes in the Spark home directory, then pulls
+/// and pushes, when `auto_sync_git_home` is set and the directory is a git repository.
 pub async fn run(
   ctx: HandlerContext,
   stop: CancellationToken,
@@ -31,19 +31,26 @@ pub async fn run(
         continue;
       }
     }
-    for args in [&["pull", "--rebase", "--autostash"][..], &["push"]] {
-      if let Err(error) = git(&ctx.home_dir, args).await {
-        eprintln!("git sync: {error:#}");
-        break;
-      }
+    if let Err(error) = sync(&ctx.home_dir).await {
+      eprintln!("git sync: {error:#}");
     }
   }
+}
+
+async fn sync(dir: &Path) -> anyhow::Result<()> {
+  if !git(dir, &["status", "--porcelain"]).await?.is_empty() {
+    git(dir, &["add", "--all"]).await?;
+    git(dir, &["commit", "--message", "spark: sync"]).await?;
+  }
+  git(dir, &["pull", "--rebase", "--autostash"]).await?;
+  git(dir, &["push"]).await?;
+  Ok(())
 }
 
 async fn git(
   dir: &Path,
   args: &[&str],
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<u8>> {
   let output = tokio::process::Command::new("git")
     .arg("-C")
     .arg(dir)
@@ -62,5 +69,5 @@ async fn git(
       String::from_utf8_lossy(&output.stderr).trim()
     );
   }
-  Ok(())
+  Ok(output.stdout)
 }
