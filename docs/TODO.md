@@ -2,14 +2,14 @@
 
 ## JavaScript
 
-- importable functions for a workspace under `<spark_home>/javascript`
+- portable functions for a workspace under `<spark_home>/javascript`
 
 ## Workspaces
 
 - Agent env controls
+- Jev node
 <!-- - Workspace trigger another workspace
 - "Shell" node that runs a shell -->
-- Jev node
 
 ## UI
 
