@@ -105,6 +105,15 @@ the engine with `reqwest`, not through `QuickjsBindings`, and is bounded by the 
 A network failure, an invalid request or a redirect with `redirect: "error"` rejects with a
 `TypeError`.
 
+### `setTimeout`
+
+Scripts get `setTimeout(callback, ms, ...args)`, which calls `callback` once `ms` milliseconds
+have passed, with `args`. A negative, `NaN` or missing `ms` fires as soon as the script yields. A
+timer only fires while the script is still running: timers pending after the default export returns
+are dropped, so a script that waits on one must `await` a promise the timer resolves. The wait
+counts against the `execute` timeout. `setTimeout` returns an id, and `clearTimeout(id)` cancels
+the timer before it fires. There is no `setInterval`.
+
 ### `$`
 
 Scripts get `$` and `ShellError`, a tagged template modeled on `zx` that runs a program without a
@@ -140,9 +149,10 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `session.storage.getString` … `clear` | Async, as `workflow.storage`. Sent to the `QuickjsBindings::storage_session_*` methods. |
 | `node.skip()`                     | Throws, and makes `execute` return `QuickJsError::Skipped`.          |
 | `fetch`, `Headers`                | See [`fetch`](#fetch).                                               |
+| `setTimeout`, `clearTimeout`      | See [`setTimeout`](#settimeout).                                     |
 | `$`, `ShellError`                 | See `$` under API.                                                  |
 
-There is no timer, filesystem or module loader; `import` of other modules fails.
+There is no filesystem or module loader; `import` of other modules fails.
 
 ## Limits
 

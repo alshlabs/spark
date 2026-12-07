@@ -602,6 +602,55 @@ async fn fetch_rejects_with_a_type_error_when_the_request_fails() {
 }
 
 #[tokio::test]
+async fn set_timeout_defers_calls_in_delay_order_with_their_args() {
+  let code = r#"export default async () => {
+    const order = [];
+    await new Promise((resolve) => {
+      setTimeout(() => order.push("late"), 20);
+      setTimeout((value) => order.push(value), 5, "early");
+      setTimeout(resolve, 40);
+      order.push("sync");
+    });
+    return order;
+  }"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    Some(Duration::from_secs(5)),
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(output.ok(), Some(json!(["sync", "early", "late"])));
+}
+
+#[tokio::test]
+async fn clear_timeout_cancels_a_pending_call() {
+  let code = r#"export default async () => {
+    const order = [];
+    await new Promise((resolve) => {
+      const cancelled = setTimeout(() => order.push("cancelled"), 5);
+      clearTimeout(cancelled);
+      clearTimeout(undefined);
+      setTimeout(() => order.push("kept"), 10);
+      setTimeout(resolve, 20);
+    });
+    return order;
+  }"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    Some(Duration::from_secs(5)),
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(output.ok(), Some(json!(["kept"])));
+}
+
+#[tokio::test]
 async fn shell_runs_the_program_with_one_argument_per_value() {
   let code = r#"export default async () =>
     (await $`printf ${"%s|"} ${"a b"} x${1}y ${["c", 2]}`).stdout"#;

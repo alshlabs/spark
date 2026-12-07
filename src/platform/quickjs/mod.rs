@@ -214,6 +214,7 @@ async fn run(
   bindings::storage(js, bindings)?;
   bindings::fetch(js)?;
   bindings::shell(js, bindings)?;
+  bindings::timers(js)?;
   let (module, evaluated) = Module::declare(js.clone(), name, code)?.eval()?;
   evaluated.into_future::<()>().await?;
   let default: Function = module.get("default")?;

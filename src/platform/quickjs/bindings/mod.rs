@@ -3,12 +3,14 @@ mod fetch;
 mod node;
 mod shell;
 mod storage;
+mod timers;
 
 pub(crate) use console::console;
 pub(crate) use fetch::fetch;
 pub(crate) use node::node;
 pub(crate) use shell::shell;
 pub(crate) use storage::storage;
+pub(crate) use timers::timers;
 
 /// Throws `error` and its causes, joined by `: `, as a JavaScript `Error`.
 fn throw(
