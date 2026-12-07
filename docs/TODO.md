@@ -10,7 +10,7 @@
 <!-- - Workspace trigger another workspace
 - "Shell" node that runs a shell -->
 - Jev node
-
+- git sync 
 ## UI
 
 - Accounts
