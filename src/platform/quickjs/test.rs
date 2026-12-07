@@ -816,6 +816,43 @@ async fn event_target_dispatches_to_listeners_in_order() {
 }
 
 #[tokio::test]
+async fn custom_event_carries_its_detail() {
+  let code = r#"export default () => {
+    const target = new EventTarget();
+    const heard = [];
+    target.addEventListener("go", (event) => heard.push([event.detail, event instanceof CustomEvent, event instanceof Event, event.type]));
+    target.ongo = (event) => heard.push(event.detail);
+    target.dispatchEvent(new CustomEvent("go", { detail: { n: 1 } }));
+    target.dispatchEvent(new CustomEvent("go"));
+    const bad = [];
+    for (const run of [() => new CustomEvent(), () => new CustomEvent("x").detail, () => new Event("x").detail]) {
+      try {
+        bad.push(run());
+      } catch (error) {
+        bad.push(error.constructor.name);
+      }
+    }
+    return { heard, bad };
+  }"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(
+    output.ok(),
+    Some(json!({
+      "heard": [[{ "n": 1 }, true, true, "go"], { "n": 1 }, [null, true, true, "go"], null],
+      "bad": ["TypeError", null, null],
+    }))
+  );
+}
+
+#[tokio::test]
 async fn event_target_honours_cancel_and_stop_and_reports_failures() {
   let code = r#"export default () => {
     const recorder = new EventTarget();

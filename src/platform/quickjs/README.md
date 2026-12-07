@@ -117,7 +117,7 @@ against the `execute` timeout. Both return an id, and `clearTimeout(id)`/`clearI
 
 ### `EventTarget`
 
-Scripts get `Event` and `EventTarget` from the web API, without a tree: a target has no parent, so
+Scripts get `Event`, `CustomEvent` and `EventTarget` from the web API, without a tree: a target has no parent, so
 every dispatch happens at the target, `capture` only tells listeners apart on removal, and
 `bubbles`, `composed`, `eventPhase` and `composedPath()` are there to read but change nothing.
 `addEventListener(type, callback, { capture, once })` accepts a function or a `handleEvent` object,
@@ -170,7 +170,7 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `session.storage.getString` … `clear` | Async, as `workflow.storage`. Sent to the `QuickjsBindings::storage_session_*` methods. |
 | `node.skip()`                     | Throws, and makes `execute` return `QuickJsError::Skipped`.          |
 | `fetch`, `Headers`                | See [`fetch`](#fetch).                                               |
-| `Event`, `EventTarget`            | See [`EventTarget`](#eventtarget).                                   |
+| `Event`, `CustomEvent`, `EventTarget` | See [`EventTarget`](#eventtarget).                               |
 | `AbortController`, `AbortSignal`  | See [`AbortController`](#abortcontroller).                           |
 | `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` | See [Timers](#timers).                         |
 | `$`, `ShellError`                 | See `$` under API.                                                  |

@@ -141,6 +141,15 @@
     }
   }
 
+  class CustomEvent extends Event {
+    constructor(type, init = {}) {
+      if (arguments.length === 0) throw new TypeError("CustomEvent needs a type");
+      super(type, init);
+      this.detail = init.detail === undefined ? null : init.detail;
+    }
+  }
+
   globalThis.Event = Event;
+  globalThis.CustomEvent = CustomEvent;
   globalThis.EventTarget = EventTarget;
 })();

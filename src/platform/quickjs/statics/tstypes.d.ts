@@ -149,6 +149,16 @@ declare class Event {
   composedPath(): EventTarget[];
 }
 
+interface CustomEventInit<T = any> extends EventInit {
+  /** Defaults to `null`. */
+  detail?: T;
+}
+
+declare class CustomEvent<T = any> extends Event {
+  constructor(type: string, init?: CustomEventInit<T>);
+  readonly detail: T;
+}
+
 interface EventListenerObject {
   handleEvent(event: Event): void;
 }
