@@ -8,7 +8,6 @@
 
 - Cron trigger
 - Workspace trigger another workspace
-- Multiple triggers per workspace
 - "Shell" node that runs a shell
 - Jev node
 
