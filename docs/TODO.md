@@ -7,8 +7,8 @@
 ## Workspaces
 
 - Agent env controls
-- Workspace trigger another workspace
-- "Shell" node that runs a shell
+<!-- - Workspace trigger another workspace
+- "Shell" node that runs a shell -->
 - Jev node
 
 ## UI
