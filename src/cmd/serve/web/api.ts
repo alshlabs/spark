@@ -388,6 +388,24 @@ export async function triggerWebhook(
   return json.workflow_run_id;
 }
 
+/** Starts a run of saved workflow `workflowId` from its cron trigger `node` now, returning the run's id. */
+export async function runCronTrigger(
+  workflowId: string,
+  node: number,
+): Promise<string> {
+  const res = await fetch(`/api/workflows/${workflowId}/cron/${node}`, {
+    method: "POST",
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    workflow_run_id?: string;
+    error?: string;
+  };
+  if (!res.ok || json.workflow_run_id === undefined) {
+    throw new Error(json.error ?? `cron trigger failed with ${res.status}`);
+  }
+  return json.workflow_run_id;
+}
+
 export type WorkflowRunLog = {
   /** Numbers the run's lines from 1, in the order they were written. */
   seq: number;

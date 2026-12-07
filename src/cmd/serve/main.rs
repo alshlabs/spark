@@ -7,6 +7,7 @@ use uhttp::file_server::FileServer;
 use uhttp::file_server::TranspileOptions;
 
 use super::config;
+use super::cron_scheduler;
 use super::handlers;
 use crate::platform::prompt_stream::PromptStream;
 use crate::platform::quickjs;
@@ -74,6 +75,7 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     model_api_calls: Arc::default(),
     workflow_runs: Arc::default(),
   };
+  let scheduler_ctx = ctx.clone();
 
   let mut app = uhttp::Router::new(ctx).with(uhttp::middleware::logger_default);
 
@@ -110,6 +112,10 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   app.get("/api/workflows/:id", handlers::api_workflows_id_get);
   app.patch("/api/workflows/:id", handlers::api_workflows_id_patch);
   app.delete("/api/workflows/:id", handlers::api_workflows_id_delete);
+  app.post(
+    "/api/workflows/:id/cron/:node",
+    handlers::api_workflows_id_cron_node_post,
+  );
   app.post("/api/webhooks/:token", handlers::api_webhooks_token_post);
   app.get("/api/workflow-runs", handlers::api_workflow_runs_get);
   app.get("/api/workflow-runs/:id", handlers::api_workflow_runs_id_get);
@@ -128,6 +134,7 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   app.get("/*", uhttp::without_context(file_server()?));
 
   let stop_serving = CancellationToken::new();
+  let stop_scheduling = CancellationToken::new();
 
   let server = uhttp::Server::builder()
     .cancellation_token(stop_serving.clone())
@@ -143,13 +150,19 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
       .await
       .context("listening for shutdown signals")?;
     runs.close();
+    stop_scheduling.cancel();
     eprintln!("Shutting down once {} running prompt(s) finish", runs.len());
     runs.wait().await;
     stop_serving.cancel();
     anyhow::Ok(())
   };
 
-  tokio::try_join!(server.serve(), shutdown)?;
+  let scheduling = async {
+    cron_scheduler::run(scheduler_ctx, stop_scheduling.clone()).await;
+    anyhow::Ok(())
+  };
+
+  tokio::try_join!(server.serve(), shutdown, scheduling)?;
   Ok(())
 }
 

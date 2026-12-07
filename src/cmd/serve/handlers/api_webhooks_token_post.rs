@@ -22,6 +22,7 @@ use crate::platform::model_api;
 use crate::platform::quickjs::QuickJsError;
 use crate::platform::repository;
 use crate::platform::repository::LogLevel;
+use crate::platform::repository::RepositoryError;
 use crate::platform::repository::WorkflowRunStatus;
 use crate::platform::skill::Skill;
 use crate::platform::skill_files;
@@ -247,10 +248,33 @@ pub async fn api_webhooks_token_post(
     }
     Err(error) => return Err(error.into()),
   };
-  if ctx.runs.is_closed() {
+  let event = event(&req, &body);
+  let Some(workflow_run_id) =
+    start_workflow_run(ctx, workflow, trigger, event, concurrency_key).await?
+  else {
     return res
       .status(503)
       .json(serde_json::json!({ "error": "server is shutting down" }));
+  };
+  res
+    .status(200)
+    .json(serde_json::json!({ "workflow_run_id": workflow_run_id }))
+}
+
+/// Starts a run of `workflow` from trigger node `trigger` with `event` in the background, and
+/// returns its id, or `None` when the server is shutting down.
+///
+/// A `concurrency_key` cancels the running run of this workflow with the same key, and this run
+/// starts once that one has stopped.
+pub(crate) async fn start_workflow_run(
+  ctx: HandlerContext,
+  workflow: Workflow,
+  trigger: u64,
+  event: serde_json::Value,
+  concurrency_key: Option<String>,
+) -> Result<Option<String>, RepositoryError> {
+  if ctx.runs.is_closed() {
+    return Ok(None);
   }
   let workflow_run_id = uuid::Uuid::new_v4().to_string();
   repository::insert_workflow_run(&ctx.db, &workflow_run_id, &workflow).await?;
@@ -272,7 +296,6 @@ pub async fn api_webhooks_token_post(
   let cancel = claim
     .as_ref()
     .map_or_else(CancellationToken::new, |claim| claim.cancel().clone());
-  let event = event(&req, &body);
   ctx
     .workflow_runs
     .lock()
@@ -283,9 +306,7 @@ pub async fn api_webhooks_token_post(
     execute(ctx, workflow, trigger, id.clone(), event, claim, cancel).await;
     workflow_runs.lock().remove(&id);
   });
-  res
-    .status(200)
-    .json(serde_json::json!({ "workflow_run_id": workflow_run_id }))
+  Ok(Some(workflow_run_id))
 }
 
 /// The last `concurrency_key` of the request's query, or why the query cannot be read.

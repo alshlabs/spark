@@ -7,7 +7,6 @@
 ## Workspaces
 
 - Agent env controls
-- Cron trigger
 - Workspace trigger another workspace
 - "Shell" node that runs a shell
 - Jev node

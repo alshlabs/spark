@@ -26,6 +26,7 @@ use crate::platform::repository::RepositoryError;
 use crate::platform::workflow_files::AGENT_HARNESS;
 use crate::platform::workflow_files::TEXT;
 use crate::platform::workflow_files::TEXT_HANDLEBARS;
+use crate::platform::workflow_files::TRIGGER_CRON;
 use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::TYPESCRIPT;
 use crate::platform::workflow_files::TYPESCRIPT_SIMPLE;
@@ -190,7 +191,7 @@ pub trait Host: Clone + Send + Sync + 'static {
 /// Why a workflow cannot run.
 #[derive(Debug, thiserror::Error)]
 pub enum PlanError {
-  #[error("node {0} is not a webhook trigger")]
+  #[error("node {0} is not a trigger")]
   NotATrigger(u64),
   #[error("more than one node has id {0}")]
   DuplicateNode(u64),
@@ -262,7 +263,7 @@ struct Shared<H> {
   host: H,
 }
 
-/// The run the workflow's webhook trigger node `trigger` starts: every node the trigger leads to,
+/// The run the workflow's trigger node `trigger` starts: every node the trigger leads to,
 /// and the nodes feeding those. Nodes with no linked inputs fire when the run starts; the rest fire
 /// as values reach them.
 pub fn plan(
@@ -284,6 +285,10 @@ pub fn plan(
   })
 }
 
+fn is_trigger(kind: &str) -> bool {
+  kind == TRIGGER_WEBHOOK || kind == TRIGGER_CRON
+}
+
 /// The workflow's nodes by id, and the nodes `trigger` leads to together with the nodes feeding
 /// those.
 fn needed(
@@ -298,7 +303,7 @@ fn needed(
   }
   if nodes
     .get(&trigger)
-    .is_none_or(|node| node.kind != TRIGGER_WEBHOOK)
+    .is_none_or(|node| !is_trigger(&node.kind))
   {
     return Err(PlanError::NotATrigger(trigger));
   }
@@ -315,11 +320,11 @@ fn needed(
       .entry(link.from_node)
       .or_default()
       .push(link.to_node);
-    // Another webhook trigger only fires when its own webhook is called
+    // Another trigger only fires on its own webhook or schedule
     if link.from_node != trigger
       && nodes
         .get(&link.from_node)
-        .is_some_and(|node| node.kind == TRIGGER_WEBHOOK)
+        .is_some_and(|node| is_trigger(&node.kind))
     {
       continue;
     }
@@ -341,7 +346,7 @@ fn check_supported(
 ) -> Result<(), PlanError> {
   for id in needed {
     if let Some(node) = nodes.get(id)
-      && node.kind != TRIGGER_WEBHOOK
+      && !is_trigger(&node.kind)
       && node.kind != AGENT_HARNESS
       && node.kind != MODEL_API
       && node.kind != TEXT_HANDLEBARS
@@ -393,7 +398,7 @@ fn build(
       return Err(PlanError::UnknownNode(*id));
     };
     let kind = match node.kind.as_str() {
-      TRIGGER_WEBHOOK => Kind::Event,
+      TRIGGER_WEBHOOK | TRIGGER_CRON => Kind::Event,
       TEXT_HANDLEBARS => Kind::Template(text(node, "text")?.unwrap_or_default()),
       DEBUG_LOG => Kind::Log,
       TYPESCRIPT_SIMPLE => Kind::TypeScript(text(node, "text")?.unwrap_or_default()),

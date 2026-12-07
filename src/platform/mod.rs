@@ -1,3 +1,4 @@
+pub mod cron;
 pub mod gitea;
 pub mod harness_event;
 pub mod harnesses;

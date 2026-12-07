@@ -6,6 +6,7 @@ import {
   deleteWorkflow,
   getWorkflow,
   getWorkflowRun,
+  runCronTrigger,
   triggerWebhook,
   updateWorkflow,
 } from "../api.ts";
@@ -19,6 +20,7 @@ import { AppLayout, PageHeader } from "../components/app-layout.tsx";
 import { WorkflowIcon } from "../components/icons.tsx";
 import { WorkflowGraph } from "../components/workflow-graph.tsx";
 import type {
+  CronTrigger,
   WebhookTrigger,
   WorkflowGraphContent,
 } from "../components/workflow-graph.tsx";
@@ -97,6 +99,10 @@ function WorkflowForm({
   const reader = useRef<() => WorkflowGraphContent>(undefined);
   const titles = useRef<(id: number) => string | undefined>(undefined);
   const [webhookTriggers, setWebhookTriggers] = useState<WebhookTrigger[]>([]);
+  const [cronTriggers, setCronTriggers] = useState<CronTrigger[]>([]);
+  const cronSchedule = useRef<(id: number, schedule: string) => void>(
+    undefined,
+  );
   const [webhookBodies, setWebhookBodies] = useState<Record<number, string>>(
     {},
   );
@@ -146,11 +152,11 @@ function WorkflowForm({
     };
   }, [watchedRunId]);
 
-  async function trigger(node: number, token: string) {
+  async function trigger(node: number, start: () => Promise<string>) {
     setTriggering(node);
     setTriggered(undefined);
     try {
-      const runId = await triggerWebhook(token, webhookBodies[node] ?? "");
+      const runId = await start();
       setTriggered({ node, runId });
     } catch (e) {
       setTriggered({ node, error: (e as Error).message });
@@ -231,6 +237,8 @@ function WorkflowForm({
               reader={reader}
               titles={titles}
               onWebhookTriggers={setWebhookTriggers}
+              onCronTriggers={setCronTriggers}
+              cronSchedule={cronSchedule}
             />
           ) : (
             <div class="workflow-graph" />
@@ -300,9 +308,53 @@ function WorkflowForm({
                   class="button"
                   type="button"
                   disabled={!token || triggering !== undefined}
-                  onClick={() => token && trigger(id, token)}
+                  onClick={() =>
+                    token &&
+                    trigger(id, () => triggerWebhook(token, webhookBodies[id] ?? ""))
+                  }
                 >
                   {triggering === id ? "Triggering…" : "Trigger webhook"}
+                </button>
+                {result &&
+                  ("runId" in result ? (
+                    <p class="workflow-webhook-result">
+                      Started workflow run {result.runId}
+                    </p>
+                  ) : (
+                    <p class="banner error">{result.error}</p>
+                  ))}
+              </section>
+            );
+          })}
+          {cronTriggers.map(({ id, title, schedule }) => {
+            const saved = initial?.nodes.some(
+              (node) => node.id === id && node.type === "trigger_cron",
+            );
+            const result = triggered?.node === id ? triggered : undefined;
+            return (
+              <section key={id} class="workflow-sidebar-section">
+                <h3 class="workflow-sidebar-heading">{title}</h3>
+                <label class="workflow-sidebar-label" for={`workflow-cron-${id}`}>
+                  Schedule (UTC)
+                </label>
+                <input
+                  id={`workflow-cron-${id}`}
+                  spellcheck={false}
+                  placeholder="*/5 * * * *"
+                  value={schedule}
+                  onInput={(e) =>
+                    cronSchedule.current?.(id, e.currentTarget.value)
+                  }
+                />
+                <button
+                  class="button"
+                  type="button"
+                  disabled={!initial || !saved || triggering !== undefined}
+                  onClick={() =>
+                    initial && trigger(id, () => runCronTrigger(initial.id, id))
+                  }
+                >
+                  {triggering === id ? "Running…" : "Run trigger"}
                 </button>
                 {result &&
                   ("runId" in result ? (

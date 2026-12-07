@@ -46,12 +46,17 @@ class WebhookTriggerNode extends LGraphNode {
   }
 }
 
+/** A cron trigger node as the graph shows it. */
+export type CronTrigger = { id: number; title: string; schedule: string };
+
 class CronTriggerNode extends LGraphNode {
   static override title = "Trigger (Cron)";
 
+  schedule = "";
+
   constructor(title = CronTriggerNode.title) {
     super(title);
-    this.addOutput("on_event", "*");
+    this.addOutput("on_event", "json");
     this.setSize([200, this.size[1]]);
   }
 }
@@ -790,6 +795,12 @@ function load(graph: LGraph, content: WorkflowGraphContent) {
     if (node instanceof MergeNode) {
       node.setInputs(saved.fields.inputs);
     }
+    if (
+      node instanceof CronTriggerNode &&
+      typeof saved.fields.schedule === "string"
+    ) {
+      node.schedule = saved.fields.schedule;
+    }
     node.pos = saved.position;
     // Log and Merge size to their content, which also shrinks ones saved when they were larger
     if (
@@ -834,6 +845,9 @@ function read(graph: LGraph): WorkflowGraphContent {
     if (node instanceof MergeNode) {
       fields.inputs = node.inputs.map((input) => input.name);
     }
+    if (node instanceof CronTriggerNode) {
+      fields.schedule = node.schedule;
+    }
     const defaultTitle = (node.constructor as typeof LGraphNode).title;
     nodes.push({
       type,
@@ -867,8 +881,10 @@ const ACTIVE_OUTLINE = { color: "#e53935", lineWidth: 4, padding: 8 };
  * nodes whose ids are in `active` outlined in red.
  * Sets `reader` to a function returning the graph as it is now, and `titles` to one returning a
  * node's title by id. With `readOnly` the graph can be panned and zoomed but not edited. Calls
- * `onLoad` once its nodes are added, and `onWebhookTriggers` with the webhook trigger nodes, in the
- * order they were added, once loaded and whenever the graph changes.
+ * `onLoad` once its nodes are added, and `onWebhookTriggers` with the webhook trigger nodes, and
+ * `onCronTriggers` with the cron trigger nodes, in the order they were added, once loaded and
+ * whenever the graph changes. Sets `cronSchedule` to a function that sets a cron trigger node's
+ * schedule and reports the cron triggers again.
  */
 export function WorkflowGraph({
   initial,
@@ -876,6 +892,8 @@ export function WorkflowGraph({
   readOnly,
   onLoad,
   onWebhookTriggers,
+  onCronTriggers,
+  cronSchedule,
   reader,
   titles,
 }: {
@@ -884,6 +902,10 @@ export function WorkflowGraph({
   readOnly?: boolean;
   onLoad?: () => void;
   onWebhookTriggers?: (triggers: WebhookTrigger[]) => void;
+  onCronTriggers?: (triggers: CronTrigger[]) => void;
+  cronSchedule?: RefObject<
+    ((id: number, schedule: string) => void) | undefined
+  >;
   reader?: RefObject<(() => WorkflowGraphContent) | undefined>;
   titles?: RefObject<((id: number) => string | undefined) | undefined>;
 }) {
@@ -894,6 +916,8 @@ export function WorkflowGraph({
   activeRef.current = active;
   const onWebhookTriggersRef = useRef(onWebhookTriggers);
   onWebhookTriggersRef.current = onWebhookTriggers;
+  const onCronTriggersRef = useRef(onCronTriggers);
+  onCronTriggersRef.current = onCronTriggers;
 
   useEffect(() => graphCanvasRef.current?.setDirty(true), [active]);
 
@@ -984,14 +1008,41 @@ export function WorkflowGraph({
             .filter((node) => node instanceof WebhookTriggerNode)
             .map((node) => ({ id: Number(node.id), title: node.title })),
         );
+      const reportCronTriggers = () =>
+        onCronTriggersRef.current?.(
+          graph.nodes
+            .filter((node) => node instanceof CronTriggerNode)
+            .map((node) => ({
+              id: Number(node.id),
+              title: node.title,
+              schedule: node.schedule,
+            })),
+        );
       reportWebhookTriggers();
+      reportCronTriggers();
       graph.nodes.forEach(outlineWhenActive);
       graph.onNodeAdded = (node) => {
         outlineWhenActive(node);
         reportWebhookTriggers();
+        reportCronTriggers();
       };
-      graph.onNodeRemoved = reportWebhookTriggers;
-      graph.onAfterChange = reportWebhookTriggers;
+      graph.onNodeRemoved = () => {
+        reportWebhookTriggers();
+        reportCronTriggers();
+      };
+      graph.onAfterChange = () => {
+        reportWebhookTriggers();
+        reportCronTriggers();
+      };
+      if (cronSchedule) {
+        cronSchedule.current = (id, schedule) => {
+          const node = graph.getNodeById(id);
+          if (node instanceof CronTriggerNode) {
+            node.schedule = schedule;
+            reportCronTriggers();
+          }
+        };
+      }
       onLoad?.();
     });
 
