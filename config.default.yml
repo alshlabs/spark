@@ -1,6 +1,7 @@
 # Adds a harness named `pi` and one named `claude` for each binary found on PATH,
 # unless a harness below already uses that name.
 auto_detect_harnesses: true
+auto_sync_git_home: false # default false
 
 # Harnesses with custom configuration.
 # harnesses:

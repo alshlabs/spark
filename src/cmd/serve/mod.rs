@@ -1,5 +1,6 @@
 mod config;
 mod cron_scheduler;
+mod git_sync;
 mod handlers;
 mod main;
 
