@@ -1,0 +1,10 @@
+.page-user-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+
+  .button {
+    align-self: flex-start;
+  }
+}
