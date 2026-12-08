@@ -13,6 +13,8 @@
 
 ## UI
 
+- Indent the related tasks for a workflow
+- non resizable elements ("log")
 - Accounts
 - Workflow, "trigger" runs draft workflow
 - Workflow, navigating away prompts when there are unsaved changes
