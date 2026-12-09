@@ -8,6 +8,10 @@
 
 ![Spark workflow editor](./.github/screenshot.b8f099f3.png)
 
+## Agent Docs
+
+[Point your agent here to get it to build your workflows for you](https://alshlabs.github.io/spark/)
+
 ## Install
 
 Spark is a single binary. No dependencies or complicated install. Just download and run.
