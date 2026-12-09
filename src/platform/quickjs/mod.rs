@@ -1,4 +1,6 @@
 mod bindings;
+mod imports;
+pub use imports::ImportRoot;
 mod statics;
 pub use statics::TS_CONFIG;
 pub use statics::TS_TYPES;
@@ -6,7 +8,6 @@ pub use statics::TS_TYPES;
 mod test;
 mod typescript;
 
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
@@ -114,6 +115,10 @@ pub trait QuickjsBindings: Clone + Send + Sync + 'static {
     &self,
     program: &str,
   ) -> tokio::process::Command;
+
+  /// Where the script's `import`s may come from. With `None`, a script that imports fails before
+  /// it runs.
+  fn import_root(&self) -> Option<ImportRoot<'_>>;
 }
 
 /// A script that could not be run, or that failed.
@@ -141,6 +146,15 @@ pub enum QuickJsError {
   /// A queued job (e.g. a promise callback the script did not await) threw.
   #[error("a queued script job threw")]
   Job(#[source] rquickjs::JobError),
+  /// An imported file is not a relative path with a `.ts`, `.mts`, `.js` or `.mjs` extension, is
+  /// outside the import root, or cannot be read.
+  #[error("unable to import {specifier:?} from {importer}")]
+  Import {
+    importer: String,
+    specifier: String,
+    #[source]
+    source: std::io::Error,
+  },
   /// The input could not be encoded as JSON.
   #[error("unable to encode script input")]
   Encode(#[source] serde_json::Error),
@@ -149,7 +163,8 @@ pub enum QuickJsError {
   Decode(#[source] serde_json::Error),
 }
 
-/// Compiles the TypeScript `code` and runs it as an ES module named `name` (shown in stack traces) and calls its default export
+/// Compiles the TypeScript `code`, and the files it imports by relative path from the bindings'
+/// import root, and runs it as an ES module named `name` (shown in stack traces) and calls its default export
 /// with `input`, awaiting the result if it is a promise. `input` and the result cross as JSON; a
 /// result with no JSON form (e.g. `undefined`) is `null`.
 ///
@@ -164,13 +179,14 @@ pub async fn execute(
   timeout: Option<Duration>,
   heap_limit: usize,
 ) -> Result<serde_json::Value, QuickJsError> {
-  let code = typescript::transform(code, Path::new(name)).map_err(QuickJsError::TypeScript)?;
+  let (code, resolver, loader) = imports::compile(code, name, bindings.import_root()).await?;
   let input = serde_json::to_string(input).map_err(QuickJsError::Encode)?;
   let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
 
   let runtime = AsyncRuntime::new().map_err(QuickJsError::Engine)?;
   runtime.set_memory_limit(heap_limit).await;
   runtime.set_max_stack_size(STACK_LIMIT).await;
+  runtime.set_loader(resolver, loader).await;
 
   // A tokio timeout cannot stop synchronous JS (e.g. `while (true) {}`), so the engine checks the
   // deadline itself. It throws an uncatchable exception once the handler returns true.

@@ -87,6 +87,7 @@ cloned into each function bound into the script's globals, so it must be
 | `workflow_id` | `workflow.config.workflow_id`, read once when the script starts. |
 | `public_url` | `workflow.config.public_url`, read once when the script starts; `None` becomes `null`. |
 | `workflow_env_get` | `await workflow.env.getString(key)`, `getInt`, `getFloat` and `getJSON`; `None` becomes `null`. Synchronous and read-only. |
+| `import_root` | Where `import`s resolve from; see [Imports](#imports). `None` makes any import fail. |
 | `shell_command` | `$`: a `tokio::process::Command` for the program, with its default working directory and whole environment. The script adds arguments, `cwd`, `env` and stdin. Synchronous. |
 
 The storage methods are async and return `Result<_, Self::Error>`. Each script call gets a promise
@@ -157,6 +158,7 @@ program that cannot start rejects with a `TypeError`.
 | `Skipped`                      | The script called `node.skip()`, even if it caught what that threw.    |
 | `Cancelled { silent }`         | The script called `session.cancel()`, even if it caught what that threw; `silent` is its `silent` option. |
 | `Timeout`                      | The script ran or waited past its `timeout` and was stopped.              |
+| `Import`                       | An import is not a relative path with a supported extension, leaves the import root, or cannot be read. |
 | `Engine`                       | The engine failed outside script code, e.g. no default export function.   |
 | `Job`                          | A queued job the script did not await (e.g. a promise callback) threw.    |
 | `Encode`                       | `input` could not be encoded as JSON.                                     |
@@ -182,7 +184,20 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` | See [Timers](#timers).                         |
 | `$`, `ShellError`                 | See `$` under API.                                                  |
 
-There is no filesystem or module loader; `import` of other modules fails.
+There is no filesystem access beyond [imports](#imports).
+
+## Imports
+
+A script imports other files by relative path, with the extension: `import { add } from "./math.ts"`.
+`QuickjsBindings::import_root` names the directory the script's own imports resolve against and the
+root no import may leave, after following symlinks. Imported files resolve against their own
+directory. `.ts` and `.mts` files have their types stripped; `.js` and `.mjs` files run as they are.
+
+Every file is read and compiled before the script runs, so only static `import` and
+`export … from` declarations work; `import()` rejects. A path that is not relative, lacks one of
+those extensions, leaves the root or cannot be read fails the call with `QuickJsError::Import`
+before any code runs, as does any import when `import_root` is `None`. `import type` declarations
+are removed and never read.
 
 ## Limits
 

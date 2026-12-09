@@ -95,6 +95,10 @@ struct FakeHost {
 }
 
 impl Host for FakeHost {
+  fn import_root(&self) -> Option<crate::platform::quickjs::ImportRoot<'_>> {
+    None
+  }
+
   fn workflow_run_id(&self) -> &'static str {
     "run-1"
   }
@@ -1940,6 +1944,10 @@ struct CountingHost {
 }
 
 impl Host for CountingHost {
+  fn import_root(&self) -> Option<crate::platform::quickjs::ImportRoot<'_>> {
+    None
+  }
+
   fn workflow_run_id(&self) -> &'static str {
     "run-1"
   }
@@ -2238,6 +2246,10 @@ struct CancellingHost {
 }
 
 impl Host for CancellingHost {
+  fn import_root(&self) -> Option<crate::platform::quickjs::ImportRoot<'_>> {
+    None
+  }
+
   fn workflow_run_id(&self) -> &'static str {
     "run-1"
   }

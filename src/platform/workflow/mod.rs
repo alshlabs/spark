@@ -184,6 +184,9 @@ pub trait Host: Clone + Send + Sync + 'static {
     program: &str,
   ) -> tokio::process::Command;
 
+  /// Where TypeScript nodes' `import`s may come from. With `None`, a node that imports fails.
+  fn import_root(&self) -> Option<quickjs::ImportRoot<'_>>;
+
   /// The id of this run, which TypeScript nodes read as `session.workflow_run_id`.
   fn workflow_run_id(&self) -> &str;
 
@@ -996,6 +999,10 @@ impl<H: Host> QuickjsBindings for Console<H> {
       command.env(name, as_text(value));
     }
     command
+  }
+
+  fn import_root(&self) -> Option<quickjs::ImportRoot<'_>> {
+    self.host.import_root()
   }
 }
 

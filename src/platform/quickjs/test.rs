@@ -1,12 +1,14 @@
 use std::collections::HashMap;
 use std::future::ready;
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde_json::json;
 
+use super::ImportRoot;
 use super::QuickJsError;
 use super::QuickjsBindings;
 use super::execute;
@@ -19,6 +21,8 @@ struct Recorder {
   stderr: Arc<Mutex<Vec<String>>>,
   workflow_storage: Arc<Mutex<HashMap<String, String>>>,
   session_storage: Arc<Mutex<HashMap<String, String>>>,
+  /// The directory relative imports resolve against, and the root they must stay inside.
+  imports: Option<(PathBuf, PathBuf)>,
 }
 
 impl QuickjsBindings for Recorder {
@@ -130,6 +134,13 @@ impl QuickjsBindings for Recorder {
     let mut command = tokio::process::Command::new(program);
     command.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
     command
+  }
+
+  fn import_root(&self) -> Option<ImportRoot<'_>> {
+    self
+      .imports
+      .as_ref()
+      .map(|(dir, root)| ImportRoot { dir, root })
   }
 }
 
@@ -1098,4 +1109,145 @@ async fn throws_past_the_heap_limit() {
     matches!(output, Err(QuickJsError::Exception { .. })),
     "{output:?}"
   );
+}
+
+/// A fresh directory holding `files`, given by path from it, and the bindings importing from
+/// its `workflow` subdirectory, rooted at its `root` subdirectory.
+async fn importing(files: &[(&str, &str)]) -> Recorder {
+  let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+  for (path, contents) in files {
+    let path = dir.join(path);
+    tokio::fs::create_dir_all(path.parent().unwrap())
+      .await
+      .unwrap();
+    tokio::fs::write(path, contents).await.unwrap();
+  }
+  tokio::fs::create_dir_all(dir.join("root/workflow"))
+    .await
+    .unwrap();
+  Recorder {
+    imports: Some((dir.join("root/workflow"), dir.join("root"))),
+    ..Recorder::default()
+  }
+}
+
+async fn run_importing(
+  code: &str,
+  bindings: &Recorder,
+) -> Result<serde_json::Value, QuickJsError> {
+  execute(code, "node-1.ts", bindings, &json!(null), None, HEAP_LIMIT).await
+}
+
+#[tokio::test]
+async fn imports_typescript_and_javascript_files_by_relative_path() {
+  let bindings = importing(&[
+    (
+      "root/workflow/math.ts",
+      "import { base } from '../shared/base.js';\nexport const add = (a: number): number => a + base;",
+    ),
+    ("root/shared/base.js", "export const base = 40;"),
+  ])
+  .await;
+  let code = "import { add } from './math.ts';\nexport default () => add(2);";
+
+  let output = run_importing(code, &bindings).await.unwrap();
+
+  assert_eq!(output, json!(42));
+}
+
+#[tokio::test]
+async fn imports_a_module_shared_by_two_importers_once() {
+  let bindings = importing(&[
+    (
+      "root/workflow/a.ts",
+      "import { count } from './counter.ts';\nexport const a = count();",
+    ),
+    (
+      "root/workflow/b.ts",
+      "import { count } from './counter.ts';\nexport const b = count();",
+    ),
+    (
+      "root/workflow/counter.ts",
+      "let n = 0;\nexport const count = () => ++n;",
+    ),
+  ])
+  .await;
+  let code =
+    "import { a } from './a.ts';\nimport { b } from './b.ts';\nexport default () => [a, b];";
+
+  let output = run_importing(code, &bindings).await.unwrap();
+
+  assert_eq!(output, json!([1, 2]));
+}
+
+#[tokio::test]
+async fn rejects_imports_outside_the_root() {
+  let bindings = importing(&[("outside.ts", "export const x = 1;")]).await;
+  let code = "import { x } from '../../outside.ts';\nexport default () => x;";
+
+  let error = run_importing(code, &bindings).await.unwrap_err();
+
+  assert!(
+    matches!(&error, QuickJsError::Import { source, .. } if source.kind() == io::ErrorKind::PermissionDenied),
+    "{error:?}"
+  );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn rejects_symlinks_leading_outside_the_root() {
+  let bindings = importing(&[("outside.ts", "export const x = 1;")]).await;
+  let (dir, root) = bindings.imports.clone().unwrap();
+  tokio::fs::symlink(
+    root.parent().unwrap().join("outside.ts"),
+    dir.join("link.ts"),
+  )
+  .await
+  .unwrap();
+  let code = "import { x } from './link.ts';\nexport default () => x;";
+
+  let error = run_importing(code, &bindings).await.unwrap_err();
+
+  assert!(
+    matches!(&error, QuickJsError::Import { source, .. } if source.kind() == io::ErrorKind::PermissionDenied),
+    "{error:?}"
+  );
+}
+
+#[tokio::test]
+async fn rejects_imports_without_an_extension_or_relative_path() {
+  let bindings = importing(&[("root/workflow/lib.ts", "export const x = 1;")]).await;
+
+  for specifier in ["./lib", "lib.ts", "/lib.ts"] {
+    let code = format!("import {{ x }} from '{specifier}';\nexport default () => x;");
+
+    let error = run_importing(&code, &bindings).await.unwrap_err();
+
+    assert!(
+      matches!(&error, QuickJsError::Import { source, .. } if source.kind() == io::ErrorKind::InvalidInput),
+      "{specifier}: {error:?}"
+    );
+  }
+}
+
+#[tokio::test]
+async fn rejects_imports_without_an_import_root() {
+  let code = "import { x } from './lib.ts';\nexport default () => x;";
+
+  let error = run_importing(code, &Recorder::default()).await.unwrap_err();
+
+  assert!(
+    matches!(&error, QuickJsError::Import { source, .. } if source.kind() == io::ErrorKind::Unsupported),
+    "{error:?}"
+  );
+}
+
+#[tokio::test]
+async fn rejects_dynamic_imports() {
+  let bindings = importing(&[("root/workflow/lib.ts", "export const x = 1;")]).await;
+  let code = "export default async () => (await import('./lib.ts')).x;";
+
+  let error = run_importing(code, &bindings).await.unwrap_err();
+
+  assert!(matches!(error, QuickJsError::Exception { .. }), "{error:?}");
 }

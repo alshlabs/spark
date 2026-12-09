@@ -2,6 +2,7 @@ use std::path::Path;
 
 use oxc::allocator::Allocator;
 use oxc::ast::ast::SourceType;
+use oxc::ast::ast::Statement;
 use oxc::codegen::Codegen;
 use oxc::diagnostics::GraphicalReportHandler;
 use oxc::diagnostics::GraphicalTheme;
@@ -12,12 +13,13 @@ use oxc::semantic::SemanticBuilder;
 use oxc::transformer::TransformOptions;
 use oxc::transformer::Transformer;
 
-/// Strips the types from the TypeScript module `source`. `Err` holds the rendered diagnostics,
-/// labelled with `path`.
+/// Strips the types from the TypeScript module `source`, and returns it with the specifiers of the
+/// modules it still imports or re-exports from. `Err` holds the rendered diagnostics, labelled
+/// with `path`.
 pub(crate) fn transform(
   source: &str,
   path: &Path,
-) -> Result<String, String> {
+) -> Result<(String, Vec<String>), String> {
   let allocator = Allocator::default();
 
   let parse_result = Parser::new(&allocator, source, SourceType::ts()).parse();
@@ -38,7 +40,20 @@ pub(crate) fn transform(
     return Err(render_errors(&build_result.errors, path, source));
   }
 
-  Ok(Codegen::new().build(&program).code)
+  let mut imports = Vec::new();
+  for statement in &program.body {
+    let specifier = match statement {
+      Statement::ImportDeclaration(import) => &import.source,
+      Statement::ExportAllDeclaration(export) => &export.source,
+      Statement::ExportNamedDeclaration(export) => match &export.source {
+        Some(source) => source,
+        None => continue,
+      },
+      _ => continue,
+    };
+    imports.push(specifier.value.to_string());
+  }
+  Ok((Codegen::new().build(&program).code, imports))
 }
 
 fn render_errors(

@@ -19,6 +19,7 @@ use crate::cmd::serve::config::Config;
 use crate::platform::harness_event;
 use crate::platform::harness_event::RunStatus;
 use crate::platform::model_api;
+use crate::platform::quickjs;
 use crate::platform::quickjs::QuickJsError;
 use crate::platform::repository;
 use crate::platform::repository::LogLevel;
@@ -47,6 +48,7 @@ struct PromptHost {
   workflow_id: String,
   workflow_run_id: String,
   public_url: Option<String>,
+  workflow_dir: PathBuf,
   workspace: PathBuf,
   workdir: PathBuf,
   tmp_dir: PathBuf,
@@ -54,6 +56,13 @@ struct PromptHost {
 }
 
 impl workflow::Host for PromptHost {
+  fn import_root(&self) -> Option<quickjs::ImportRoot<'_>> {
+    Some(quickjs::ImportRoot {
+      dir: &self.workflow_dir,
+      root: &self.ctx.home_dir,
+    })
+  }
+
   fn workflow_run_id(&self) -> &str {
     &self.workflow_run_id
   }
@@ -547,6 +556,7 @@ async fn execute(
     workflow_id: workflow.id.clone(),
     workflow_run_id: workflow_run_id.clone(),
     public_url: ctx.config().config.public_url.clone(),
+    workflow_dir: ctx.workflows_dir.join(&workflow.id),
     workspace,
     workdir,
     tmp_dir,

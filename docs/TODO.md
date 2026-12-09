@@ -4,7 +4,6 @@
 ## Workspaces
 
 - qjs: utils to query current runs
-- qjs: allow synchronous imports by path (cannot extend beyond `SPARK_HOME`)
 - Jev node
 - Hooks on-finish
 - Accounts
