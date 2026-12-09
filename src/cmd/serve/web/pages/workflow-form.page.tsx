@@ -90,13 +90,20 @@ function WorkflowForm({
   initial?: Workflow;
   ready?: boolean;
   loadError?: string;
-  remove?: () => void;
+  remove?: () => Promise<void>;
   save: (workflow: NewWorkflow) => Promise<void>;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
   const reader = useRef<() => WorkflowGraphContent>(undefined);
+  // What the form held when it loaded or last saved; undefined turns off the unsaved changes warning
+  const baseline = useRef<string>(undefined);
+  const snapshot = () =>
+    reader.current && JSON.stringify({ name, ...reader.current() });
+  const unsavedRef = useRef((): boolean => false);
+  unsavedRef.current = () =>
+    baseline.current !== undefined && snapshot() !== baseline.current;
   const titles = useRef<(id: number) => string | undefined>(undefined);
   const [webhookTriggers, setWebhookTriggers] = useState<WebhookTrigger[]>([]);
   const [cronTriggers, setCronTriggers] = useState<CronTrigger[]>([]);
@@ -174,9 +181,14 @@ function WorkflowForm({
     if (!reader.current || submitting) return;
     setSubmitting(true);
     setError(undefined);
+    const workflow = { name, ...reader.current() };
+    const previous = baseline.current;
+    // Set before saving, as saving a new workflow navigates to it
+    baseline.current = JSON.stringify(workflow);
     try {
-      await save({ name, ...reader.current() });
+      await save(workflow);
     } catch (e) {
+      baseline.current = previous;
       setError((e as Error).message);
     } finally {
       setSubmitting(false);
@@ -201,6 +213,39 @@ function WorkflowForm({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    const onNavigate = (event: NavigateEvent) => {
+      if (!event.cancelable || !unsavedRef.current()) return;
+      if (!confirm("Discard unsaved changes?")) {
+        event.preventDefault();
+        return;
+      }
+      // Already confirmed, so a navigation that leaves the app does not ask again on unload
+      baseline.current = undefined;
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (unsavedRef.current()) event.preventDefault();
+    };
+    navigation.addEventListener("navigate", onNavigate);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      navigation.removeEventListener("navigate", onNavigate);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, []);
+
+  // A deleted workflow has nothing left to save
+  async function removeNow() {
+    if (!remove) return;
+    const previous = baseline.current;
+    baseline.current = undefined;
+    try {
+      await remove();
+    } finally {
+      baseline.current = previous;
+    }
+  }
+
   return (
     <AppLayout>
       <PageHeader icon={<WorkflowIcon />} title={title}>
@@ -210,7 +255,7 @@ function WorkflowForm({
               class="button danger"
               type="button"
               disabled={!ready}
-              onClick={remove}
+              onClick={removeNow}
             >
               Delete
             </button>
@@ -235,6 +280,9 @@ function WorkflowForm({
               initial={initial}
               active={activeNodes}
               reader={reader}
+              onLoad={() => {
+                baseline.current = snapshot();
+              }}
               titles={titles}
               onWebhookTriggers={setWebhookTriggers}
               onCronTriggers={setCronTriggers}

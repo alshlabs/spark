@@ -16,7 +16,6 @@
 - Hooks on-finish
 - Accounts
 - Workflow, "trigger" runs draft workflow
-- Workflow, navigating away prompts when there are unsaved changes
 - Log limits
 
 ## Docs
