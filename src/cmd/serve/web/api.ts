@@ -373,41 +373,22 @@ export async function deleteWorkflow(id: string): Promise<void> {
   await send("DELETE", `/api/workflows/${id}`);
 }
 
-/** Sends `body` unchanged to the webhook `token` addresses, returning the workflow run's id. */
-export async function triggerWebhook(
-  token: string,
-  body: string,
-): Promise<string> {
-  const res = await fetch(`/api/webhooks/${token}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-  });
-  const json = (await res.json().catch(() => ({}))) as {
-    workflow_run_id?: string;
-    error?: string;
-  };
-  if (!res.ok || json.workflow_run_id === undefined) {
-    throw new Error(json.error ?? `webhook failed with ${res.status}`);
-  }
-  return json.workflow_run_id;
-}
-
-/** Starts a run of saved workflow `workflowId` from its cron trigger `node` now, returning the run's id. */
-export async function runCronTrigger(
+/**
+ * Starts a run of saved workflow `workflowId` as drafted in `workflow`, without saving it, from its
+ * trigger `node` with `event`, returning the run's id.
+ */
+export async function runWorkflow(
   workflowId: string,
+  workflow: NewWorkflow,
   node: number,
+  event: unknown,
 ): Promise<string> {
-  const res = await fetch(`/api/workflows/${workflowId}/cron/${node}`, {
-    method: "POST",
+  const res = await send("POST", `/api/workflows/${workflowId}/run`, {
+    ...workflow,
+    node,
+    event,
   });
-  const json = (await res.json().catch(() => ({}))) as {
-    workflow_run_id?: string;
-    error?: string;
-  };
-  if (!res.ok || json.workflow_run_id === undefined) {
-    throw new Error(json.error ?? `cron trigger failed with ${res.status}`);
-  }
+  const json = (await res.json()) as { workflow_run_id: string };
   return json.workflow_run_id;
 }
 

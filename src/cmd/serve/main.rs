@@ -115,8 +115,8 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   app.patch("/api/workflows/:id", handlers::api_workflows_id_patch);
   app.delete("/api/workflows/:id", handlers::api_workflows_id_delete);
   app.post(
-    "/api/workflows/:id/cron/:node",
-    handlers::api_workflows_id_cron_node_post,
+    "/api/workflows/:id/run",
+    handlers::api_workflows_id_run_post,
   );
   app.post("/api/webhooks/:token", handlers::api_webhooks_token_post);
   app.get("/api/workflow-runs", handlers::api_workflow_runs_get);

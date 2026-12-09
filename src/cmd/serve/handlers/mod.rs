@@ -24,10 +24,10 @@ mod api_workflow_runs_id_cancel_post;
 mod api_workflow_runs_id_delete;
 mod api_workflow_runs_id_get;
 mod api_workflows_get;
-mod api_workflows_id_cron_node_post;
 mod api_workflows_id_delete;
 mod api_workflows_id_get;
 mod api_workflows_id_patch;
+mod api_workflows_id_run_post;
 mod api_workflows_post;
 
 use std::collections::BTreeMap;
@@ -63,10 +63,10 @@ pub use api_workflow_runs_id_cancel_post::api_workflow_runs_id_cancel_post;
 pub use api_workflow_runs_id_delete::api_workflow_runs_id_delete;
 pub use api_workflow_runs_id_get::api_workflow_runs_id_get;
 pub use api_workflows_get::api_workflows_get;
-pub use api_workflows_id_cron_node_post::api_workflows_id_cron_node_post;
 pub use api_workflows_id_delete::api_workflows_id_delete;
 pub use api_workflows_id_get::api_workflows_id_get;
 pub use api_workflows_id_patch::api_workflows_id_patch;
+pub use api_workflows_id_run_post::api_workflows_id_run_post;
 pub use api_workflows_post::api_workflows_post;
 use tokio_util::sync::CancellationToken;
 

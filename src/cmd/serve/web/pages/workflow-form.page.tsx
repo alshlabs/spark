@@ -6,8 +6,7 @@ import {
   deleteWorkflow,
   getWorkflow,
   getWorkflowRun,
-  runCronTrigger,
-  triggerWebhook,
+  runWorkflow,
   updateWorkflow,
 } from "../api.ts";
 import type {
@@ -159,11 +158,18 @@ function WorkflowForm({
     };
   }, [watchedRunId]);
 
-  async function trigger(node: number, start: () => Promise<string>) {
+  // Runs the graph as drafted, so unsaved changes take part without being saved
+  async function trigger(node: number, event: unknown) {
+    if (!initial || !reader.current) return;
     setTriggering(node);
     setTriggered(undefined);
     try {
-      const runId = await start();
+      const runId = await runWorkflow(
+        initial.id,
+        { name, ...reader.current() },
+        node,
+        event,
+      );
       setTriggered({ node, runId });
     } catch (e) {
       setTriggered({ node, error: (e as Error).message });
@@ -355,11 +361,8 @@ function WorkflowForm({
                 <button
                   class="button"
                   type="button"
-                  disabled={!token || triggering !== undefined}
-                  onClick={() =>
-                    token &&
-                    trigger(id, () => triggerWebhook(token, webhookBodies[id] ?? ""))
-                  }
+                  disabled={!initial || triggering !== undefined}
+                  onClick={() => trigger(id, webhookEvent(webhookBodies[id]))}
                 >
                   {triggering === id ? "Triggering…" : "Trigger webhook"}
                 </button>
@@ -375,9 +378,6 @@ function WorkflowForm({
             );
           })}
           {cronTriggers.map(({ id, title, schedule }) => {
-            const saved = initial?.nodes.some(
-              (node) => node.id === id && node.type === "trigger_cron",
-            );
             const result = triggered?.node === id ? triggered : undefined;
             return (
               <section key={id} class="workflow-sidebar-section">
@@ -397,10 +397,8 @@ function WorkflowForm({
                 <button
                   class="button"
                   type="button"
-                  disabled={!initial || !saved || triggering !== undefined}
-                  onClick={() =>
-                    initial && trigger(id, () => runCronTrigger(initial.id, id))
-                  }
+                  disabled={!initial || triggering !== undefined}
+                  onClick={() => trigger(id, {})}
                 >
                   {triggering === id ? "Running…" : "Run trigger"}
                 </button>
@@ -419,4 +417,15 @@ function WorkflowForm({
       </div>
     </AppLayout>
   );
+}
+
+/** The event a webhook call with `body` would start a run with, less the request's headers and query. */
+function webhookEvent(body = "") {
+  let parsed: unknown = body;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    // The server passes a body that is not JSON on as text
+  }
+  return { method: "POST", headers: {}, query: null, body: parsed };
 }
