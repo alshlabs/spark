@@ -23,4 +23,3 @@
 ## Docs
 
 - Agent docs
-- Github website
