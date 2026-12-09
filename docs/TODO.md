@@ -15,7 +15,6 @@
 
 - Hooks on-finish
 - Accounts
-- Workflow, "trigger" runs draft workflow
 - Log limits
 - qjs: `session.cancelSilent()`
 - Triggers/workflows: enable / disable toggle
