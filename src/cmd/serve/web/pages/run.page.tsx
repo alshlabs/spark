@@ -392,7 +392,14 @@ function RunView({ id }: { id: string }) {
           <button class="button" disabled={!running || stopping} onClick={stop}>
             {stopping && running ? "Stopping…" : "Stop"}
           </button>
-          {!details?.metadata?.workflow_run_id && (
+          {details?.metadata?.workflow_run_id ? (
+            <a
+              class="button"
+              href={`/workflow-runs/${details.metadata.workflow_run_id}`}
+            >
+              Parent
+            </a>
+          ) : (
             <button
               class="button danger write-only"
               disabled={running || (missing && !summary)}
