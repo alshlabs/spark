@@ -128,13 +128,53 @@
 .workflow-run-nodes {
   flex: 1;
   margin: 0;
-  padding: 8px 12px 8px 36px;
+  padding: 6px;
   overflow-y: auto;
+  list-style: none;
   font-size: 13px;
+}
 
-  li {
-    padding: 2px 0;
+.workflow-run-node {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+
+  &.linked:hover {
+    background: var(--hover);
   }
+}
+
+.workflow-run-node-step {
+  flex: none;
+  min-width: 3ch;
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  text-align: right;
+}
+
+.workflow-run-node-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflow-run-node-id {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.workflow-run-node-link {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 12px;
 }
 
 .workflow-run-tabs {

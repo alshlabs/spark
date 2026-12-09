@@ -196,13 +196,29 @@ function WorkflowRunView({ id }: { id: string }) {
             {tab === "tasks" && run && (
               <ol class="workflow-run-nodes">
                 {run.ranNodes.map(({ node_id, prompt_id }, index) => {
-                  const label = `${titles.current?.(node_id) ?? "Node"} #${node_id}`;
+                  const content = (
+                    <>
+                      <span class="workflow-run-node-step">{index + 1}</span>
+                      <span class="workflow-run-node-title">
+                        {titles.current?.(node_id) ?? "Node"}
+                      </span>
+                      <span class="workflow-run-node-id">#{node_id}</span>
+                      {prompt_id !== null && (
+                        <span class="workflow-run-node-link">View task →</span>
+                      )}
+                    </>
+                  );
                   return (
                     <li key={index}>
                       {prompt_id === null ? (
-                        label
+                        <div class="workflow-run-node">{content}</div>
                       ) : (
-                        <a href={`/prompt/${prompt_id}`}>{label}</a>
+                        <a
+                          class="workflow-run-node linked"
+                          href={`/prompt/${prompt_id}`}
+                        >
+                          {content}
+                        </a>
                       )}
                     </li>
                   );
