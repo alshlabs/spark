@@ -36,7 +36,7 @@ To write workflows as files in `$SPARK_HOME` instead, read [WORKFLOWS.md](./WORK
   | Status | Body | Meaning |
   | --- | --- | --- |
   | `400` | `{ "error": "..." }` | Malformed JSON, a missing or invalid field, an unknown query parameter, or an invalid id. |
-  | `401` | `{ "error": "sign in to continue" }` | No valid session. |
+  | `401` | `{ "error": "sign in to continue" }` | No valid API token or session. |
   | `403` | `{ "error": "your role does not allow this" }` | Your role can't use this endpoint. |
   | `404` | `{ "error": "..." }` | No resource with that id. |
   | `409` | `{ "error": "..." }` | The resource is in the wrong state, such as deleting a running prompt, or a name is taken. |
@@ -50,10 +50,20 @@ To write workflows as files in `$SPARK_HOME` instead, read [WORKFLOWS.md](./WORK
 
 ## Authentication
 
-Every endpoint except the [public ones](#public-endpoints) needs a session cookie, `spark_session`. Sign in once and send the cookie with every request. With curl, use a cookie jar:
+Every endpoint except the [public ones](#public-endpoints) needs a credential: an API token or a session cookie.
+
+For programs, use an API token. Create one on the web UI's Account page or with [`POST /api/me/tokens`](#post-apimetokens), then send it in the `Authorization` header:
 
 ```bash
 SPARK=http://localhost:8088
+curl -s -H "Authorization: Bearer $SPARK_TOKEN" $SPARK/api/me
+```
+
+When a request has an `Authorization` header, only the token is checked: a missing, malformed or unknown token returns `401`, even if a session cookie is also sent.
+
+Without a token, sign in for a session cookie, `spark_session`, and send the cookie with every request. With curl, use a cookie jar:
+
+```bash
 curl -s -c /tmp/spark.cookies -X POST $SPARK/api/login \
   -H 'Content-Type: application/json' \
   -d "{\"username\": \"root\", \"password\": \"$SPARK_ROOT_PASSWORD\"}"
@@ -61,8 +71,7 @@ curl -s -c /tmp/spark.cookies -X POST $SPARK/api/login \
 curl -s -b /tmp/spark.cookies $SPARK/api/me
 ```
 
-There are no API tokens; a session cookie is the only credential.
-
+- **API tokens** act as the user who created them, with that user's current role. They don't expire. They end when deleted, or when their user is deleted. Changing a password doesn't end them.
 - **Sessions** last 24 hours. After that, requests return `401`; sign in again.
 - **Root** is the user named by `SPARK_ROOT_USERNAME` (default `root`), with the password in `SPARK_ROOT_PASSWORD`. Root isn't stored in the database and can do everything.
 - **Roles** of stored users, from least to most access: `Read`, `Write`, `Admin`. The [endpoint index](#endpoint-index) gives the least role each endpoint needs.
@@ -75,7 +84,7 @@ Response: `204`, with a `Set-Cookie` header carrying the session. A wrong userna
 
 ### `POST /api/logout`
 
-Ends the current session. Response: `204`.
+Ends the current session. With an API token there is no session to end. Response: `204`.
 
 ### `GET /api/me`
 
@@ -85,11 +94,33 @@ Response `200`: `{ "username": "root", "role": "Root" }`. `role` is `Read`, `Wri
 
 Request: `{ "current_password": "...", "new_password": "..." }`.
 
-Response: `204`. The user's other sessions end; the current one stays.
+Response: `204`. The user's other sessions end; the current one stays. With an API token, every session ends. API tokens keep working.
 
 Errors:
 - `400`: the new password is empty.
 - `403`: the current password is wrong, or you are root. Root's password comes from `SPARK_ROOT_PASSWORD`.
+
+### `GET /api/me/tokens`
+
+Response `200`: your API tokens, newest first. The secrets aren't returned.
+
+```json
+[{ "id": "7c1e...", "name": "CI pipeline", "created_at": 1765238400000 }]
+```
+
+### `POST /api/me/tokens`
+
+Request: `{ "name": "CI pipeline" }`. The name is trimmed and must be 1 to 100 characters, otherwise `400`.
+
+Response `201`: the token, with its secret in `token`. This is the only time the secret is returned; store it.
+
+```json
+{ "id": "7c1e...", "name": "CI pipeline", "created_at": 1765238400000, "token": "spark_9f2c...64 hex characters" }
+```
+
+### `DELETE /api/me/tokens/:id`
+
+Deletes one of your API tokens. Requests using it return `401` from then on. Response: `204`. Errors: `404` for an unknown id or another user's token.
 
 ---
 
@@ -103,6 +134,7 @@ Errors:
 | `GET /api/embed/prompts/:id` | none | [Public endpoints](#public-endpoints) |
 | `GET /api/embed/workflow-runs/:id` | none | [Public endpoints](#public-endpoints) |
 | `GET /api/me`, `POST /api/logout`, `PUT /api/me/password` | Read | [Authentication](#authentication) |
+| `GET /api/me/tokens`, `POST /api/me/tokens`, `DELETE /api/me/tokens/:id` | Read | [Authentication](#authentication) |
 | `GET /api/harnesses`, `GET /api/model-apis` | Read | [Harnesses and model APIs](#harnesses-and-model-apis) |
 | `POST /api/prompts`, `GET /api/prompts`, `GET /api/prompts/:id`, `POST /api/prompts/:id/cancel` | Read | [Prompts](#prompts) |
 | `DELETE /api/prompts/:id` | Write | [Prompts](#prompts) |
@@ -603,7 +635,7 @@ Stored users. Root isn't stored and isn't listed. A user object is `{ "id": "...
 | `POST /api/users` | `{ "username", "password", "role" }`, all required | `201`, the user |
 | `GET /api/users/:id` | | `200`, the user |
 | `PATCH /api/users/:id` | `{ "username"?, "password"?, "role"? }` | `200`, the user. A new password ends the user's sessions. |
-| `DELETE /api/users/:id` | | `204`. The user's sessions end. |
+| `DELETE /api/users/:id` | | `204`. The user's sessions and API tokens end. |
 
 `role` is `Read`, `Write` or `Admin`.
 
@@ -619,7 +651,7 @@ Errors:
 
 ## Public endpoints
 
-These need no session.
+These need no API token or session.
 
 | Endpoint | Response `200` |
 | --- | --- |
