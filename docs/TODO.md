@@ -7,7 +7,6 @@
 ## Workspaces
 
 - qjs: utils to query current runs
-- Agent env controls
 - Jev node
 - Hooks on-finish
 - Accounts
