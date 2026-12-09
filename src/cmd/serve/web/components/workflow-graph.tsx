@@ -719,6 +719,13 @@ class DebugLogNode extends LGraphNode {
     // label a full slot in, so these sizes leave the same space on each side as before the dot
     const slot = LiteGraph.NODE_SLOT_HEIGHT;
     this.setSize([slot + labelWidth + slot / 2, slot * 1.4]);
+    this.resizable = false;
+  }
+
+  // Litegraph's unpin makes a node resizable again
+  override pin(v?: boolean) {
+    super.pin(v);
+    this.resizable = false;
   }
 }
 
