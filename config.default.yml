@@ -2,6 +2,7 @@
 # unless a harness below already uses that name.
 auto_detect_harnesses: true
 auto_sync_git_home: false # default false
+# public_url: "https://spark.example.com"
 
 # Harnesses with custom configuration.
 # harnesses:

@@ -187,6 +187,14 @@ pub trait Host: Clone + Send + Sync + 'static {
   /// The id of this run, which TypeScript nodes read as `session.workflow_run_id`.
   fn workflow_run_id(&self) -> &str;
 
+  /// The id of the workflow this run belongs to, which TypeScript nodes read as
+  /// `workflow.config.workflow_id`.
+  fn workflow_id(&self) -> &str;
+
+  /// The URL the server is reached at from outside, if configured, which TypeScript nodes read as
+  /// `workflow.config.public_url`.
+  fn public_url(&self) -> Option<&str>;
+
   /// Adds `line` to the run's log.
   fn log(
     &self,
@@ -951,6 +959,14 @@ impl<H: Host> QuickjsBindings for Console<H> {
 
   fn workflow_run_id(&self) -> &str {
     self.host.workflow_run_id()
+  }
+
+  fn workflow_id(&self) -> &str {
+    self.host.workflow_id()
+  }
+
+  fn public_url(&self) -> Option<&str> {
+    self.host.public_url()
   }
 
   fn workflow_env_get(

@@ -81,5 +81,9 @@
       __storage_workflow_clear__,
     ),
     env: Object.freeze({ getString, getInt, getFloat, getJSON }),
+    config: Object.freeze({
+      workflow_id: __workflow_config_workflow_id__,
+      public_url: __workflow_config_public_url__ ?? null,
+    }),
   };
 })();

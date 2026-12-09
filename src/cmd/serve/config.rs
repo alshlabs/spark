@@ -12,6 +12,9 @@ pub struct Config {
   /// repository.
   #[serde(default)]
   pub auto_sync_git_home: bool,
+  /// The URL the server is reached at from outside, which workflows use to link to it.
+  #[serde(default)]
+  pub public_url: Option<String>,
   #[serde(default)]
   pub harnesses: Vec<HarnessConfig>,
   /// Model HTTP APIs that prompts can be sent to without a harness.

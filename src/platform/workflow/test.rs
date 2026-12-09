@@ -99,6 +99,14 @@ impl Host for FakeHost {
     "run-1"
   }
 
+  fn workflow_id(&self) -> &'static str {
+    "workflow-1"
+  }
+
+  fn public_url(&self) -> Option<&str> {
+    None
+  }
+
   async fn run_prompt(
     &self,
     node: u64,
@@ -1860,6 +1868,14 @@ impl Host for CountingHost {
     "run-1"
   }
 
+  fn workflow_id(&self) -> &'static str {
+    "workflow-1"
+  }
+
+  fn public_url(&self) -> Option<&str> {
+    None
+  }
+
   async fn run_prompt(
     &self,
     node: u64,
@@ -2148,6 +2164,14 @@ struct CancellingHost {
 impl Host for CancellingHost {
   fn workflow_run_id(&self) -> &'static str {
     "run-1"
+  }
+
+  fn workflow_id(&self) -> &'static str {
+    "workflow-1"
+  }
+
+  fn public_url(&self) -> Option<&str> {
+    None
   }
 
   async fn run_prompt(

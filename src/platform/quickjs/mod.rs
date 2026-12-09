@@ -92,6 +92,13 @@ pub trait QuickjsBindings: Clone + Send + Sync + 'static {
   /// Backs `session.workflow_run_id`: the id of the workflow run the script runs in.
   fn workflow_run_id(&self) -> &str;
 
+  /// Backs `workflow.config.workflow_id`: the id of the workflow the script runs in.
+  fn workflow_id(&self) -> &str;
+
+  /// Backs `workflow.config.public_url`: the URL the server is reached at from outside. `None` is
+  /// returned to the script as `null`.
+  fn public_url(&self) -> Option<&str>;
+
   /// Backs `workflow.env.getString`, `getInt`, `getFloat` and `getJSON`, which convert the text in
   /// the script. `None` is returned to the script as `null`.
   fn workflow_env_get(

@@ -46,6 +46,7 @@ struct PromptHost {
   ctx: HandlerContext,
   workflow_id: String,
   workflow_run_id: String,
+  public_url: Option<String>,
   workspace: PathBuf,
   workdir: PathBuf,
   tmp_dir: PathBuf,
@@ -55,6 +56,14 @@ struct PromptHost {
 impl workflow::Host for PromptHost {
   fn workflow_run_id(&self) -> &str {
     &self.workflow_run_id
+  }
+
+  fn workflow_id(&self) -> &str {
+    &self.workflow_id
+  }
+
+  fn public_url(&self) -> Option<&str> {
+    self.public_url.as_deref()
   }
 
   async fn run_prompt(
@@ -68,6 +77,10 @@ impl workflow::Host for PromptHost {
       "SPARK_WORKFLOW_RUN_ID".to_owned(),
       self.workflow_run_id.clone(),
     );
+    env.insert("SPARK_WORKFLOW_ID".to_owned(), self.workflow_id.clone());
+    if let Some(public_url) = &self.public_url {
+      env.insert("SPARK_PUBLIC_URL".to_owned(), public_url.clone());
+    }
     let mut skills = Vec::with_capacity(prompt.skills.len());
     for id in &prompt.skills {
       match skill_files::get(&self.ctx.skills_dir, id).await {
@@ -527,6 +540,7 @@ async fn execute(
     ctx: ctx.clone(),
     workflow_id: workflow.id.clone(),
     workflow_run_id: workflow_run_id.clone(),
+    public_url: ctx.config().config.public_url.clone(),
     workspace,
     workdir,
     tmp_dir,

@@ -60,6 +60,11 @@ interface SparkWorkflow {
   storage: SparkStore;
   /** Read-only `workflows.env` from `config.yml`, shared by every workflow. Non-string values read as JSON text. */
   env: SparkEnv;
+  config: {
+    readonly workflow_id: string;
+    /** `public_url` from `config.yml`; `null` when it is not set. */
+    readonly public_url: string | null;
+  };
 }
 
 type HeadersInit = Headers | Record<string, string> | [string, string][];

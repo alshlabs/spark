@@ -103,6 +103,14 @@ impl QuickjsBindings for Recorder {
     "run-1"
   }
 
+  fn workflow_id(&self) -> &'static str {
+    "workflow-1"
+  }
+
+  fn public_url(&self) -> Option<&str> {
+    Some("https://spark.example.com")
+  }
+
   fn workflow_env_get(
     &self,
     key: &str,
@@ -138,6 +146,28 @@ async fn reads_session_workflow_run_id() {
   )
   .await;
   assert_eq!(output.ok(), Some(json!("run-1")));
+}
+
+#[tokio::test]
+async fn reads_workflow_config() {
+  let code = "export default () => [
+    workflow.config.workflow_id,
+    workflow.config.public_url,
+    Object.isFrozen(workflow.config),
+  ]";
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(
+    output.ok(),
+    Some(json!(["workflow-1", "https://spark.example.com", true]))
+  );
 }
 
 #[tokio::test]
