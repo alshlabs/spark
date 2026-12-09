@@ -64,6 +64,7 @@
   };
 
   globalThis.session = {
+    workflow_id: __session_workflow_id__,
     storage: store(
       __storage_session_get_item__,
       __storage_session_set_item__,

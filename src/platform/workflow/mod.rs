@@ -946,6 +946,10 @@ impl<H: Host> QuickjsBindings for Console<H> {
     ready(Ok(()))
   }
 
+  fn workflow_id(&self) -> &str {
+    &self.local.workflow_id
+  }
+
   fn workflow_env_get(
     &self,
     key: &str,

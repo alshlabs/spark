@@ -11,6 +11,8 @@ pub(crate) fn storage(
 ) -> rquickjs::Result<()> {
   storage_session(js, bindings)?;
   storage_workflow(js, bindings)?;
+  js.globals()
+    .set("__session_workflow_id__", bindings.workflow_id())?;
   js.globals().set(
     "__workflow_env_get__",
     Function::new(js.clone(), {

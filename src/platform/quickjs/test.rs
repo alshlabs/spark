@@ -99,6 +99,10 @@ impl QuickjsBindings for Recorder {
     ready(Ok(()))
   }
 
+  fn workflow_id(&self) -> &'static str {
+    "workflow-1"
+  }
+
   fn workflow_env_get(
     &self,
     key: &str,
@@ -119,6 +123,21 @@ impl QuickjsBindings for Recorder {
     command.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
     command
   }
+}
+
+#[tokio::test]
+async fn reads_session_workflow_id() {
+  let code = "export default () => session.workflow_id";
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(output.ok(), Some(json!("workflow-1")));
 }
 
 #[tokio::test]
