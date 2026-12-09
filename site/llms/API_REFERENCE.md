@@ -145,7 +145,7 @@ Deletes one of your API tokens. Requests using it return `401` from then on. Res
 | `GET /api/workflows`, `GET /api/workflows/:id` | Read | [Workflows](#workflows) |
 | `POST /api/workflows`, `PATCH /api/workflows/:id`, `DELETE /api/workflows/:id`, `POST /api/workflows/:id/run` | Write | [Workflows](#workflows) |
 | `GET /api/workflow-runs`, `GET /api/workflow-runs/:id` | Read | [Workflow runs](#workflow-runs) |
-| `POST /api/workflow-runs`, `POST /api/workflow-runs/:id/cancel`, `DELETE /api/workflow-runs/:id` | Write | [Workflow runs](#workflow-runs) |
+| `POST /api/workflow-runs/:id/cancel`, `DELETE /api/workflow-runs/:id` | Write | [Workflow runs](#workflow-runs) |
 | `GET /api/config`, `PUT /api/config` | Admin | [Config](#config) |
 | `GET /api/users`, `POST /api/users`, `GET /api/users/:id`, `PATCH /api/users/:id`, `DELETE /api/users/:id` | Admin | [Users](#users) |
 
@@ -581,40 +581,6 @@ Errors: `404` for an unknown run, `409` if it has already finished.
 Deletes a finished run and its log. Response: `204`.
 
 Errors: `404` for an unknown run, `409` if it is still running.
-
-### `POST /api/workflow-runs`
-
-Runs a workflow folder that isn't saved on the server, such as a local checkout you're working on. `spark test` uses this endpoint; see [TESTING.md](./TESTING.md).
-
-The request body is a tar.gz archive, sent as binary with `Content-Type: application/gzip`. It holds two things at its root:
-
-```text
-event.json     # what the trigger outputs, any JSON value
-workflow/      # the workflow folder: workflow.yaml, typescript_simple/, any other files
-```
-
-```sh
-tar -czf - event.json workflow | curl -X POST \
-  -H "Authorization: Bearer $SPARK_TOKEN" -H "Content-Type: application/gzip" \
-  --data-binary @- "<server>/api/workflow-runs?node=1"
-```
-
-- **Query:** `node` is the id of the `trigger_webhook` or `trigger_cron` node to run from. Without it, the workflow must have exactly one trigger.
-- **Archive rules:** only files and directories, all under `workflow/` apart from `event.json`. Links, absolute paths and `..` are rejected. The body can be at most 16 MiB, and it can unpack to at most 64 MiB and 2000 entries.
-- **How it runs:** the folder is unpacked into the run's workspace (`$SPARK_HOME/workspaces/<run id>/test-<run id>/`) and runs as workflow `test-<run id>`. Imports resolve against the uploaded files.
-- **Storage:** the run gets its own empty `workflow.storage`. It never sees the storage of a saved workflow.
-- **Cleanup:** the uploaded files and the run's storage are deleted when the run ends. The run and its log are kept, like any other run; `workflow_id` is `test-<run id>`.
-- **Side effects are real:** the run uses the server's `config.yml` env, harnesses and model APIs.
-- **No concurrency key:** the run never replaces or cancels other runs.
-
-Response `200`: `{ "workflow_run_id": "..." }`. The run continues in the background; follow it with `GET /api/workflow-runs/:id?after=<seq>`.
-
-Errors:
-- `400`: an invalid query or archive, a rejected entry, no `event.json` or `workflow/workflow.yaml`, or several triggers and no `node`. The error says which.
-- `404`: `node` isn't a trigger in the workflow (`unknown trigger`).
-- `413`: the body is larger than 16 MiB.
-- `422`: `workflow.yaml` doesn't decode.
-- `503`: the server is shutting down.
 
 ---
 

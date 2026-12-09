@@ -3,7 +3,6 @@ import { marked } from "https://esm.sh/marked@15";
 const DOCS = [
   { title: "Overview", md: "llms/README.md", html: "index.html" },
   { title: "Workflows", md: "llms/WORKFLOWS.md", html: "workflows.html" },
-  { title: "Testing", md: "llms/TESTING.md", html: "testing.html" },
   { title: "API reference", md: "llms/API_REFERENCE.md", html: "api-reference.html" },
 ];
 

@@ -3937,7 +3937,6 @@ version = "0.0.0-local"
 dependencies = [
  "anyhow",
  "clap",
- "flate2",
  "handlebars",
  "hex",
  "include_dir",
@@ -3953,7 +3952,6 @@ dependencies = [
  "serde_json",
  "serde_yaml_ng",
  "sqlx",
- "tar",
  "thiserror",
  "tokio",
  "tokio-util",

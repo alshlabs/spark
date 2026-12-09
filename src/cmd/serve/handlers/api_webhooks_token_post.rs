@@ -314,7 +314,7 @@ pub async fn api_webhooks_token_post(
   }
   let event = event(&req, &body);
   let Some(workflow_run_id) =
-    start_workflow_run(ctx, workflow, trigger, event, concurrency_key, None).await?
+    start_workflow_run(ctx, workflow, trigger, event, concurrency_key).await?
   else {
     return res
       .status(503)
@@ -330,23 +330,17 @@ pub async fn api_webhooks_token_post(
 ///
 /// A `concurrency_key` cancels the running run of this workflow with the same key, and this run
 /// starts once that one has stopped.
-///
-/// An `ephemeral_run_id` runs a workflow that is not saved: its files are in the run's workspace,
-/// `workspaces/<run id>/<workflow id>/`, and the workspace and the workflow's storage are deleted
-/// when the run ends.
 pub(crate) async fn start_workflow_run(
   ctx: HandlerContext,
   workflow: Workflow,
   trigger: u64,
   event: serde_json::Value,
   concurrency_key: Option<String>,
-  ephemeral_run_id: Option<String>,
 ) -> Result<Option<String>, RepositoryError> {
   if ctx.runs.is_closed() {
     return Ok(None);
   }
-  let ephemeral = ephemeral_run_id.is_some();
-  let workflow_run_id = ephemeral_run_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+  let workflow_run_id = uuid::Uuid::new_v4().to_string();
   repository::insert_workflow_run(&ctx.db, &workflow_run_id, &workflow).await?;
   let claim = concurrency_key.map(|key| {
     ctx
@@ -373,17 +367,8 @@ pub(crate) async fn start_workflow_run(
   let workflow_runs = Arc::clone(&ctx.workflow_runs);
   let id = workflow_run_id.clone();
   ctx.runs.clone().spawn(async move {
-    let cleanup = ephemeral.then(|| (ctx.clone(), workflow.id.clone()));
-    if waited_for_previous(&ctx, &id, claim.as_ref()).await {
-      execute(ctx, workflow, trigger, id.clone(), event, cancel, ephemeral).await;
-    } else {
-      finish(&ctx, &id, WorkflowRunStatus::Cancelled).await;
-    }
-    drop(claim);
+    execute(ctx, workflow, trigger, id.clone(), event, claim, cancel).await;
     workflow_runs.lock().remove(&id);
-    if let Some((ctx, workflow_id)) = cleanup {
-      remove_ephemeral_workflow(&ctx, &workflow_id, &id).await;
-    }
   });
   Ok(Some(workflow_run_id))
 }
@@ -531,7 +516,7 @@ fn event(
   })
 }
 
-/// Plans the workflow from `trigger`, checks every
+/// Waits for the run this one replaced to stop, then plans the workflow from `trigger`, checks every
 /// Agent Harness against the configured harnesses, and runs it until no node is running, a node
 /// fails, or the run is cancelled. Logs what goes wrong, cancels the prompt still going when the run is cancelled, and
 /// finishes the run.
@@ -541,9 +526,13 @@ async fn execute(
   trigger: u64,
   workflow_run_id: String,
   event: serde_json::Value,
+  claim: Option<Claim>,
   cancel: CancellationToken,
-  ephemeral: bool,
 ) {
+  if !waited_for_previous(&ctx, &workflow_run_id, claim.as_ref()).await {
+    finish(&ctx, &workflow_run_id, WorkflowRunStatus::Cancelled).await;
+    return;
+  }
   let plan = match workflow::plan(&workflow, trigger) {
     Ok(plan) => plan,
     Err(error) => {
@@ -594,11 +583,7 @@ async fn execute(
     workflow_id: workflow.id.clone(),
     workflow_run_id: workflow_run_id.clone(),
     public_url: ctx.config().config.public_url.clone(),
-    workflow_dir: if ephemeral {
-      workspace.join(&workflow.id)
-    } else {
-      ctx.workflows_dir.join(&workflow.id)
-    },
+    workflow_dir: ctx.workflows_dir.join(&workflow.id),
     workspace,
     workdir,
     tmp_dir,
@@ -640,25 +625,6 @@ async fn execute(
     status,
   )
   .await;
-}
-
-/// Deletes what an ephemeral run leaves once it ends however it ends: its workspace, which holds
-/// the workflow's files, and the workflow's storage.
-pub(crate) async fn remove_ephemeral_workflow(
-  ctx: &HandlerContext,
-  workflow_id: &str,
-  workflow_run_id: &str,
-) {
-  let workspace = ctx.home_dir.join("workspaces").join(workflow_run_id);
-  if tokio::fs::try_exists(&workspace).await.unwrap_or(true) {
-    remove_workspace(&workspace).await;
-  }
-  if let Err(error) = repository::clear_workflow_storage(&ctx.db, workflow_id).await {
-    eprintln!(
-      "workflow run {workflow_run_id}: unable to clear the storage of {workflow_id}: {:#}",
-      anyhow::Error::from(error)
-    );
-  }
 }
 
 /// Deletes a run a node cancelled silently, so it leaves no trace.

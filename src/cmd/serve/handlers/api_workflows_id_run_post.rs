@@ -77,7 +77,7 @@ pub async fn api_workflows_id_run_post(
     links: request.links,
   };
   let Some(workflow_run_id) =
-    start_workflow_run(ctx, workflow, request.node, request.event, None, None).await?
+    start_workflow_run(ctx, workflow, request.node, request.event, None).await?
   else {
     return res
       .status(503)

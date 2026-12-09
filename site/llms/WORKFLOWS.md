@@ -674,7 +674,6 @@ If a node throws or rejects, the run fails. The error message and stack trace ar
   - It runs the editor's current, *unsaved* graph.
   - A webhook trigger runs with a body you type, giving the event `{method: "POST", headers: {}, query: null, body}`.
   - A cron trigger runs with `{}`.
-- **Run a local folder on a server with `spark test`.** It uploads the folder as it is on disk, runs it once and prints the run's log, without saving anything on the server. This is the way to check each change while you iterate. See [TESTING.md](./TESTING.md).
 - **Call the webhook directly**, for example `curl -X POST -H 'content-type: application/json' -d @event.json <server>/api/webhooks/<token>`. The response contains `workflow_run_id`.
 - **Watch the run** at `/workflow-runs/<run id>`:
   - the graph highlights the running node;
@@ -828,6 +827,5 @@ workflows:
 4. Write `workflow.meta.yaml` with a position for every node.
 5. Check that every `harness`, `api` and `${NAME}` you reference exists in `config.yml`. Add missing secrets to `workflows.env` and to the server's environment, and restart the server.
 6. Type-check by running `npx -p typescript tsc -p .` in `$SPARK_HOME`.
-7. Run each event fixture with `spark test` and read the log. See [TESTING.md](./TESTING.md).
-8. Commit and push. With git sync on, the server picks the change up within about 30 seconds.
-9. Open the workflow in the web UI to get the webhook URL.
+7. Commit and push. With git sync on, the server picks the change up within about 30 seconds.
+8. Open the workflow in the web UI to get the webhook URL, then trigger a test run and read its log.

@@ -119,16 +119,7 @@ pub async fn run(
           continue;
         }
       };
-      match start_workflow_run(
-        ctx.clone(),
-        workflow,
-        node,
-        serde_json::json!({}),
-        None,
-        None,
-      )
-      .await
-      {
+      match start_workflow_run(ctx.clone(), workflow, node, serde_json::json!({}), None).await {
         Ok(Some(_)) => {}
         Ok(None) => return,
         Err(error) => {
