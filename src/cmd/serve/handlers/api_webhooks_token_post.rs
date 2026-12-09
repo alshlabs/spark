@@ -546,17 +546,13 @@ async fn execute(
     tmp_dir,
     cancel: cancel.clone(),
   };
+  let workflows = &ctx.config().config.workflows;
   let result = plan
     .run(
       event,
-      std::sync::Arc::clone(&ctx.config().config.workflows.env),
+      std::sync::Arc::clone(&workflows.env),
       // Saturating, as a limit too large to count in bytes means no limit.
-      ctx
-        .config()
-        .config
-        .workflows
-        .heap_limit
-        .saturating_mul(1024 * 1024),
+      workflows.heap_limit.saturating_mul(1024 * 1024),
       workflow::LocalStorage::new(ctx.db.clone(), workflow.id.clone()),
       host.clone(),
       cancel.clone(),
@@ -567,16 +563,7 @@ async fn execute(
     finish(&ctx, &workflow_run_id, WorkflowRunStatus::Completed).await;
     return;
   };
-  let mut message = error_chain(&error);
-  if let RunError::TypeScript {
-    source: QuickJsError::Exception { stack, .. },
-    ..
-  } = &error
-    && !stack.is_empty()
-  {
-    message.push('\n');
-    message.push_str(stack);
-  }
+  let message = run_error_message(&error);
   let (level, status) = if cancel.is_cancelled() {
     (LogLevel::Info, WorkflowRunStatus::Cancelled)
   } else {
@@ -591,6 +578,21 @@ async fn execute(
     status,
   )
   .await;
+}
+
+/// The cause chain of `error`, followed by the script's stack trace when it threw.
+fn run_error_message(error: &RunError) -> String {
+  let mut message = error_chain(error);
+  if let RunError::TypeScript {
+    source: QuickJsError::Exception { stack, .. },
+    ..
+  } = error
+    && !stack.is_empty()
+  {
+    message.push('\n');
+    message.push_str(stack);
+  }
+  message
 }
 
 /// The first node of `plan` the configuration cannot run, and why.
