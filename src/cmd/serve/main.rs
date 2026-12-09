@@ -30,7 +30,7 @@ pub struct ServeCommand {
   #[clap(long, env = "SPARK_HOME")]
   pub spark_home_dir: Option<std::path::PathBuf>,
   /// Username of root, the user with every permission
-  #[clap(long, env = "SPARK_ROOT_USERNAME")]
+  #[clap(long, env = "SPARK_ROOT_USERNAME", default_value = "root")]
   pub root_username: String,
   /// Password of root
   #[clap(long, env = "SPARK_ROOT_PASSWORD", hide_env_values = true)]
