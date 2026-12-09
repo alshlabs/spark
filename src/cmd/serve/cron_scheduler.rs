@@ -31,7 +31,7 @@ async fn due_triggers(
       continue;
     };
     for node in &workflow.nodes {
-      if node.kind != TRIGGER_CRON {
+      if node.kind != TRIGGER_CRON || !node.is_enabled() {
         continue;
       }
       let schedule = node.fields.get("schedule");

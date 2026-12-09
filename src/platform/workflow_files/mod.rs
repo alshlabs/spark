@@ -68,6 +68,14 @@ pub struct WorkflowNode {
   pub fields: serde_json::Map<String, serde_json::Value>,
 }
 
+impl WorkflowNode {
+  /// Whether this trigger node starts runs: false only when its `enabled` field is `false`.
+  #[must_use]
+  pub fn is_enabled(&self) -> bool {
+    self.fields.get("enabled") != Some(&serde_json::Value::Bool(false))
+  }
+}
+
 /// Connects a node's output to another node's input, both by name. A link into an input named
 /// after one of the node's fields overrides that field.
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

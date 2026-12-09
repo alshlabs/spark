@@ -106,9 +106,9 @@ function WorkflowForm({
   const titles = useRef<(id: number) => string | undefined>(undefined);
   const [webhookTriggers, setWebhookTriggers] = useState<WebhookTrigger[]>([]);
   const [cronTriggers, setCronTriggers] = useState<CronTrigger[]>([]);
-  const cronSchedule = useRef<(id: number, schedule: string) => void>(
-    undefined,
-  );
+  const triggerField = useRef<
+    (id: number, field: { schedule?: string; enabled?: boolean }) => void
+  >(undefined);
   const [webhookBodies, setWebhookBodies] = useState<Record<number, string>>(
     {},
   );
@@ -292,7 +292,7 @@ function WorkflowForm({
               titles={titles}
               onWebhookTriggers={setWebhookTriggers}
               onCronTriggers={setCronTriggers}
-              cronSchedule={cronSchedule}
+              triggerField={triggerField}
             />
           ) : (
             <div class="workflow-graph" />
@@ -319,12 +319,24 @@ function WorkflowForm({
             value={name}
             onInput={(e) => setName(e.currentTarget.value)}
           />
-          {webhookTriggers.map(({ id, title }) => {
+          {webhookTriggers.map(({ id, title, enabled }) => {
             const token = initial?.webhook_tokens[id];
             const result = triggered?.node === id ? triggered : undefined;
             return (
               <section key={id} class="workflow-sidebar-section">
                 <h3 class="workflow-sidebar-heading">{title}</h3>
+                <label class="workflow-sidebar-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={(e) =>
+                      triggerField.current?.(id, {
+                        enabled: e.currentTarget.checked,
+                      })
+                    }
+                  />
+                  <span>Enabled</span>
+                </label>
                 <label
                   class="workflow-sidebar-label"
                   for={`workflow-webhook-${id}`}
@@ -377,11 +389,23 @@ function WorkflowForm({
               </section>
             );
           })}
-          {cronTriggers.map(({ id, title, schedule }) => {
+          {cronTriggers.map(({ id, title, schedule, enabled }) => {
             const result = triggered?.node === id ? triggered : undefined;
             return (
               <section key={id} class="workflow-sidebar-section">
                 <h3 class="workflow-sidebar-heading">{title}</h3>
+                <label class="workflow-sidebar-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={(e) =>
+                      triggerField.current?.(id, {
+                        enabled: e.currentTarget.checked,
+                      })
+                    }
+                  />
+                  <span>Enabled</span>
+                </label>
                 <label class="workflow-sidebar-label" for={`workflow-cron-${id}`}>
                   Schedule (UTC)
                 </label>
@@ -391,7 +415,7 @@ function WorkflowForm({
                   placeholder="*/5 * * * *"
                   value={schedule}
                   onInput={(e) =>
-                    cronSchedule.current?.(id, e.currentTarget.value)
+                    triggerField.current?.(id, { schedule: e.currentTarget.value })
                   }
                 />
                 <button

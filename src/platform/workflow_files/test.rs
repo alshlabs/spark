@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use super::BrokenWorkflow;
 use super::TEXT;
 use super::TEXT_HANDLEBARS;
+use super::TRIGGER_CRON;
 use super::TYPESCRIPT;
 use super::TYPESCRIPT_SIMPLE;
 use super::Workflow;
@@ -336,6 +337,21 @@ fn readable_ids_are_valid() {
 
   for id in ["new", "-x"] {
     assert!(!is_valid_id(id), "accepted {id:?}");
+  }
+}
+
+#[test]
+fn a_trigger_is_disabled_only_by_enabled_false() {
+  for (fields, enabled) in [
+    (serde_json::json!({}), true),
+    (serde_json::json!({ "enabled": true }), true),
+    (serde_json::json!({ "enabled": false }), false),
+  ] {
+    assert_eq!(
+      node(1, TRIGGER_CRON, fields.clone()).is_enabled(),
+      enabled,
+      "{fields}"
+    );
   }
 }
 

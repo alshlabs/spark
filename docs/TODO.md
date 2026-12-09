@@ -17,7 +17,6 @@
 - Accounts
 - Log limits
 - qjs: `session.cancelSilent()`
-- Triggers/workflows: enable / disable toggle
 
 ## Docs
 

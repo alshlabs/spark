@@ -254,15 +254,8 @@ pub async fn api_webhooks_token_post(
     return res.status(404).json(unknown());
   };
   let workflow = match workflow_files::get(&ctx.workflows_dir, &workflow_id).await {
-    Ok(Some(workflow))
-      if workflow
-        .nodes
-        .iter()
-        .any(|node| node.id == trigger && node.kind == TRIGGER_WEBHOOK) =>
-    {
-      workflow
-    }
-    Ok(_) => return res.status(404).json(unknown()),
+    Ok(Some(workflow)) => workflow,
+    Ok(None) => return res.status(404).json(unknown()),
     Err(error @ WorkflowFilesError::Decode { .. }) => {
       return res
         .status(422)
@@ -270,6 +263,19 @@ pub async fn api_webhooks_token_post(
     }
     Err(error) => return Err(error.into()),
   };
+  match workflow
+    .nodes
+    .iter()
+    .find(|node| node.id == trigger && node.kind == TRIGGER_WEBHOOK)
+  {
+    None => return res.status(404).json(unknown()),
+    Some(node) if !node.is_enabled() => {
+      return res
+        .status(409)
+        .json(serde_json::json!({ "error": "trigger is disabled" }));
+    }
+    Some(_) => {}
+  }
   let event = event(&req, &body);
   let Some(workflow_run_id) =
     start_workflow_run(ctx, workflow, trigger, event, concurrency_key).await?

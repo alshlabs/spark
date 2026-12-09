@@ -35,9 +35,14 @@ import type {
 export type WorkflowGraphContent = Pick<NewWorkflow, "nodes" | "links">;
 
 /** A webhook trigger node as the graph shows it. */
-export type WebhookTrigger = { id: number; title: string };
+export type WebhookTrigger = { id: number; title: string; enabled: boolean };
 
-class WebhookTriggerNode extends LGraphNode {
+/** A node that starts runs, unless disabled. */
+class TriggerNode extends LGraphNode {
+  enabled = true;
+}
+
+class WebhookTriggerNode extends TriggerNode {
   static override title = "Trigger (Webhook)";
 
   constructor(title = WebhookTriggerNode.title) {
@@ -48,9 +53,14 @@ class WebhookTriggerNode extends LGraphNode {
 }
 
 /** A cron trigger node as the graph shows it. */
-export type CronTrigger = { id: number; title: string; schedule: string };
+export type CronTrigger = {
+  id: number;
+  title: string;
+  schedule: string;
+  enabled: boolean;
+};
 
-class CronTriggerNode extends LGraphNode {
+class CronTriggerNode extends TriggerNode {
   static override title = "Trigger (Cron)";
 
   schedule = "";
@@ -923,6 +933,9 @@ function load(graph: LGraph, content: WorkflowGraphContent) {
     ) {
       node.schedule = saved.fields.schedule;
     }
+    if (node instanceof TriggerNode) {
+      node.enabled = saved.fields.enabled !== false;
+    }
     node.pos = saved.position;
     // Log and Merge size to their content, which also shrinks ones saved when they were larger
     if (
@@ -973,6 +986,9 @@ function read(graph: LGraph): WorkflowGraphContent {
     if (node instanceof CronTriggerNode) {
       fields.schedule = node.schedule;
     }
+    if (node instanceof TriggerNode) {
+      fields.enabled = node.enabled;
+    }
     const defaultTitle = (node.constructor as typeof LGraphNode).title;
     nodes.push({
       type,
@@ -1010,8 +1026,8 @@ const ACTIVE_OUTLINE = { color: "#e53935", lineWidth: 4, padding: 8 };
  * node's title by id. With `readOnly` the graph can be panned and zoomed but not edited. Calls
  * `onLoad` once its nodes are added, and `onWebhookTriggers` with the webhook trigger nodes, and
  * `onCronTriggers` with the cron trigger nodes, in the order they were added, once loaded and
- * whenever the graph changes. Sets `cronSchedule` to a function that sets a cron trigger node's
- * schedule and reports the cron triggers again.
+ * whenever the graph changes. Sets `triggerField` to a function that sets a trigger node's
+ * `enabled`, or a cron trigger node's `schedule`, and reports the triggers again.
  */
 export function WorkflowGraph({
   initial,
@@ -1020,7 +1036,7 @@ export function WorkflowGraph({
   onLoad,
   onWebhookTriggers,
   onCronTriggers,
-  cronSchedule,
+  triggerField,
   reader,
   titles,
 }: {
@@ -1030,8 +1046,9 @@ export function WorkflowGraph({
   onLoad?: () => void;
   onWebhookTriggers?: (triggers: WebhookTrigger[]) => void;
   onCronTriggers?: (triggers: CronTrigger[]) => void;
-  cronSchedule?: RefObject<
-    ((id: number, schedule: string) => void) | undefined
+  triggerField?: RefObject<
+    | ((id: number, field: { schedule?: string; enabled?: boolean }) => void)
+    | undefined
   >;
   reader?: RefObject<(() => WorkflowGraphContent) | undefined>;
   titles?: RefObject<((id: number) => string | undefined) | undefined>;
@@ -1061,6 +1078,23 @@ export function WorkflowGraph({
       document.removeEventListener("keyup", onKey, true);
     }
     graphCanvasRef.current = graphCanvas;
+    // Draws a disabled trigger as ComfyUI draws a bypassed node: a magenta body, mostly transparent
+    const drawNode = graphCanvas.drawNode.bind(graphCanvas);
+    graphCanvas.drawNode = (node, ctx) => {
+      if (!(node instanceof TriggerNode) || node.enabled) {
+        return drawNode(node, ctx);
+      }
+      const { bgcolor } = node;
+      const alpha = graphCanvas.editor_alpha;
+      node.bgcolor = "#FF00FF";
+      graphCanvas.editor_alpha = 0.2;
+      try {
+        return drawNode(node, ctx);
+      } finally {
+        node.bgcolor = bgcolor;
+        graphCanvas.editor_alpha = alpha;
+      }
+    };
     const outlineWhenActive = (node: LGraphNode) => {
       node.strokeStyles.active = () =>
         activeRef.current?.has(Number(node.id)) ? ACTIVE_OUTLINE : undefined;
@@ -1133,7 +1167,11 @@ export function WorkflowGraph({
         onWebhookTriggersRef.current?.(
           graph.nodes
             .filter((node) => node instanceof WebhookTriggerNode)
-            .map((node) => ({ id: Number(node.id), title: node.title })),
+            .map((node) => ({
+              id: Number(node.id),
+              title: node.title,
+              enabled: node.enabled,
+            })),
         );
       const reportCronTriggers = () =>
         onCronTriggersRef.current?.(
@@ -1143,6 +1181,7 @@ export function WorkflowGraph({
               id: Number(node.id),
               title: node.title,
               schedule: node.schedule,
+              enabled: node.enabled,
             })),
         );
       reportWebhookTriggers();
@@ -1161,13 +1200,17 @@ export function WorkflowGraph({
         reportWebhookTriggers();
         reportCronTriggers();
       };
-      if (cronSchedule) {
-        cronSchedule.current = (id, schedule) => {
+      if (triggerField) {
+        triggerField.current = (id, { schedule, enabled }) => {
           const node = graph.getNodeById(id);
-          if (node instanceof CronTriggerNode) {
+          if (!(node instanceof TriggerNode)) return;
+          if (enabled !== undefined) node.enabled = enabled;
+          if (schedule !== undefined && node instanceof CronTriggerNode) {
             node.schedule = schedule;
-            reportCronTriggers();
           }
+          reportWebhookTriggers();
+          reportCronTriggers();
+          graphCanvas.setDirty(true);
         };
       }
       onLoad?.();
