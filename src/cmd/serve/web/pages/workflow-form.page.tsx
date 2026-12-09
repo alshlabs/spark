@@ -258,7 +258,7 @@ function WorkflowForm({
         <div class="page-header-actions">
           {remove && (
             <button
-              class="button danger"
+              class="button danger write-only"
               type="button"
               disabled={!ready}
               onClick={removeNow}
@@ -270,7 +270,7 @@ function WorkflowForm({
             Cancel
           </a>
           <button
-            class="button primary"
+            class="button primary write-only"
             type="submit"
             form="workflow-form"
             disabled={submitting || !ready}
@@ -371,7 +371,7 @@ function WorkflowForm({
                   }}
                 />
                 <button
-                  class="button"
+                  class="button write-only"
                   type="button"
                   disabled={!initial || triggering !== undefined}
                   onClick={() => trigger(id, webhookEvent(webhookBodies[id]))}
@@ -419,7 +419,7 @@ function WorkflowForm({
                   }
                 />
                 <button
-                  class="button"
+                  class="button write-only"
                   type="button"
                   disabled={!initial || triggering !== undefined}
                   onClick={() => trigger(id, {})}

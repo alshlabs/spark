@@ -7,14 +7,21 @@ use super::LogLevel;
 use super::NewPromptRun;
 use super::PromptRunSummary;
 use super::RepositoryError;
+use super::Role;
+use super::SessionOwner;
+use super::User;
+use super::UserChanges;
 use super::WorkflowRun;
 use super::WorkflowRunGraph;
 use super::WorkflowRunLog;
 use super::WorkflowRunStatus;
 use super::append_workflow_run_log;
 use super::clear_workflow_storage;
+use super::create_session;
 use super::delete_prompt_run;
 use super::delete_prompt_runs_finished_before;
+use super::delete_user;
+use super::delete_user_sessions;
 use super::delete_workflow_data;
 use super::delete_workflow_run;
 use super::delete_workflow_runs_finished_before;
@@ -22,17 +29,25 @@ use super::fail_interrupted_workflow_runs;
 use super::finish_workflow_run;
 use super::get_or_create_webhook_token;
 use super::get_prompt_run_events;
+use super::get_session;
+use super::get_user;
+use super::get_user_by_credentials;
 use super::get_webhook_trigger_by_token;
 use super::get_workflow_run;
 use super::get_workflow_storage_item;
+use super::hash_password;
 use super::insert_prompt_run;
+use super::insert_user;
 use super::insert_workflow_run;
 use super::list_prompt_runs;
+use super::list_users;
 use super::list_workflow_runs;
 use super::migrate_all;
 use super::open;
 use super::remove_workflow_storage_item;
 use super::set_workflow_storage_item;
+use super::update_user;
+use super::verify_password;
 use crate::platform::harness_event::HarnessEvent;
 use crate::platform::harness_event::RecordedEvent;
 use crate::platform::harness_event::RunStatus;
@@ -696,5 +711,130 @@ async fn deletes_workflow_runs_finished_before_a_time_with_their_logs() {
     .await
     .unwrap();
   assert_eq!(run_log(&db.pool, "old", 0).await.2, []);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn verifies_only_the_hashed_password() {
+  let hash = hash_password("secret").await.unwrap();
+  assert!(verify_password(&hash, "secret").await.unwrap());
+  assert!(!verify_password(&hash, "Secret").await.unwrap());
+  assert!(matches!(
+    verify_password("not a hash", "secret").await,
+    Err(RepositoryError::InvalidPasswordHash)
+  ));
+}
+
+#[tokio::test]
+async fn saves_changes_and_deletes_users() {
+  let db = TempDb::open().await;
+  let alice = insert_user(&db.pool, "alice", "a-pass", Role::Read)
+    .await
+    .unwrap();
+  let bob = insert_user(&db.pool, "bob", "b-pass", Role::Admin)
+    .await
+    .unwrap();
+  assert!(matches!(
+    insert_user(&db.pool, "alice", "other", Role::Write).await,
+    Err(RepositoryError::UsernameTaken(name)) if name == "alice"
+  ));
+  assert_eq!(
+    list_users(&db.pool).await.unwrap(),
+    vec![alice.clone(), bob.clone()]
+  );
+
+  assert_eq!(
+    get_user_by_credentials(&db.pool, "alice", "a-pass")
+      .await
+      .unwrap(),
+    Some(alice.clone())
+  );
+  assert_eq!(
+    get_user_by_credentials(&db.pool, "alice", "b-pass")
+      .await
+      .unwrap(),
+    None
+  );
+  assert_eq!(
+    get_user_by_credentials(&db.pool, "carol", "a-pass")
+      .await
+      .unwrap(),
+    None
+  );
+
+  let changes = UserChanges {
+    username: Some("alicia"),
+    password: Some("new-pass"),
+    role: Some(Role::Write),
+  };
+  let alicia = User {
+    id: alice.id.clone(),
+    username: "alicia".to_owned(),
+    role: Role::Write,
+  };
+  assert_eq!(
+    update_user(&db.pool, &alice.id, changes).await.unwrap(),
+    Some(alicia.clone())
+  );
+  assert_eq!(
+    get_user_by_credentials(&db.pool, "alicia", "new-pass")
+      .await
+      .unwrap(),
+    Some(alicia)
+  );
+  let rename = UserChanges {
+    username: Some("bob"),
+    ..UserChanges::default()
+  };
+  assert!(matches!(
+    update_user(&db.pool, &alice.id, rename).await,
+    Err(RepositoryError::UsernameTaken(name)) if name == "bob"
+  ));
+  assert_eq!(
+    update_user(&db.pool, "missing", UserChanges::default())
+      .await
+      .unwrap(),
+    None
+  );
+
+  assert!(delete_user(&db.pool, &alice.id).await.unwrap());
+  assert!(!delete_user(&db.pool, &alice.id).await.unwrap());
+  assert_eq!(get_user(&db.pool, &alice.id).await.unwrap(), None);
+  assert_eq!(list_users(&db.pool).await.unwrap(), vec![bob]);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn resolves_sessions_to_their_owner_until_they_are_ended() {
+  let db = TempDb::open().await;
+  let alice = insert_user(&db.pool, "alice", "a-pass", Role::Read)
+    .await
+    .unwrap();
+  let root = create_session(&db.pool, None).await.unwrap();
+  let first = create_session(&db.pool, Some(&alice.id)).await.unwrap();
+  let second = create_session(&db.pool, Some(&alice.id)).await.unwrap();
+
+  assert_eq!(
+    get_session(&db.pool, &root).await.unwrap(),
+    Some(SessionOwner::Root)
+  );
+  assert_eq!(
+    get_session(&db.pool, &first).await.unwrap(),
+    Some(SessionOwner::User(alice.clone()))
+  );
+  assert_eq!(get_session(&db.pool, "unknown").await.unwrap(), None);
+
+  delete_user_sessions(&db.pool, &alice.id, Some(&first))
+    .await
+    .unwrap();
+  assert!(get_session(&db.pool, &first).await.unwrap().is_some());
+  assert_eq!(get_session(&db.pool, &second).await.unwrap(), None);
+
+  delete_user(&db.pool, &alice.id).await.unwrap();
+  assert_eq!(get_session(&db.pool, &first).await.unwrap(), None);
+  assert_eq!(
+    get_session(&db.pool, &root).await.unwrap(),
+    Some(SessionOwner::Root)
+  );
   db.remove().await;
 }

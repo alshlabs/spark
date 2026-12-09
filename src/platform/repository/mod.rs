@@ -1,6 +1,8 @@
 mod prompt_runs;
+mod sessions;
 #[cfg(test)]
 mod test;
+mod users;
 mod workflow_runs;
 mod workflow_storage;
 mod workflow_webhooks;
@@ -15,8 +17,24 @@ pub use prompt_runs::delete_prompt_runs_finished_before;
 pub use prompt_runs::get_prompt_run_events;
 pub use prompt_runs::insert_prompt_run;
 pub use prompt_runs::list_prompt_runs;
+pub use sessions::SESSION_SECONDS;
+pub use sessions::SessionOwner;
+pub use sessions::create_session;
+pub use sessions::delete_user_sessions;
+pub use sessions::get_session;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqliteConnectOptions;
+pub use users::Role;
+pub use users::User;
+pub use users::UserChanges;
+pub use users::delete_user;
+pub use users::get_user;
+pub use users::get_user_by_credentials;
+pub use users::hash_password;
+pub use users::insert_user;
+pub use users::list_users;
+pub use users::update_user;
+pub use users::verify_password;
 pub use workflow_runs::LogLevel;
 pub use workflow_runs::WorkflowRun;
 pub use workflow_runs::WorkflowRunGraph;
@@ -111,12 +129,36 @@ pub enum RepositoryError {
   GetWorkflowStorage(#[source] sqlx::Error),
   #[error("unable to save workflow storage")]
   SaveWorkflowStorage(#[source] sqlx::Error),
-  #[error("unable to generate a webhook token")]
-  GenerateWebhookToken,
+  #[error("unable to generate a token")]
+  GenerateToken,
   #[error("unable to save webhook token")]
   SaveWebhookToken(#[source] sqlx::Error),
   #[error("unable to read webhook token")]
   GetWebhookToken(#[source] sqlx::Error),
+  #[error("unable to generate a password salt")]
+  GenerateSalt,
+  #[error("unable to hash password")]
+  HashPassword(#[source] tokio::task::JoinError),
+  /// A stored password hash is not a hex salt and hash separated by `$`.
+  #[error("stored password hash is malformed")]
+  InvalidPasswordHash,
+  #[error("username {0:?} is taken")]
+  UsernameTaken(String),
+  #[error("unable to save user")]
+  SaveUser(#[source] sqlx::Error),
+  #[error("unable to read user")]
+  GetUser(#[source] sqlx::Error),
+  #[error("unable to delete user")]
+  DeleteUser(#[source] sqlx::Error),
+  /// A stored user has a role this version does not know.
+  #[error("user {id} has unknown role {role:?}")]
+  UnknownRole { id: String, role: String },
+  #[error("unable to save session")]
+  SaveSession(#[source] sqlx::Error),
+  #[error("unable to read session")]
+  GetSession(#[source] sqlx::Error),
+  #[error("unable to delete sessions")]
+  DeleteSessions(#[source] sqlx::Error),
 }
 
 /// Opens the SQLite database at `path`, creating the file if it does not exist.
@@ -132,6 +174,8 @@ pub async fn open(path: &Path) -> Result<SqlitePool, RepositoryError> {
 /// Creates or upgrades every table the repository owns.
 pub async fn migrate_all(pool: &SqlitePool) -> Result<(), RepositoryError> {
   prompt_runs::migrate(pool).await?;
+  users::migrate(pool).await?;
+  sessions::migrate(pool).await?;
   workflow_webhooks::migrate(pool).await?;
   workflow_runs::migrate(pool).await?;
   workflow_storage::migrate(pool).await

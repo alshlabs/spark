@@ -1,3 +1,9 @@
+body[data-role="Read"] .write-only,
+body[data-role="Read"] .admin-only,
+body[data-role="Write"] .admin-only {
+  display: none !important;
+}
+
 .icon {
   flex: none;
   width: 18px;

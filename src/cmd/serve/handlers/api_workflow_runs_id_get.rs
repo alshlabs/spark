@@ -27,12 +27,7 @@ struct Response {
 pub async fn api_workflow_runs_id_get(
   req: uhttp::Request,
   res: uhttp::Response,
-  HandlerContext {
-    db,
-    prompts,
-    model_api_calls,
-    ..
-  }: HandlerContext,
+  ctx: HandlerContext,
 ) -> uhttp::HandlerResult {
   let Some(id) = req
     .params
@@ -56,34 +51,12 @@ pub async fn api_workflow_runs_id_get(
     0
   };
 
-  let Some((run, graph, logs)) = repository::get_workflow_run(&db, id, after).await? else {
+  let Some((run, graph, logs)) = repository::get_workflow_run(&ctx.db, id, after).await? else {
     return res
       .status(404)
       .json(serde_json::json!({ "error": format!("unknown workflow run {id}") }));
   };
-  let mut running_nodes = Vec::new();
-  for prompt in prompts.running().await? {
-    let Some(metadata) = prompt.metadata else {
-      continue;
-    };
-    if metadata.get("workflow_run_id") != Some(&run.id) {
-      continue;
-    }
-    match metadata.get("workflow_node_id").map(|node| node.parse()) {
-      Some(Ok(node)) => running_nodes.push(node),
-      Some(Err(error)) => eprintln!(
-        "prompt {} has an invalid workflow node id: {error}",
-        prompt.id
-      ),
-      None => {}
-    }
-  }
-
-  for (workflow_run_id, node) in model_api_calls.lock().iter() {
-    if *workflow_run_id == run.id {
-      running_nodes.push(*node);
-    }
-  }
+  let running_nodes = running_nodes(&ctx, &run.id).await?;
 
   let (nodes, links) = match graph {
     Some(WorkflowRunGraph { nodes, links }) => (Some(nodes), Some(links)),
@@ -96,4 +69,35 @@ pub async fn api_workflow_runs_id_get(
     running_nodes,
     logs,
   })
+}
+
+/// The nodes of workflow run `run_id` whose prompts or model API calls are running.
+pub(super) async fn running_nodes(
+  ctx: &HandlerContext,
+  run_id: &str,
+) -> anyhow::Result<Vec<u64>> {
+  let mut running_nodes = Vec::new();
+  for prompt in ctx.prompts.running().await? {
+    let Some(metadata) = prompt.metadata else {
+      continue;
+    };
+    if metadata.get("workflow_run_id").map(String::as_str) != Some(run_id) {
+      continue;
+    }
+    match metadata.get("workflow_node_id").map(|node| node.parse()) {
+      Some(Ok(node)) => running_nodes.push(node),
+      Some(Err(error)) => eprintln!(
+        "prompt {} has an invalid workflow node id: {error}",
+        prompt.id
+      ),
+      None => {}
+    }
+  }
+
+  for (workflow_run_id, node) in ctx.model_api_calls.lock().iter() {
+    if workflow_run_id == run_id {
+      running_nodes.push(*node);
+    }
+  }
+  Ok(running_nodes)
 }

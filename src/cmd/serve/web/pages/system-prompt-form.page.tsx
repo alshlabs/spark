@@ -90,7 +90,7 @@ function SystemPromptForm({
             Cancel
           </a>
           <button
-            class="button primary"
+            class="button primary write-only"
             type="submit"
             form="system-prompt-form"
             disabled={saving || !ready}

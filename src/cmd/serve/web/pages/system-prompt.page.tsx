@@ -36,10 +36,14 @@ export function SystemPromptPage() {
         title={prompt?.name ?? "System Prompt"}
       >
         <div class="page-header-actions">
-          <a class="button" href={`/system-prompts/${id}/edit`}>
+          <a class="button write-only" href={`/system-prompts/${id}/edit`}>
             Edit
           </a>
-          <button class="button danger" disabled={!prompt} onClick={remove}>
+          <button
+            class="button danger write-only"
+            disabled={!prompt}
+            onClick={remove}
+          >
             Delete
           </button>
         </div>

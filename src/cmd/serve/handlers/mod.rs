@@ -1,7 +1,12 @@
 mod api_config_get;
 mod api_config_put;
+mod api_embed_prompts_id_get;
+mod api_embed_workflow_runs_id_get;
 mod api_harnesses_get;
 mod api_health_live_get;
+mod api_login_post;
+mod api_me_get;
+mod api_me_password_put;
 mod api_model_apis_get;
 mod api_prompts_get;
 mod api_prompts_id_cancel_post;
@@ -18,6 +23,11 @@ mod api_system_prompts_id_delete;
 mod api_system_prompts_id_get;
 mod api_system_prompts_id_patch;
 mod api_system_prompts_post;
+mod api_users_get;
+mod api_users_id_delete;
+mod api_users_id_get;
+mod api_users_id_patch;
+mod api_users_post;
 mod api_webhooks_token_post;
 mod api_workflow_runs_get;
 mod api_workflow_runs_id_cancel_post;
@@ -38,8 +48,13 @@ use std::sync::Arc;
 
 pub use api_config_get::api_config_get;
 pub use api_config_put::api_config_put;
+pub use api_embed_prompts_id_get::api_embed_prompts_id_get;
+pub use api_embed_workflow_runs_id_get::api_embed_workflow_runs_id_get;
 pub use api_harnesses_get::api_harnesses_get;
 pub use api_health_live_get::api_health_live_get;
+pub use api_login_post::api_login_post;
+pub use api_me_get::api_me_get;
+pub use api_me_password_put::api_me_password_put;
 pub use api_model_apis_get::api_model_apis_get;
 pub use api_prompts_get::api_prompts_get;
 pub use api_prompts_id_cancel_post::api_prompts_id_cancel_post;
@@ -56,6 +71,11 @@ pub use api_system_prompts_id_delete::api_system_prompts_id_delete;
 pub use api_system_prompts_id_get::api_system_prompts_id_get;
 pub use api_system_prompts_id_patch::api_system_prompts_id_patch;
 pub use api_system_prompts_post::api_system_prompts_post;
+pub use api_users_get::api_users_get;
+pub use api_users_id_delete::api_users_id_delete;
+pub use api_users_id_get::api_users_id_get;
+pub use api_users_id_patch::api_users_id_patch;
+pub use api_users_post::api_users_post;
 pub use api_webhooks_token_post::api_webhooks_token_post;
 pub(crate) use api_webhooks_token_post::start_workflow_run;
 pub use api_workflow_runs_get::api_workflow_runs_get;
@@ -74,6 +94,7 @@ use crate::cmd::serve::config::LoadedConfig;
 use crate::platform::prompt_stream::PromptStream;
 use crate::platform::repository;
 use crate::platform::repository::RepositoryError;
+use crate::platform::repository::Role;
 use crate::platform::workflow::ConcurrencyKeys;
 use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::Workflow;
@@ -100,6 +121,10 @@ pub struct HandlerContext {
   pub workflow_runs: Arc<parking_lot::Mutex<HashMap<String, CancellationToken>>>,
   /// Wakes the git sync of the Spark home directory ahead of its next scheduled run.
   pub sync_git_home: Arc<tokio::sync::Notify>,
+  /// Username of root, the user defined by the environment.
+  pub root_username: Arc<str>,
+  /// Root's password, hashed for `repository::verify_password`.
+  pub root_password_hash: Arc<str>,
 }
 
 impl HandlerContext {
@@ -140,4 +165,28 @@ impl WorkflowResponse {
       webhook_tokens,
     })
   }
+}
+
+/// Why a stored user cannot have `username`, `password` or `role`, if they cannot. Fields that are
+/// `None` are not checked.
+fn invalid_user_field(
+  root_username: &str,
+  username: Option<&str>,
+  password: Option<&str>,
+  role: Option<Role>,
+) -> Option<String> {
+  match username {
+    Some("") => return Some("the username is empty".to_owned()),
+    Some(username) if username == root_username => {
+      return Some(format!("username {username:?} is reserved for root"));
+    }
+    _ => {}
+  }
+  if password == Some("") {
+    return Some("the password is empty".to_owned());
+  }
+  if role == Some(Role::Root) {
+    return Some("only the user defined by the environment can be root".to_owned());
+  }
+  None
 }

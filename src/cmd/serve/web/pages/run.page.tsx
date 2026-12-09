@@ -393,7 +393,7 @@ function RunView({ id }: { id: string }) {
             {stopping && running ? "Stopping…" : "Stop"}
           </button>
           <button
-            class="button danger"
+            class="button danger write-only"
             disabled={running || (missing && !summary)}
             onClick={remove}
           >

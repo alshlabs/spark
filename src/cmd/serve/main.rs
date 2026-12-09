@@ -11,9 +11,11 @@ use super::cron_scheduler;
 use super::git_sync;
 use super::handlers;
 use super::log_expiry;
+use super::middleware::auth;
 use crate::platform::prompt_stream::PromptStream;
 use crate::platform::quickjs;
 use crate::platform::repository;
+use crate::platform::repository::Role;
 use crate::platform::workflow::ConcurrencyKeys;
 
 #[derive(Debug, clap::Parser)]
@@ -27,6 +29,12 @@ pub struct ServeCommand {
   /// Spark home directory, containing `config.yml` [default: $HOME/.spark]
   #[clap(long, env = "SPARK_HOME")]
   pub spark_home_dir: Option<std::path::PathBuf>,
+  /// Username of root, the user with every permission
+  #[clap(long, env = "SPARK_ROOT_USERNAME")]
+  pub root_username: String,
+  /// Password of root
+  #[clap(long, env = "SPARK_ROOT_PASSWORD", hide_env_values = true)]
+  pub root_password: String,
 }
 
 // Initialization and orchestration stay inline so the whole startup reads in one place.
@@ -65,6 +73,10 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     .await
     .context("failing workflow runs the last shutdown interrupted")?;
 
+  let root_password_hash = repository::hash_password(&args.root_password)
+    .await
+    .context("hashing the root password")?;
+
   let runs = TaskTracker::new();
   let ctx = handlers::HandlerContext {
     skills_dir: Arc::new(home_dir.join("skills")),
@@ -79,6 +91,8 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     model_api_calls: Arc::default(),
     workflow_runs: Arc::default(),
     sync_git_home: Arc::default(),
+    root_username: Arc::from(args.root_username.as_str()),
+    root_password_hash: Arc::from(root_password_hash),
   };
   let scheduler_ctx = ctx.clone();
   let git_sync_ctx = ctx.clone();
@@ -87,57 +101,130 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   let mut app = uhttp::Router::new(ctx).with(uhttp::middleware::logger_default);
 
   app.get("/api/healthy/live", handlers::api_health_live_get);
-  app.post("/api/prompts", handlers::api_prompts_post);
-  app.get("/api/prompts", handlers::api_prompts_get);
-  app.get("/api/prompts/:id", handlers::api_prompts_id_get);
-  app.delete("/api/prompts/:id", handlers::api_prompts_id_delete);
-  app.post(
-    "/api/prompts/:id/cancel",
-    handlers::api_prompts_id_cancel_post,
-  );
-  app.post("/api/system-prompts", handlers::api_system_prompts_post);
-  app.get("/api/system-prompts", handlers::api_system_prompts_get);
+  app.post("/api/login", handlers::api_login_post);
+  app.post("/api/webhooks/:token", handlers::api_webhooks_token_post);
+  app.get("/api/embed/prompts/:id", handlers::api_embed_prompts_id_get);
   app.get(
+    "/api/embed/workflow-runs/:id",
+    handlers::api_embed_workflow_runs_id_get,
+  );
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/me", handlers::api_me_get);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .put("/api/me/password", handlers::api_me_password_put);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .post("/api/prompts", handlers::api_prompts_post);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/prompts", handlers::api_prompts_get);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/prompts/:id", handlers::api_prompts_id_get);
+  app
+    .with(auth(&[Role::Write, Role::Admin]))
+    .delete("/api/prompts/:id", handlers::api_prompts_id_delete);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .post(
+      "/api/prompts/:id/cancel",
+      handlers::api_prompts_id_cancel_post,
+    );
+  app
+    .with(auth(&[Role::Write, Role::Admin]))
+    .post("/api/system-prompts", handlers::api_system_prompts_post);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/system-prompts", handlers::api_system_prompts_get);
+  app.with(auth(&[Role::Read, Role::Write, Role::Admin])).get(
     "/api/system-prompts/:id",
     handlers::api_system_prompts_id_get,
   );
-  app.patch(
+  app.with(auth(&[Role::Write, Role::Admin])).patch(
     "/api/system-prompts/:id",
     handlers::api_system_prompts_id_patch,
   );
-  app.delete(
+  app.with(auth(&[Role::Write, Role::Admin])).delete(
     "/api/system-prompts/:id",
     handlers::api_system_prompts_id_delete,
   );
-  app.post("/api/skills", handlers::api_skills_post);
-  app.get("/api/skills", handlers::api_skills_get);
-  app.get("/api/skills/:id", handlers::api_skills_id_get);
-  app.patch("/api/skills/:id", handlers::api_skills_id_patch);
-  app.delete("/api/skills/:id", handlers::api_skills_id_delete);
-  app.post("/api/workflows", handlers::api_workflows_post);
-  app.get("/api/workflows", handlers::api_workflows_get);
-  app.get("/api/workflows/:id", handlers::api_workflows_id_get);
-  app.patch("/api/workflows/:id", handlers::api_workflows_id_patch);
-  app.delete("/api/workflows/:id", handlers::api_workflows_id_delete);
-  app.post(
+  app
+    .with(auth(&[Role::Write, Role::Admin]))
+    .post("/api/skills", handlers::api_skills_post);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/skills", handlers::api_skills_get);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/skills/:id", handlers::api_skills_id_get);
+  app
+    .with(auth(&[Role::Write, Role::Admin]))
+    .patch("/api/skills/:id", handlers::api_skills_id_patch);
+  app
+    .with(auth(&[Role::Write, Role::Admin]))
+    .delete("/api/skills/:id", handlers::api_skills_id_delete);
+  app
+    .with(auth(&[Role::Write, Role::Admin]))
+    .post("/api/workflows", handlers::api_workflows_post);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/workflows", handlers::api_workflows_get);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/workflows/:id", handlers::api_workflows_id_get);
+  app
+    .with(auth(&[Role::Write, Role::Admin]))
+    .patch("/api/workflows/:id", handlers::api_workflows_id_patch);
+  app
+    .with(auth(&[Role::Write, Role::Admin]))
+    .delete("/api/workflows/:id", handlers::api_workflows_id_delete);
+  app.with(auth(&[Role::Write, Role::Admin])).post(
     "/api/workflows/:id/run",
     handlers::api_workflows_id_run_post,
   );
-  app.post("/api/webhooks/:token", handlers::api_webhooks_token_post);
-  app.get("/api/workflow-runs", handlers::api_workflow_runs_get);
-  app.get("/api/workflow-runs/:id", handlers::api_workflow_runs_id_get);
-  app.delete(
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/workflow-runs", handlers::api_workflow_runs_get);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/workflow-runs/:id", handlers::api_workflow_runs_id_get);
+  app.with(auth(&[Role::Write, Role::Admin])).delete(
     "/api/workflow-runs/:id",
     handlers::api_workflow_runs_id_delete,
   );
-  app.post(
+  app.with(auth(&[Role::Write, Role::Admin])).post(
     "/api/workflow-runs/:id/cancel",
     handlers::api_workflow_runs_id_cancel_post,
   );
-  app.get("/api/harnesses", handlers::api_harnesses_get);
-  app.get("/api/model-apis", handlers::api_model_apis_get);
-  app.get("/api/config", handlers::api_config_get);
-  app.put("/api/config", handlers::api_config_put);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/harnesses", handlers::api_harnesses_get);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/model-apis", handlers::api_model_apis_get);
+  app
+    .with(auth(&[Role::Admin]))
+    .get("/api/config", handlers::api_config_get);
+  app
+    .with(auth(&[Role::Admin]))
+    .put("/api/config", handlers::api_config_put);
+  app
+    .with(auth(&[Role::Admin]))
+    .get("/api/users", handlers::api_users_get);
+  app
+    .with(auth(&[Role::Admin]))
+    .post("/api/users", handlers::api_users_post);
+  app
+    .with(auth(&[Role::Admin]))
+    .get("/api/users/:id", handlers::api_users_id_get);
+  app
+    .with(auth(&[Role::Admin]))
+    .patch("/api/users/:id", handlers::api_users_id_patch);
+  app
+    .with(auth(&[Role::Admin]))
+    .delete("/api/users/:id", handlers::api_users_id_delete);
   app.get("/*", uhttp::without_context(file_server()?));
 
   let stop_serving = CancellationToken::new();

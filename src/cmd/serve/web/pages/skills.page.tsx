@@ -19,7 +19,7 @@ export function SkillsPage() {
   return (
     <AppLayout>
       <PageHeader icon={<SkillsIcon />} title="Skills">
-        <a class="button" href="/skills/new">
+        <a class="button write-only" href="/skills/new">
           Create
         </a>
       </PageHeader>

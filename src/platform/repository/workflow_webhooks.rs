@@ -22,7 +22,7 @@ pub(super) fn new_token() -> Result<String, RepositoryError> {
   let mut bytes = [0u8; 32];
   ring::rand::SystemRandom::new()
     .fill(&mut bytes)
-    .map_err(|ring::error::Unspecified| RepositoryError::GenerateWebhookToken)?;
+    .map_err(|ring::error::Unspecified| RepositoryError::GenerateToken)?;
   Ok(hex::encode(bytes))
 }
 

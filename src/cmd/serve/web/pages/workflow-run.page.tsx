@@ -134,7 +134,7 @@ function WorkflowRunView({ id }: { id: string }) {
           )}
           {status === "running" && (
             <button
-              class="button danger"
+              class="button danger write-only"
               type="button"
               disabled={cancelling}
               onClick={cancel}
@@ -143,7 +143,11 @@ function WorkflowRunView({ id }: { id: string }) {
             </button>
           )}
           {status && status !== "running" && (
-            <button class="button danger" type="button" onClick={remove}>
+            <button
+              class="button danger write-only"
+              type="button"
+              onClick={remove}
+            >
               Delete
             </button>
           )}

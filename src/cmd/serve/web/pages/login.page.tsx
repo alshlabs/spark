@@ -1,13 +1,22 @@
 import { h } from "preact";
 import { useState } from "preact/hooks";
+import { login } from "../api.ts";
 
 export function LoginPage() {
   const [error, setError] = useState<string>();
 
-  function submit(event: SubmitEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const field = (name: string) =>
+      (form.elements.namedItem(name) as HTMLInputElement).value;
     setError(undefined);
-    navigation.navigate("/");
+    try {
+      await login(field("username"), field("password"));
+      navigation.navigate("/");
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }
 
   return (
@@ -17,11 +26,16 @@ export function LoginPage() {
         {error && <p class="banner error">{error}</p>}
         <label class="field">
           <span>Username</span>
-          <input required autoComplete="username" />
+          <input required name="username" autoComplete="username" />
         </label>
         <label class="field">
           <span>Password</span>
-          <input required type="password" autoComplete="current-password" />
+          <input
+            required
+            name="password"
+            type="password"
+            autoComplete="current-password"
+          />
         </label>
         <button class="button primary" type="submit">
           Sign in

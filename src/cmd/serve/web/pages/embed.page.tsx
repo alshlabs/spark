@@ -1,12 +1,7 @@
 import { useRouteParams } from "@alshdavid/rx";
 import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import {
-  getWorkflowRun,
-  listPrompts,
-  NotFoundError,
-  type RunStatus,
-} from "../api.ts";
+import { getEmbed, NotFoundError, type RunStatus } from "../api.ts";
 import { formatDuration } from "../components/run-steps.tsx";
 import { StatusBadge } from "../components/status-badge.tsx";
 
@@ -22,24 +17,7 @@ type Strip = {
 export function EmbedPromptPage() {
   const { id } = useRouteParams();
   return (
-    <EmbedStrip
-      href={`/prompt/${id}`}
-      load={async () => {
-        const list = await listPrompts();
-        const done = list.prompts.find((p) => p.id === id);
-        const prompt = done ?? list.running.find((p) => p.id === id);
-        if (!prompt) {
-          return undefined;
-        }
-        return {
-          status: done ? done.status : "running",
-          title: prompt.title ?? prompt.prompt,
-          meta: [prompt.harness, prompt.model ?? ""],
-          startedAt: prompt.started_at,
-          finishedAt: done ? done.finished_at : null,
-        };
-      }}
-    />
+    <EmbedStrip href={`/prompt/${id}`} load={() => loadStrip("prompts", id)} />
   );
 }
 
@@ -49,30 +27,32 @@ export function EmbedWorkflowPage() {
   return (
     <EmbedStrip
       href={`/workflow-runs/${id}`}
-      load={async () => {
-        const run = await getWorkflowRun(id, Number.MAX_SAFE_INTEGER);
-        return {
-          status: run.status === "cancelled" ? "aborted" : run.status,
-          title: run.workflow_name ?? "Workflow",
-          meta:
-            run.status === "running"
-              ? [`${run.running_nodes.length} running`]
-              : [],
-          startedAt: run.started_at,
-          finishedAt: run.finished_at,
-        };
-      }}
+      load={() => loadStrip("workflow-runs", id)}
     />
   );
 }
 
-/** Polls `load` every 3s until the run settles. `undefined` means the run does not exist. */
+async function loadStrip(
+  kind: "prompts" | "workflow-runs",
+  id: string,
+): Promise<Strip> {
+  const embed = await getEmbed(kind, id);
+  return {
+    status: embed.status === "cancelled" ? "aborted" : embed.status,
+    title: embed.title,
+    meta: embed.meta.map((meta) => meta ?? ""),
+    startedAt: embed.started_at,
+    finishedAt: embed.finished_at,
+  };
+}
+
+/** Polls `load` every 3s until the run settles. */
 function EmbedStrip({
   href,
   load,
 }: {
   href: string;
-  load: () => Promise<Strip | undefined>;
+  load: () => Promise<Strip>;
 }) {
   const [strip, setStrip] = useState<Strip>();
   const [error, setError] = useState<string>();
@@ -85,10 +65,6 @@ function EmbedStrip({
       load()
         .then((next) => {
           if (stopped) return;
-          if (!next) {
-            setError("Not found");
-            return;
-          }
           setStrip(next);
           setError(undefined);
           if (next.status === "running") timer = setTimeout(poll, 3000);

@@ -19,7 +19,7 @@ export function WorkflowsPage() {
   return (
     <AppLayout>
       <PageHeader icon={<WorkflowIcon />} title="Workflows">
-        <a class="button" href="/workflows/new">
+        <a class="button write-only" href="/workflows/new">
           Create
         </a>
       </PageHeader>

@@ -1,5 +1,7 @@
 import { h } from "preact";
 import type { ComponentChildren } from "preact";
+import { useEffect } from "preact/hooks";
+import { getMe } from "../api.ts";
 import {
   SettingsIcon,
   SkillsIcon,
@@ -31,9 +33,17 @@ function NavItem({
   );
 }
 
-/** Application shell: the navigation rail beside the page content. */
+/**
+ * Application shell: the navigation rail beside the page content. Sets the signed-in user's role on
+ * `<body data-role>`, which hides `.write-only` and `.admin-only` elements the role cannot use.
+ */
 export function AppLayout({ children }: { children: ComponentChildren }) {
   const path = location.pathname;
+  useEffect(() => {
+    getMe()
+      .then((me) => (document.body.dataset.role = me.role))
+      .catch((e: Error) => console.error(e));
+  }, []);
   return (
     <div class="app-layout">
       <nav class="app-nav">
@@ -63,12 +73,23 @@ export function AppLayout({ children }: { children: ComponentChildren }) {
           <UserIcon />
           <span>Account</span>
         </a>
-        <NavItem
-          path={path}
-          item={{ href: "/users", label: "Users", icon: <UsersIcon /> }}
-        />
         <a
-          class={path === "/settings" ? "app-nav-item active" : "app-nav-item"}
+          class={
+            path.startsWith("/users")
+              ? "app-nav-item admin-only active"
+              : "app-nav-item admin-only"
+          }
+          href="/users"
+        >
+          <UsersIcon />
+          <span>Users</span>
+        </a>
+        <a
+          class={
+            path === "/settings"
+              ? "app-nav-item admin-only active"
+              : "app-nav-item admin-only"
+          }
           href="/settings"
         >
           <SettingsIcon />

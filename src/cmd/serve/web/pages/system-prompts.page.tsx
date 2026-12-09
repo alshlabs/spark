@@ -19,7 +19,7 @@ export function SystemPromptsPage() {
   return (
     <AppLayout>
       <PageHeader icon={<SystemPromptsIcon />} title="System Prompts">
-        <a class="button" href="/system-prompts/new">
+        <a class="button write-only" href="/system-prompts/new">
           Create
         </a>
       </PageHeader>

@@ -171,6 +171,9 @@ async function send(
   if (res.ok) {
     return res;
   }
+  if (res.status === 401 && path !== "/api/login") {
+    navigation.navigate("/login");
+  }
   const message = await res
     .json()
     .then((json: { error?: string }) => json.error)
@@ -444,5 +447,84 @@ export async function getWorkflowRun(
   after = 0,
 ): Promise<WorkflowRun> {
   const res = await send("GET", `/api/workflow-runs/${id}?after=${after}`);
+  return res.json();
+}
+
+export type Role = "Read" | "Write" | "Admin" | "Root";
+
+export type User = {
+  id: string;
+  username: string;
+  role: Role;
+};
+
+/** Starts a session in a cookie if `username` and `password` match. */
+export async function login(username: string, password: string): Promise<void> {
+  await send("POST", "/api/login", { username, password });
+}
+
+/** The signed-in user. */
+export async function getMe(): Promise<Omit<User, "id">> {
+  const res = await send("GET", "/api/me");
+  return res.json();
+}
+
+/** Changes the signed-in user's password and ends their other sessions. */
+export async function changePassword(
+  current_password: string,
+  new_password: string,
+): Promise<void> {
+  await send("PUT", "/api/me/password", { current_password, new_password });
+}
+
+/** Stored users ordered by username. Root is not stored, so it is not listed. */
+export async function listUsers(): Promise<User[]> {
+  const res = await send("GET", "/api/users");
+  const json: { users: User[] } = await res.json();
+  return json.users;
+}
+
+export async function getUser(id: string): Promise<User> {
+  const res = await send("GET", `/api/users/${id}`);
+  return res.json();
+}
+
+export async function createUser(user: {
+  username: string;
+  password: string;
+  role: Role;
+}): Promise<User> {
+  const res = await send("POST", "/api/users", user);
+  return res.json();
+}
+
+/** Changes the fields given of user `id`. A new password ends the user's sessions. */
+export async function updateUser(
+  id: string,
+  user: { username?: string; password?: string; role?: Role },
+): Promise<User> {
+  const res = await send("PATCH", `/api/users/${id}`, user);
+  return res.json();
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  await send("DELETE", `/api/users/${id}`);
+}
+
+/** What the public embed of a prompt or workflow run shows. */
+export type Embed = {
+  status: RunStatus | "running" | "cancelled";
+  title: string;
+  meta: (string | null)[];
+  started_at: number;
+  finished_at: number | null;
+};
+
+/** The embed of `kind` `id`, readable without signing in. */
+export async function getEmbed(
+  kind: "prompts" | "workflow-runs",
+  id: string,
+): Promise<Embed> {
+  const res = await send("GET", `/api/embed/${kind}/${id}`);
   return res.json();
 }

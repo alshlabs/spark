@@ -354,7 +354,7 @@ function SkillForm({
           )}
           {remove && (
             <button
-              class="button danger"
+              class="button danger write-only"
               type="button"
               disabled={!ready}
               onClick={remove}
@@ -363,7 +363,7 @@ function SkillForm({
             </button>
           )}
           <button
-            class="button primary"
+            class="button primary write-only"
             type="submit"
             form="skill-form"
             disabled={saving || !ready || current === savedState}
