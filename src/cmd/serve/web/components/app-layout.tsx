@@ -1,8 +1,9 @@
 import { h } from "preact";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
-import { getMe } from "../api.ts";
+import { getMe, logout } from "../api.ts";
 import {
+  LogoutIcon,
   SettingsIcon,
   SkillsIcon,
   TasksIcon,
@@ -95,6 +96,18 @@ export function AppLayout({ children }: { children: ComponentChildren }) {
           <SettingsIcon />
           <span>Settings</span>
         </a>
+        <button
+          class="app-nav-item"
+          type="button"
+          onClick={() =>
+            logout()
+              .then(() => navigation.navigate("/login"))
+              .catch((e: Error) => console.error(e))
+          }
+        >
+          <LogoutIcon />
+          <span>Logout</span>
+        </button>
       </nav>
       <div class="app-panel">{children}</div>
     </div>

@@ -113,6 +113,9 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     .get("/api/me", handlers::api_me_get);
   app
     .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .post("/api/logout", handlers::api_logout_post);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
     .put("/api/me/password", handlers::api_me_password_put);
   app
     .with(auth(&[Role::Read, Role::Write, Role::Admin]))

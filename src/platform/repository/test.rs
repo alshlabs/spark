@@ -20,6 +20,7 @@ use super::clear_workflow_storage;
 use super::create_session;
 use super::delete_prompt_run;
 use super::delete_prompt_runs_finished_before;
+use super::delete_session;
 use super::delete_user;
 use super::delete_user_sessions;
 use super::delete_workflow_data;
@@ -836,5 +837,8 @@ async fn resolves_sessions_to_their_owner_until_they_are_ended() {
     get_session(&db.pool, &root).await.unwrap(),
     Some(SessionOwner::Root)
   );
+
+  delete_session(&db.pool, &root).await.unwrap();
+  assert_eq!(get_session(&db.pool, &root).await.unwrap(), None);
   db.remove().await;
 }

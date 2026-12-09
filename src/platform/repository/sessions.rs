@@ -74,6 +74,19 @@ pub async fn get_session(
   }
 }
 
+/// Ends session `token`.
+pub async fn delete_session(
+  pool: &SqlitePool,
+  token: &str,
+) -> Result<(), RepositoryError> {
+  sqlx::query("DELETE FROM sessions WHERE token = ?")
+    .bind(token)
+    .execute(pool)
+    .await
+    .map_err(RepositoryError::DeleteSessions)?;
+  Ok(())
+}
+
 /// Ends every session of user `user_id` except `keep_token`.
 pub async fn delete_user_sessions(
   pool: &SqlitePool,

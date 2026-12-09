@@ -15,6 +15,11 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--bg);
+
+    &.submitting {
+      opacity: 0.5;
+      pointer-events: none;
+    }
   }
 
   h1 {

@@ -463,6 +463,11 @@ export async function login(username: string, password: string): Promise<void> {
   await send("POST", "/api/login", { username, password });
 }
 
+/** Ends the current session. */
+export async function logout(): Promise<void> {
+  await send("POST", "/api/logout");
+}
+
 /** The signed-in user. */
 export async function getMe(): Promise<Omit<User, "id">> {
   const res = await send("GET", "/api/me");

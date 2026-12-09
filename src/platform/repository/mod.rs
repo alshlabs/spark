@@ -20,6 +20,7 @@ pub use prompt_runs::list_prompt_runs;
 pub use sessions::SESSION_SECONDS;
 pub use sessions::SessionOwner;
 pub use sessions::create_session;
+pub use sessions::delete_session;
 pub use sessions::delete_user_sessions;
 pub use sessions::get_session;
 use sqlx::SqlitePool;
