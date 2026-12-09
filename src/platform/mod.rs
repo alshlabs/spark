@@ -13,4 +13,5 @@ pub mod skill;
 pub mod skill_files;
 pub mod system_prompt_files;
 pub mod workflow;
+pub mod workflow_archive;
 pub mod workflow_files;

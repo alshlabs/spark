@@ -95,3 +95,5 @@ rig-core = { version = "=0.47.1", default-features = false, features = [
 ] }
 oxc = { version = "0.135", features = ["transformer", "codegen", "semantic"] }
 which = "8.0.6"
+tar = "0.4.46"
+flate2 = "1.1.11"
