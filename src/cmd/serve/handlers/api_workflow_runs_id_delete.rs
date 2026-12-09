@@ -1,12 +1,15 @@
 use super::HandlerContext;
 use crate::platform::repository;
 
-/// Deletes a finished workflow run and its log.
+/// Deletes a finished workflow run, its log and the prompts it started.
 pub async fn api_workflow_runs_id_delete(
   req: uhttp::Request,
   res: uhttp::Response,
   HandlerContext {
-    db, workflow_runs, ..
+    db,
+    workflow_runs,
+    prompts,
+    ..
   }: HandlerContext,
 ) -> uhttp::HandlerResult {
   let Some(id) = req
@@ -24,11 +27,13 @@ pub async fn api_workflow_runs_id_delete(
       .status(409)
       .json(serde_json::json!({ "error": format!("workflow run {id} is still running") }));
   }
-  if repository::delete_workflow_run(&db, id).await? {
-    res.status(204).empty()
-  } else {
-    res
+  let Some(prompt_ids) = repository::delete_workflow_run(&db, id).await? else {
+    return res
       .status(404)
-      .json(serde_json::json!({ "error": format!("unknown workflow run {id}") }))
+      .json(serde_json::json!({ "error": format!("unknown workflow run {id}") }));
+  };
+  for prompt_id in &prompt_ids {
+    prompts.remove(prompt_id).await?;
   }
+  res.status(204).empty()
 }

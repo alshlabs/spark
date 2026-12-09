@@ -252,15 +252,23 @@ pub async fn finish_workflow_run(
   Ok(())
 }
 
-/// Deletes run `id`, its log and its nodes. Returns whether it was saved.
+/// Deletes run `id`, its log, its nodes and the saved prompt runs whose `workflow_run_id` metadata
+/// names it. Returns the ids of those prompt runs, or `None` if the run was not saved.
 pub async fn delete_workflow_run(
   pool: &SqlitePool,
   id: &str,
-) -> Result<bool, RepositoryError> {
+) -> Result<Option<Vec<String>>, RepositoryError> {
   let mut transaction = pool
     .begin()
     .await
     .map_err(RepositoryError::DeleteWorkflowRun)?;
+  let prompt_run_ids: Vec<String> = sqlx::query_scalar(
+    "DELETE FROM prompt_runs WHERE json_extract(metadata, '$.workflow_run_id') = ? RETURNING id",
+  )
+  .bind(id)
+  .fetch_all(&mut *transaction)
+  .await
+  .map_err(RepositoryError::DeleteWorkflowRun)?;
   for sql in [
     "DELETE FROM workflow_run_logs WHERE workflow_run_id = ?",
     "DELETE FROM workflow_run_nodes WHERE workflow_run_id = ?",
@@ -280,7 +288,7 @@ pub async fn delete_workflow_run(
     .commit()
     .await
     .map_err(RepositoryError::DeleteWorkflowRun)?;
-  Ok(result.rows_affected() > 0)
+  Ok((result.rows_affected() > 0).then_some(prompt_run_ids))
 }
 
 /// Deletes every run that finished before `before`, in milliseconds since the Unix epoch, and

@@ -35,6 +35,7 @@ use super::finish_workflow_run;
 use super::get_api_token_owner;
 use super::get_or_create_webhook_token;
 use super::get_prompt_run_events;
+use super::get_prompt_run_workflow_run_id;
 use super::get_session;
 use super::get_user;
 use super::get_user_by_credentials;
@@ -617,6 +618,48 @@ async fn lists_the_nodes_a_workflow_run_started_with_their_prompts() {
 }
 
 #[tokio::test]
+async fn deleting_a_workflow_run_deletes_its_prompt_runs() {
+  let db = TempDb::open().await;
+  insert_workflow_run(&db.pool, "run-a", &workflow("a", "triage"))
+    .await
+    .unwrap();
+  let of_run_a = HashMap::from([("workflow_run_id".to_owned(), "run-a".to_owned())]);
+  let of_run_b = HashMap::from([("workflow_run_id".to_owned(), "run-b".to_owned())]);
+  for (id, metadata) in [("a", Some(&of_run_a)), ("b", Some(&of_run_b)), ("c", None)] {
+    insert_prompt_run(
+      &db.pool,
+      &NewPromptRun {
+        metadata,
+        ..run(id, RunStatus::Completed, 1)
+      },
+    )
+    .await
+    .unwrap();
+  }
+
+  assert_eq!(
+    get_prompt_run_workflow_run_id(&db.pool, "a").await.unwrap(),
+    Some("run-a".to_owned())
+  );
+  assert_eq!(
+    get_prompt_run_workflow_run_id(&db.pool, "c").await.unwrap(),
+    None
+  );
+  assert_eq!(
+    delete_workflow_run(&db.pool, "run-a").await.unwrap(),
+    Some(vec!["a".to_owned()])
+  );
+  let left: Vec<String> = list_prompt_runs(&db.pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|run| run.id)
+    .collect();
+  assert_eq!(left, ["b", "c"]);
+  db.remove().await;
+}
+
+#[tokio::test]
 async fn deleting_a_workflow_run_removes_it_and_its_log_once() {
   let db = TempDb::open().await;
   for run in ["run-a", "run-b"] {
@@ -629,7 +672,10 @@ async fn deleting_a_workflow_run_removes_it_and_its_log_once() {
     append_workflow_run_node(&db.pool, run, 1).await.unwrap();
   }
 
-  assert!(delete_workflow_run(&db.pool, "run-a").await.unwrap());
+  assert_eq!(
+    delete_workflow_run(&db.pool, "run-a").await.unwrap(),
+    Some(vec![])
+  );
   assert_eq!(
     list_workflow_run_nodes(&db.pool, "run-a").await.unwrap(),
     []
@@ -641,7 +687,7 @@ async fn deleting_a_workflow_run_removes_it_and_its_log_once() {
       .len(),
     1
   );
-  assert!(!delete_workflow_run(&db.pool, "run-a").await.unwrap());
+  assert_eq!(delete_workflow_run(&db.pool, "run-a").await.unwrap(), None);
   assert_eq!(get_workflow_run(&db.pool, "run-a", 0).await.unwrap(), None);
   assert_eq!(run_log(&db.pool, "run-b", 0).await.2.len(), 1);
   insert_workflow_run(&db.pool, "run-a", &workflow("a", "triage"))

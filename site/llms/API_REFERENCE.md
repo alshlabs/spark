@@ -324,7 +324,7 @@ Errors: `404` for an unknown prompt, `409` if it has already finished.
 
 Deletes a finished prompt and its events. Response: `204`.
 
-Errors: `404` for an unknown prompt, `409` if it is still running. Cancel it and wait for `run_end` first.
+Errors: `404` for an unknown prompt, `409` if it is still running (cancel it and wait for `run_end` first) or if its `workflow_run_id` metadata names a workflow run. Such a prompt is deleted with its workflow run.
 
 ---
 
@@ -578,7 +578,7 @@ Errors: `404` for an unknown run, `409` if it has already finished.
 
 ### `DELETE /api/workflow-runs/:id`
 
-Deletes a finished run and its log. Response: `204`.
+Deletes a finished run, its log and every saved prompt whose `workflow_run_id` metadata names it. Response: `204`.
 
 Errors: `404` for an unknown run, `409` if it is still running.
 

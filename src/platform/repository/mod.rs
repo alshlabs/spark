@@ -20,6 +20,7 @@ pub use prompt_runs::PromptRunSummary;
 pub use prompt_runs::delete_prompt_run;
 pub use prompt_runs::delete_prompt_runs_finished_before;
 pub use prompt_runs::get_prompt_run_events;
+pub use prompt_runs::get_prompt_run_workflow_run_id;
 pub use prompt_runs::insert_prompt_run;
 pub use prompt_runs::list_prompt_runs;
 pub use sessions::SESSION_SECONDS;
@@ -93,6 +94,8 @@ pub enum RepositoryError {
   ExpirePromptRuns(#[source] sqlx::Error),
   #[error("unable to read prompt run events")]
   GetPromptRunEvents(#[source] sqlx::Error),
+  #[error("unable to read the workflow run of a prompt run")]
+  GetPromptRunWorkflowRun(#[source] sqlx::Error),
   /// A stored prompt run's events are not valid JSON for this version.
   #[error("unable to decode prompt run events")]
   DecodeEvents(#[source] serde_json::Error),

@@ -694,11 +694,23 @@ async fn delete_run(
   ctx: &HandlerContext,
   workflow_run_id: &str,
 ) {
-  if let Err(error) = repository::delete_workflow_run(&ctx.db, workflow_run_id).await {
-    eprintln!(
-      "workflow run {workflow_run_id}: unable to delete after a silent cancel: {:#}",
-      anyhow::Error::from(error)
-    );
+  let prompt_ids = match repository::delete_workflow_run(&ctx.db, workflow_run_id).await {
+    Ok(prompt_ids) => prompt_ids.unwrap_or_default(),
+    Err(error) => {
+      eprintln!(
+        "workflow run {workflow_run_id}: unable to delete after a silent cancel: {:#}",
+        anyhow::Error::from(error)
+      );
+      return;
+    }
+  };
+  for prompt_id in &prompt_ids {
+    if let Err(error) = ctx.prompts.remove(prompt_id).await {
+      eprintln!(
+        "workflow run {workflow_run_id}: unable to remove prompt {prompt_id} after a silent cancel: {:#}",
+        anyhow::Error::from(error)
+      );
+    }
   }
 }
 
