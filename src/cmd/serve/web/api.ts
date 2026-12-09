@@ -413,6 +413,8 @@ export type WorkflowRun = {
   finished_at: number | null;
   /** Nodes whose prompts or model API calls are running. */
   running_nodes: number[];
+  /** The nodes the run started, in order, each with the task it started, if any. */
+  ran_nodes: { node_id: number; prompt_id: string | null }[];
   logs: WorkflowRunLog[];
   /** Null for runs saved before graphs were recorded. */
   nodes: WorkflowNode[] | null;
@@ -422,7 +424,7 @@ export type WorkflowRun = {
 
 export type WorkflowRunSummary = Omit<
   WorkflowRun,
-  "running_nodes" | "logs" | "nodes" | "links"
+  "running_nodes" | "ran_nodes" | "logs" | "nodes" | "links"
 >;
 
 /** Every saved workflow run, most recently started first. */

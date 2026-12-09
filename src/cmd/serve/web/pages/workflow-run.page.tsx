@@ -32,6 +32,7 @@ function WorkflowRunView({ id }: { id: string }) {
   const [run, setRun] = useState<{
     status: WorkflowRun["status"];
     logs: LogLine[];
+    ranNodes: WorkflowRun["ran_nodes"];
   }>();
   const [active, setActive] = useState<ReadonlySet<number>>();
   const [error, setError] = useState<string>();
@@ -64,6 +65,7 @@ function WorkflowRunView({ id }: { id: string }) {
       setRun((previous) => ({
         status: polled.status,
         logs: [...(previous?.logs ?? []), ...polled.logs],
+        ranNodes: polled.ran_nodes,
       }));
       setActive(
         polled.status === "running" ? new Set(polled.running_nodes) : undefined,
@@ -194,6 +196,22 @@ function WorkflowRunView({ id }: { id: string }) {
                 logs={run.logs}
                 titles={titles}
               />
+            )}
+            {tab === "tasks" && run && (
+              <ol class="workflow-run-nodes">
+                {run.ranNodes.map(({ node_id, prompt_id }, index) => {
+                  const label = `${titles.current?.(node_id) ?? "Node"} #${node_id}`;
+                  return (
+                    <li key={index}>
+                      {prompt_id === null ? (
+                        label
+                      ) : (
+                        <a href={`/prompt/${prompt_id}`}>{label}</a>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
             )}
           </div>
         </div>

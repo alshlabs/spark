@@ -92,6 +92,8 @@ struct FakeHost {
   fail: BTreeSet<u64>,
   /// Agent Harness nodes whose prompt never finishes.
   hang: BTreeSet<u64>,
+  /// Each node as it started.
+  started: Arc<Mutex<Vec<u64>>>,
 }
 
 impl Host for FakeHost {
@@ -156,6 +158,13 @@ impl Host for FakeHost {
     line: Log,
   ) {
     self.logs.lock().push(line);
+  }
+
+  async fn node_started(
+    &self,
+    node: u64,
+  ) {
+    self.started.lock().push(node);
   }
 }
 
@@ -798,6 +807,22 @@ async fn logs_the_event_and_passes_it_through() {
     BTreeMap::from([(3, event().to_string())])
   );
   assert_eq!(logs(&host), vec![info(2, event()), info(4, event())]);
+}
+
+#[tokio::test]
+async fn reports_each_node_as_it_starts_in_order() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      node(2, "debug_log"),
+      node(3, "agent_harness"),
+    ]),
+    serde_json::json!([value_link(1, 2, "input"), value_link(2, 3, "prompt")]),
+  );
+  let host = FakeHost::default();
+
+  assert!(run(&workflow, host.clone()).await.is_ok());
+  assert_eq!(*host.started.lock(), [1, 2, 3]);
 }
 
 #[tokio::test]

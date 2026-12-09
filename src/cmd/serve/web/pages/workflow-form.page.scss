@@ -125,6 +125,18 @@
   }
 }
 
+.workflow-run-nodes {
+  flex: 1;
+  margin: 0;
+  padding: 8px 12px 8px 36px;
+  overflow-y: auto;
+  font-size: 13px;
+
+  li {
+    padding: 2px 0;
+  }
+}
+
 .workflow-run-tabs {
   display: flex;
   flex: none;

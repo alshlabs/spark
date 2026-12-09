@@ -127,6 +127,19 @@ impl workflow::Host for PromptHost {
       }
       Err(error) => return Err(format!("unable to start: {error:#}")),
     };
+    if let Err(error) = repository::set_workflow_run_node_prompt(
+      &self.ctx.db,
+      &self.workflow_run_id,
+      node,
+      &started.id,
+    )
+    .await
+    {
+      eprintln!(
+        "workflow run {}: unable to record prompt {} of node {node}: {error}",
+        self.workflow_run_id, started.id
+      );
+    }
     let mut finished = started.finished;
     let status = tokio::select! {
       status = &mut finished => status,
@@ -208,6 +221,20 @@ impl workflow::Host for PromptHost {
       &line.value,
     )
     .await;
+  }
+
+  async fn node_started(
+    &self,
+    node: u64,
+  ) {
+    if let Err(error) =
+      repository::append_workflow_run_node(&self.ctx.db, &self.workflow_run_id, node).await
+    {
+      eprintln!(
+        "workflow run {}: unable to record that node {node} started: {error}",
+        self.workflow_run_id
+      );
+    }
   }
 }
 

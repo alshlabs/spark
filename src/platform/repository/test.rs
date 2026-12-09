@@ -14,8 +14,10 @@ use super::UserChanges;
 use super::WorkflowRun;
 use super::WorkflowRunGraph;
 use super::WorkflowRunLog;
+use super::WorkflowRunNode;
 use super::WorkflowRunStatus;
 use super::append_workflow_run_log;
+use super::append_workflow_run_node;
 use super::clear_workflow_storage;
 use super::create_session;
 use super::delete_prompt_run;
@@ -42,10 +44,12 @@ use super::insert_user;
 use super::insert_workflow_run;
 use super::list_prompt_runs;
 use super::list_users;
+use super::list_workflow_run_nodes;
 use super::list_workflow_runs;
 use super::migrate_all;
 use super::open;
 use super::remove_workflow_storage_item;
+use super::set_workflow_run_node_prompt;
 use super::set_workflow_storage_item;
 use super::update_user;
 use super::verify_password;
@@ -574,6 +578,41 @@ async fn deleting_a_workflow_removes_its_runs_and_their_logs() {
 }
 
 #[tokio::test]
+async fn lists_the_nodes_a_workflow_run_started_with_their_prompts() {
+  let db = TempDb::open().await;
+  for (run, node) in [("run", 1), ("run", 3), ("other", 1), ("run", 3), ("run", 4)] {
+    append_workflow_run_node(&db.pool, run, node).await.unwrap();
+    if node == 3 {
+      set_workflow_run_node_prompt(&db.pool, run, node, &format!("prompt-{node}-{run}"))
+        .await
+        .unwrap();
+    }
+  }
+  set_workflow_run_node_prompt(&db.pool, "run", 3, "prompt-latest")
+    .await
+    .unwrap();
+
+  let node = |node_id, prompt_id: Option<&str>| WorkflowRunNode {
+    node_id,
+    prompt_id: prompt_id.map(str::to_owned),
+  };
+  assert_eq!(
+    list_workflow_run_nodes(&db.pool, "run").await.unwrap(),
+    [
+      node(1, None),
+      node(3, Some("prompt-3-run")),
+      node(3, Some("prompt-latest")),
+      node(4, None),
+    ]
+  );
+  assert_eq!(
+    list_workflow_run_nodes(&db.pool, "missing").await.unwrap(),
+    []
+  );
+  db.remove().await;
+}
+
+#[tokio::test]
 async fn deleting_a_workflow_run_removes_it_and_its_log_once() {
   let db = TempDb::open().await;
   for run in ["run-a", "run-b"] {
@@ -583,9 +622,21 @@ async fn deleting_a_workflow_run_removes_it_and_its_log_once() {
     append_workflow_run_log(&db.pool, run, None, LogLevel::Info, &"hi".into())
       .await
       .unwrap();
+    append_workflow_run_node(&db.pool, run, 1).await.unwrap();
   }
 
   assert!(delete_workflow_run(&db.pool, "run-a").await.unwrap());
+  assert_eq!(
+    list_workflow_run_nodes(&db.pool, "run-a").await.unwrap(),
+    []
+  );
+  assert_eq!(
+    list_workflow_run_nodes(&db.pool, "run-b")
+      .await
+      .unwrap()
+      .len(),
+    1
+  );
   assert!(!delete_workflow_run(&db.pool, "run-a").await.unwrap());
   assert_eq!(get_workflow_run(&db.pool, "run-a", 0).await.unwrap(), None);
   assert_eq!(run_log(&db.pool, "run-b", 0).await.2.len(), 1);

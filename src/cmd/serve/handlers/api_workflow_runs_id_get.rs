@@ -3,6 +3,7 @@ use crate::platform::repository;
 use crate::platform::repository::WorkflowRun;
 use crate::platform::repository::WorkflowRunGraph;
 use crate::platform::repository::WorkflowRunLog;
+use crate::platform::repository::WorkflowRunNode;
 use crate::platform::workflow_files::WorkflowLink;
 use crate::platform::workflow_files::WorkflowNode;
 
@@ -19,6 +20,8 @@ struct Response {
   nodes: Option<Vec<WorkflowNode>>,
   links: Option<Vec<WorkflowLink>>,
   running_nodes: Vec<u64>,
+  /// The nodes the run started, in order.
+  ran_nodes: Vec<WorkflowRunNode>,
   logs: Vec<WorkflowRunLog>,
 }
 
@@ -57,6 +60,7 @@ pub async fn api_workflow_runs_id_get(
       .json(serde_json::json!({ "error": format!("unknown workflow run {id}") }));
   };
   let running_nodes = running_nodes(&ctx, &run.id).await?;
+  let ran_nodes = repository::list_workflow_run_nodes(&ctx.db, &run.id).await?;
 
   let (nodes, links) = match graph {
     Some(WorkflowRunGraph { nodes, links }) => (Some(nodes), Some(links)),
@@ -67,6 +71,7 @@ pub async fn api_workflow_runs_id_get(
     nodes,
     links,
     running_nodes,
+    ran_nodes,
     logs,
   })
 }

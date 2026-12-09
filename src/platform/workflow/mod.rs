@@ -203,6 +203,14 @@ pub trait Host: Clone + Send + Sync + 'static {
     &self,
     line: Log,
   ) -> impl Future<Output = ()> + Send;
+
+  /// Called as node `node` starts, once per time it runs, in the order nodes run.
+  fn node_started(
+    &self,
+    _node: u64,
+  ) -> impl Future<Output = ()> + Send {
+    async {}
+  }
 }
 
 /// Why a workflow cannot run.
@@ -599,6 +607,7 @@ impl Plan {
       let Some(node) = nodes.get(&id) else {
         continue;
       };
+      shared.host.node_started(id).await;
       let emitted = match node.kind.clone() {
         Kind::Loop { iterations } => {
           let count = calls

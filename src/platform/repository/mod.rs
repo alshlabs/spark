@@ -40,15 +40,19 @@ pub use workflow_runs::LogLevel;
 pub use workflow_runs::WorkflowRun;
 pub use workflow_runs::WorkflowRunGraph;
 pub use workflow_runs::WorkflowRunLog;
+pub use workflow_runs::WorkflowRunNode;
 pub use workflow_runs::WorkflowRunStatus;
 pub use workflow_runs::append_workflow_run_log;
+pub use workflow_runs::append_workflow_run_node;
 pub use workflow_runs::delete_workflow_run;
 pub use workflow_runs::delete_workflow_runs_finished_before;
 pub use workflow_runs::fail_interrupted_workflow_runs;
 pub use workflow_runs::finish_workflow_run;
 pub use workflow_runs::get_workflow_run;
 pub use workflow_runs::insert_workflow_run;
+pub use workflow_runs::list_workflow_run_nodes;
 pub use workflow_runs::list_workflow_runs;
+pub use workflow_runs::set_workflow_run_node_prompt;
 pub use workflow_storage::clear_workflow_storage;
 pub use workflow_storage::get_workflow_storage_item;
 pub use workflow_storage::remove_workflow_storage_item;
@@ -105,6 +109,10 @@ pub enum RepositoryError {
   /// SQLite integers are signed, so ids above `i64::MAX` cannot be saved.
   #[error("node id {0} is too large to save")]
   NodeIdTooLarge(u64),
+  #[error("unable to save a node of workflow run")]
+  SaveWorkflowRunNode(#[source] sqlx::Error),
+  #[error("unable to list the nodes of workflow run")]
+  ListWorkflowRunNodes(#[source] sqlx::Error),
   #[error("unable to finish workflow run")]
   FinishWorkflowRun(#[source] sqlx::Error),
   #[error("unable to delete workflow run")]
