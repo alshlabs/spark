@@ -94,11 +94,16 @@ struct FakeHost {
   hang: BTreeSet<u64>,
   /// Each node as it started.
   started: Arc<Mutex<Vec<u64>>>,
+  /// The workflow's folder and the root imports may not leave.
+  import_root: Option<(PathBuf, PathBuf)>,
 }
 
 impl Host for FakeHost {
   fn import_root(&self) -> Option<crate::platform::quickjs::ImportRoot<'_>> {
-    None
+    self
+      .import_root
+      .as_ref()
+      .map(|(dir, root)| crate::platform::quickjs::ImportRoot { dir, root })
   }
 
   fn workflow_run_id(&self) -> &'static str {
@@ -868,6 +873,42 @@ fn typescript(
     "position": [0.0, 0.0],
     "fields": { "text": code },
   })
+}
+
+#[tokio::test]
+async fn typescript_imports_resolve_from_the_node_files_folder() {
+  let root = std::env::temp_dir().join(format!("spark-test-{}", uuid::Uuid::new_v4()));
+  let workflow_dir = root.join("workflows/id");
+  std::fs::create_dir_all(workflow_dir.join("typescript_simple")).unwrap();
+  std::fs::write(root.join("lib.ts"), "export const greeting = 'hi'").unwrap();
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      typescript(
+        2,
+        "import { greeting } from '../../../lib.ts'
+        export default () => greeting",
+      ),
+      node(3, "agent_harness"),
+    ]),
+    serde_json::json!([value_link(1, 2, "input"), value_link(2, 3, "prompt")]),
+  );
+  let host = FakeHost {
+    import_root: Some((workflow_dir, root.clone())),
+    ..FakeHost::default()
+  };
+
+  let result = run(&workflow, host.clone()).await;
+  std::fs::remove_dir_all(&root).unwrap();
+
+  assert!(result.is_ok(), "{result:?}");
+  assert_eq!(
+    prompts(&host)
+      .into_iter()
+      .map(|(node, (_, text))| (node, text))
+      .collect::<Vec<_>>(),
+    vec![(3, "hi".to_owned())]
+  );
 }
 
 #[tokio::test]

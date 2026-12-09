@@ -644,18 +644,13 @@ A node can import other files, including shared code kept in the workflow folder
 
 ```ts
 import type { GiteaWebhookEvent } from "../typescript_library/gitea.ts"   // type-only: removed before running
-import { parseMention } from "./lib/mentions.ts"                          // a real import
+import { parseMention } from "../lib/mentions.ts"                         // a real import
 ```
 
 - Only static imports work, by a relative path that starts with `./` or `../` and includes the extension (`.ts`, `.mts`, `.js` or `.mjs`). Package names and dynamic `import()` don't work.
 - An imported file must be inside `$SPARK_HOME`, after following symlinks.
 - `import type` declarations are removed before running and never read. They are always safe to use.
-- **Where paths resolve from:**
-  - At run time, a relative import in a **node's own file** resolves from the **workflow folder** (`workflows/<id>/`), not from the folder the file is in (`typescript_simple/`).
-  - A relative import in an **imported file** resolves from that file's own folder.
-  - `tsc` always resolves from the file's own folder.
-
-  So a real (non-type) import written in a node file resolves to different files at run time and under `tsc`. Until that changes, keep value imports out of node files: put shared logic in the node itself, and import only types from shared files.
+- A relative import resolves from the folder of the file it is written in, both at run time and under `tsc`. For a node, that is its node-type folder (`workflows/<id>/typescript_simple/` or `workflows/<id>/typescript/`), so `../../../` reaches `$SPARK_HOME`.
 
 ### Type-checking
 

@@ -239,7 +239,6 @@ A test run is a real run. It uses the server's secrets, harnesses and model APIs
 | `422 Unprocessable Entity: unable to decode .../workflow.yaml` | `workflow.yaml` doesn't parse, or has an unknown key. The message gives the line. |
 | `404 Not Found: unknown workflow run <id>` while the run is going | A node cancelled the run silently, which deletes it. That is the workflow's own choice, not a failure of the command. |
 | `503 Service Unavailable: server is shutting down` | Retry once the server is back. |
-| A value import fails at run time but `tsc` passes | A value import in a node's own file resolves from the workflow folder at run time, but from the file's folder under `tsc`. See [Imports in WORKFLOWS.md](./WORKFLOWS.md#imports). |
 
 ---
 

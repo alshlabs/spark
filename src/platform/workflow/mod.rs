@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
 use std::future::ready;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,6 +24,7 @@ use crate::platform::quickjs::QuickjsBindings;
 use crate::platform::repository;
 use crate::platform::repository::LogLevel;
 use crate::platform::repository::RepositoryError;
+use crate::platform::workflow_files;
 use crate::platform::workflow_files::AGENT_HARNESS;
 use crate::platform::workflow_files::TEXT;
 use crate::platform::workflow_files::TEXT_HANDLEBARS;
@@ -184,7 +186,9 @@ pub trait Host: Clone + Send + Sync + 'static {
     program: &str,
   ) -> tokio::process::Command;
 
-  /// Where TypeScript nodes' `import`s may come from. With `None`, a node that imports fails.
+  /// Where TypeScript nodes' `import`s may come from, with `dir` the workflow's folder. A node's
+  /// own imports resolve from the folder its file is in, inside `dir`. With `None`, a node that
+  /// imports fails.
   fn import_root(&self) -> Option<quickjs::ImportRoot<'_>>;
 
   /// The id of this run, which TypeScript nodes read as `session.workflow_run_id`.
@@ -757,7 +761,7 @@ async fn run_node<H: Host>(
     }
     Kind::TypeScript(code) => {
       let input = take_input(&mut inputs);
-      typescript(id, &code, &input, &shared)
+      typescript(id, TYPESCRIPT_SIMPLE, &code, &input, &shared)
         .await
         .map(|value| match value {
           Some(value) => Emitted::One(value),
@@ -766,7 +770,11 @@ async fn run_node<H: Host>(
     }
     Kind::Branching { code, outputs } => {
       let input = take_input(&mut inputs);
-      branch(id, typescript(id, &code, &input, &shared).await, &outputs)
+      branch(
+        id,
+        typescript(id, TYPESCRIPT, &code, &input, &shared).await,
+        &outputs,
+      )
     }
     Kind::AgentHarness { mut prompt, text } => {
       let text = match inputs.remove(PROMPT_INPUT) {
@@ -887,6 +895,8 @@ fn as_text(value: &serde_json::Value) -> String {
 struct Console<H> {
   node: u64,
   host: H,
+  /// The folder of the node's file, which its own imports resolve from.
+  import_dir: Option<PathBuf>,
   lines: Arc<Mutex<Vec<Log>>>,
   env: Arc<serde_json::Map<String, serde_json::Value>>,
   local: LocalStorage,
@@ -1011,20 +1021,30 @@ impl<H: Host> QuickjsBindings for Console<H> {
   }
 
   fn import_root(&self) -> Option<quickjs::ImportRoot<'_>> {
-    self.host.import_root()
+    Some(quickjs::ImportRoot {
+      dir: self.import_dir.as_deref()?,
+      root: self.host.import_root()?.root,
+    })
   }
 }
 
 /// `None` when the script called `node.skip()`.
 async fn typescript<H: Host>(
   node: u64,
+  kind: &str,
   code: &str,
   input: &serde_json::Value,
   shared: &Shared<H>,
 ) -> Result<Option<serde_json::Value>, RunError> {
+  let import_dir = shared
+    .host
+    .import_root()
+    .zip(workflow_files::text_folder(kind))
+    .map(|(root, folder)| root.dir.join(folder));
   let console = Console {
     node,
     host: shared.host.clone(),
+    import_dir,
     lines: Arc::default(),
     env: Arc::clone(&shared.env),
     local: shared.local.clone(),

@@ -349,6 +349,12 @@ pub fn is_valid_id(id: &str) -> bool {
       .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
+/// The folder, inside its workflow's folder, that holds the file of a node of type `kind`.
+#[must_use]
+pub fn text_folder(kind: &str) -> Option<&'static str> {
+  text_file(kind).map(|(folder, _)| folder)
+}
+
 /// `path` below `root` with its components joined by `/`.
 fn text_file(kind: &str) -> Option<(&'static str, &'static str)> {
   TEXT_FILES
