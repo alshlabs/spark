@@ -261,6 +261,9 @@ class AgentHarnessNode extends LGraphNode {
     const widget = this.addWidget("combo", "skill", id, null, {
       values: skillIds,
     });
+    const widgets = this.widgets ?? [];
+    const env = widgets.findIndex((w) => w.name === "environment divider");
+    if (env !== -1) widgets.splice(env, 0, ...widgets.splice(-1));
     // The left arrow becomes a cross that removes the skill instead of stepping back a choice
     if (widget instanceof ComboWidget) {
       Object.defineProperty(widget, "_displayValue", {
