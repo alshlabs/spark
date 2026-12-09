@@ -13,6 +13,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
+use parking_lot::Mutex;
 use rquickjs::AsyncContext;
 use rquickjs::AsyncRuntime;
 use rquickjs::Coerced;
@@ -130,9 +131,10 @@ pub enum QuickJsError {
   /// The script called `node.skip()`, even if it then caught what that threw.
   #[error("script skipped")]
   Skipped,
-  /// The script called `session.cancel()`, even if it then caught what that threw.
+  /// The script called `session.cancel()`, even if it then caught what that threw. `silent` is the
+  /// `silent` option it passed.
   #[error("script cancelled the run")]
-  Cancelled,
+  Cancelled { silent: bool },
   /// The script ran past its timeout and was stopped.
   #[error("script timed out")]
   Timeout,
@@ -173,7 +175,7 @@ pub async fn execute(
   // A tokio timeout cannot stop synchronous JS (e.g. `while (true) {}`), so the engine checks the
   // deadline itself. It throws an uncatchable exception once the handler returns true.
   let skipped = Arc::new(AtomicBool::new(false));
-  let cancelled = Arc::new(AtomicBool::new(false));
+  let cancelled = Arc::new(Mutex::new(None));
   let interrupted = Arc::new(AtomicBool::new(false));
   if let Some(deadline) = deadline {
     let interrupted = Arc::clone(&interrupted);
@@ -204,8 +206,8 @@ pub async fn execute(
   if interrupted.load(Ordering::Relaxed) {
     return Err(QuickJsError::Timeout);
   }
-  if cancelled.load(Ordering::Relaxed) {
-    return Err(QuickJsError::Cancelled);
+  if let Some(silent) = *cancelled.lock() {
+    return Err(QuickJsError::Cancelled { silent });
   }
   if skipped.load(Ordering::Relaxed) {
     return Err(QuickJsError::Skipped);
@@ -224,7 +226,7 @@ async fn run(
   name: &str,
   bindings: &impl QuickjsBindings,
   skipped: &Arc<AtomicBool>,
-  cancelled: &Arc<AtomicBool>,
+  cancelled: &Arc<Mutex<Option<bool>>>,
   input: String,
 ) -> rquickjs::Result<Option<String>> {
   bindings::console(js, bindings)?;

@@ -2,22 +2,28 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 
+use parking_lot::Mutex;
 use rquickjs::Ctx;
 use rquickjs::Exception;
 use rquickjs::Function;
 use rquickjs::Object;
+use rquickjs::function::Opt;
 
 pub(crate) fn node(
   js: &Ctx<'_>,
   skipped: &Arc<AtomicBool>,
-  cancelled: &Arc<AtomicBool>,
+  cancelled: &Arc<Mutex<Option<bool>>>,
 ) -> rquickjs::Result<()> {
   js.globals().set(
     "__session_cancel__",
     Function::new(js.clone(), {
       let cancelled = Arc::clone(cancelled);
-      move |js: Ctx<'_>| -> rquickjs::Result<()> {
-        cancelled.store(true, Ordering::Relaxed);
+      move |js: Ctx<'_>, options: Opt<Object<'_>>| -> rquickjs::Result<()> {
+        let silent = match options.0 {
+          Some(options) => options.get::<_, Option<bool>>("silent")?,
+          None => None,
+        };
+        *cancelled.lock() = Some(silent.unwrap_or(false));
         Err(Exception::throw_message(&js, "session.cancel()"))
       }
     })?

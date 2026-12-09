@@ -1421,7 +1421,51 @@ async fn a_node_cancelling_the_session_fires_cancel_and_ends_the_run() {
     .await;
   db.remove().await;
 
-  assert!(matches!(result, Err(RunError::CancelledByNode { node: 2 })));
+  assert!(matches!(
+    result,
+    Err(RunError::CancelledByNode {
+      node: 2,
+      silent: false
+    })
+  ));
+  assert!(cancel.is_cancelled());
+  assert_eq!(logs(&host), Vec::new());
+}
+
+#[tokio::test]
+async fn a_silent_cancel_is_reported_as_silent() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      typescript(2, "export default () => session.cancel({ silent: true })"),
+      node(3, "debug_log"),
+    ]),
+    serde_json::json!([value_link(1, 2, "input"), value_link(2, 3, "input")]),
+  );
+  let host = FakeHost::default();
+  let cancel = CancellationToken::new();
+  let db = TempDb::open().await;
+
+  let result = plan(&workflow, 1)
+    .unwrap()
+    .run(
+      event(),
+      Arc::default(),
+      HEAP_LIMIT,
+      db.local(),
+      host.clone(),
+      cancel.clone(),
+    )
+    .await;
+  db.remove().await;
+
+  assert!(matches!(
+    result,
+    Err(RunError::CancelledByNode {
+      node: 2,
+      silent: true
+    })
+  ));
   assert!(cancel.is_cancelled());
   assert_eq!(logs(&host), Vec::new());
 }

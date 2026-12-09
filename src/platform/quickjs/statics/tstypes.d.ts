@@ -52,7 +52,10 @@ interface SparkSession {
   /** The id of this workflow run, e.g. for linking to it. */
   readonly workflow_run_id: string;
   /** Ends the run as cancelled once this node stops, so no other node runs. Takes effect even if the throw is caught. */
-  cancel(): never;
+  cancel(options?: {
+    /** Deletes the run and its logs once it ends, leaving no record of it. */
+    silent?: boolean;
+  }): never;
   /** Kept for the duration of one workflow run. */
   storage: SparkStore;
 }

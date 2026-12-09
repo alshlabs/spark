@@ -569,6 +569,10 @@ async fn execute(
     finish(&ctx, &workflow_run_id, WorkflowRunStatus::Completed).await;
     return;
   };
+  if let RunError::CancelledByNode { silent: true, .. } = error {
+    delete_run(&ctx, &workflow_run_id).await;
+    return;
+  }
   let message = run_error_message(&error);
   let (level, status) = if cancel.is_cancelled() {
     (LogLevel::Info, WorkflowRunStatus::Cancelled)
@@ -584,6 +588,19 @@ async fn execute(
     status,
   )
   .await;
+}
+
+/// Deletes a run a node cancelled silently, so it leaves no trace.
+async fn delete_run(
+  ctx: &HandlerContext,
+  workflow_run_id: &str,
+) {
+  if let Err(error) = repository::delete_workflow_run(&ctx.db, workflow_run_id).await {
+    eprintln!(
+      "workflow run {workflow_run_id}: unable to delete after a silent cancel: {:#}",
+      anyhow::Error::from(error)
+    );
+  }
 }
 
 /// The cause chain of `error`, followed by the script's stack trace when it threw.

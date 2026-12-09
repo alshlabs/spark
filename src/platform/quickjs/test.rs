@@ -325,7 +325,28 @@ async fn reports_a_cancel_even_when_the_script_catches_it() {
     HEAP_LIMIT,
   )
   .await;
-  assert!(matches!(output, Err(QuickJsError::Cancelled)));
+  assert!(matches!(
+    output,
+    Err(QuickJsError::Cancelled { silent: false })
+  ));
+}
+
+#[tokio::test]
+async fn reports_a_silent_cancel() {
+  let code = "export default () => session.cancel({ silent: true })";
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert!(matches!(
+    output,
+    Err(QuickJsError::Cancelled { silent: true })
+  ));
 }
 
 #[tokio::test]

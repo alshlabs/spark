@@ -250,7 +250,8 @@ pub enum RunError {
   #[error("cancelled before node {node}")]
   Cancelled { node: u64 },
   #[error("cancelled by node {node}")]
-  CancelledByNode { node: u64 },
+  /// `silent` when the node asked for the run to leave no record.
+  CancelledByNode { node: u64, silent: bool },
   #[error("node {node} refers to `${{{name}}}`, which is not in the workflow env")]
   MissingEnv { node: u64, name: String },
 }
@@ -267,7 +268,7 @@ impl RunError {
       | Self::Prompt { node, .. }
       | Self::TooManyRuns { node }
       | Self::Cancelled { node }
-      | Self::CancelledByNode { node }
+      | Self::CancelledByNode { node, .. }
       | Self::MissingEnv { node, .. } => *node,
     }
   }
@@ -1030,7 +1031,7 @@ async fn typescript<H: Host>(
   match value {
     Ok(value) => Ok(Some(value)),
     Err(QuickJsError::Skipped) => Ok(None),
-    Err(QuickJsError::Cancelled) => Err(RunError::CancelledByNode { node }),
+    Err(QuickJsError::Cancelled { silent }) => Err(RunError::CancelledByNode { node, silent }),
     Err(source) => Err(RunError::TypeScript { node, source }),
   }
 }
