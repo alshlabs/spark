@@ -119,6 +119,16 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     .put("/api/me/password", handlers::api_me_password_put);
   app
     .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/me/tokens", handlers::api_me_tokens_get);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .post("/api/me/tokens", handlers::api_me_tokens_post);
+  app.with(auth(&[Role::Read, Role::Write, Role::Admin])).delete(
+    "/api/me/tokens/:id",
+    handlers::api_me_tokens_id_delete,
+  );
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
     .post("/api/prompts", handlers::api_prompts_post);
   app
     .with(auth(&[Role::Read, Role::Write, Role::Admin]))

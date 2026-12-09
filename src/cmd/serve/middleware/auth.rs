@@ -14,19 +14,29 @@ pub struct CurrentUser {
   pub id: Option<String>,
   pub username: String,
   pub role: Role,
-  /// The token of the session the request came with.
-  pub session: String,
+  /// The token of the session the request came with, or `None` when it came with an API token.
+  pub session: Option<String>,
 }
 
-/// Lets a request through only with a valid session cookie whose user has one of `roles` or is
-/// root. Answers `401` without a valid session and `403` for any other role.
+/// Lets a request through only with a valid API token (`Authorization: Bearer`) or, without that
+/// header, a valid session cookie, whose user has one of `roles` or is root. Answers `401` without
+/// valid credentials and `403` for any other role.
 pub fn auth(roles: &'static [Role]) -> uhttp::RouterMiddlewareFunc<HandlerContext> {
   Box::new(move |mut req, res, ctx, next| {
     Box::pin(async move {
-      let Some(session) = session_token(&req) else {
-        return unauthorized(res);
+      let (owner, session) = match bearer_token(&req) {
+        Some(token) => (repository::get_api_token_owner(&ctx.db, token).await?, None),
+        None => {
+          let Some(session) = session_token(&req) else {
+            return unauthorized(res);
+          };
+          (
+            repository::get_session(&ctx.db, &session).await?,
+            Some(session),
+          )
+        }
       };
-      let user = match repository::get_session(&ctx.db, &session).await? {
+      let user = match owner {
         None => return unauthorized(res),
         Some(SessionOwner::Root) => CurrentUser {
           id: None,
@@ -50,6 +60,17 @@ pub fn auth(roles: &'static [Role]) -> uhttp::RouterMiddlewareFunc<HandlerContex
       next.run(req, res, ctx).await
     })
   })
+}
+
+/// The token of the `Authorization` header, or `None` without the header. A header that is not
+/// `Bearer <token>` gives an empty token, which matches no API token.
+fn bearer_token(req: &uhttp::Request) -> Option<&str> {
+  let header = req.headers.get("authorization")?;
+  let token = match header.to_str() {
+    Ok(value) => value.strip_prefix("Bearer ").unwrap_or_default(),
+    Err(_) => "",
+  };
+  Some(token.trim())
 }
 
 fn session_token(req: &uhttp::Request) -> Option<String> {

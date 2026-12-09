@@ -1,3 +1,4 @@
+mod api_tokens;
 mod prompt_runs;
 mod sessions;
 #[cfg(test)]
@@ -10,6 +11,10 @@ mod workflows;
 
 use std::path::Path;
 
+pub use api_tokens::create_api_token;
+pub use api_tokens::delete_api_token;
+pub use api_tokens::get_api_token_owner;
+pub use api_tokens::list_api_tokens;
 pub use prompt_runs::NewPromptRun;
 pub use prompt_runs::PromptRunSummary;
 pub use prompt_runs::delete_prompt_run;
@@ -168,6 +173,12 @@ pub enum RepositoryError {
   GetSession(#[source] sqlx::Error),
   #[error("unable to delete sessions")]
   DeleteSessions(#[source] sqlx::Error),
+  #[error("unable to save API token")]
+  SaveApiToken(#[source] sqlx::Error),
+  #[error("unable to read API token")]
+  GetApiToken(#[source] sqlx::Error),
+  #[error("unable to delete API token")]
+  DeleteApiToken(#[source] sqlx::Error),
 }
 
 /// Opens the SQLite database at `path`, creating the file if it does not exist.
@@ -185,6 +196,7 @@ pub async fn migrate_all(pool: &SqlitePool) -> Result<(), RepositoryError> {
   prompt_runs::migrate(pool).await?;
   users::migrate(pool).await?;
   sessions::migrate(pool).await?;
+  api_tokens::migrate(pool).await?;
   workflow_webhooks::migrate(pool).await?;
   workflow_runs::migrate(pool).await?;
   workflow_storage::migrate(pool).await

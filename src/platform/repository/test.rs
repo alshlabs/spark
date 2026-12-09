@@ -19,7 +19,9 @@ use super::WorkflowRunStatus;
 use super::append_workflow_run_log;
 use super::append_workflow_run_node;
 use super::clear_workflow_storage;
+use super::create_api_token;
 use super::create_session;
+use super::delete_api_token;
 use super::delete_prompt_run;
 use super::delete_prompt_runs_finished_before;
 use super::delete_session;
@@ -30,6 +32,7 @@ use super::delete_workflow_run;
 use super::delete_workflow_runs_finished_before;
 use super::fail_interrupted_workflow_runs;
 use super::finish_workflow_run;
+use super::get_api_token_owner;
 use super::get_or_create_webhook_token;
 use super::get_prompt_run_events;
 use super::get_session;
@@ -42,6 +45,7 @@ use super::hash_password;
 use super::insert_prompt_run;
 use super::insert_user;
 use super::insert_workflow_run;
+use super::list_api_tokens;
 use super::list_prompt_runs;
 use super::list_users;
 use super::list_workflow_run_nodes;
@@ -891,5 +895,72 @@ async fn resolves_sessions_to_their_owner_until_they_are_ended() {
 
   delete_session(&db.pool, &root).await.unwrap();
   assert_eq!(get_session(&db.pool, &root).await.unwrap(), None);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn resolves_api_tokens_to_their_owner_until_they_are_deleted() {
+  let db = TempDb::open().await;
+  let alice = insert_user(&db.pool, "alice", "a-pass", Role::Read)
+    .await
+    .unwrap();
+  let (root_token, root_secret) = create_api_token(&db.pool, None, "root ci").await.unwrap();
+  let (first, first_secret) = create_api_token(&db.pool, Some(&alice.id), "first")
+    .await
+    .unwrap();
+  let (second, second_secret) = create_api_token(&db.pool, Some(&alice.id), "second")
+    .await
+    .unwrap();
+
+  assert!(first_secret.starts_with("spark_"));
+  assert_ne!(first_secret, second_secret);
+  assert_eq!(
+    get_api_token_owner(&db.pool, &root_secret).await.unwrap(),
+    Some(SessionOwner::Root)
+  );
+  assert_eq!(
+    get_api_token_owner(&db.pool, &first_secret).await.unwrap(),
+    Some(SessionOwner::User(alice.clone()))
+  );
+  assert_eq!(
+    get_api_token_owner(&db.pool, "unknown").await.unwrap(),
+    None
+  );
+
+  assert_eq!(
+    list_api_tokens(&db.pool, Some(&alice.id)).await.unwrap(),
+    vec![second, first.clone()]
+  );
+  assert_eq!(
+    list_api_tokens(&db.pool, None).await.unwrap(),
+    vec![root_token.clone()]
+  );
+  assert_eq!(first.name, "first");
+
+  assert!(!delete_api_token(&db.pool, None, &first.id).await.unwrap());
+  assert!(
+    delete_api_token(&db.pool, Some(&alice.id), &first.id)
+      .await
+      .unwrap()
+  );
+  assert_eq!(
+    get_api_token_owner(&db.pool, &first_secret).await.unwrap(),
+    None
+  );
+  assert!(
+    !delete_api_token(&db.pool, Some(&alice.id), &first.id)
+      .await
+      .unwrap()
+  );
+
+  delete_user(&db.pool, &alice.id).await.unwrap();
+  assert_eq!(
+    get_api_token_owner(&db.pool, &second_secret).await.unwrap(),
+    None
+  );
+  assert_eq!(
+    list_api_tokens(&db.pool, None).await.unwrap(),
+    vec![root_token]
+  );
   db.remove().await;
 }

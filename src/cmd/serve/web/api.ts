@@ -484,6 +484,26 @@ export async function changePassword(
   await send("PUT", "/api/me/password", { current_password, new_password });
 }
 
+export type ApiToken = { id: string; name: string; created_at: number };
+
+/** The signed-in user's API tokens, newest first. */
+export async function listApiTokens(): Promise<ApiToken[]> {
+  const res = await send("GET", "/api/me/tokens");
+  return res.json();
+}
+
+/** Creates an API token. `token` is its secret, which the server never returns again. */
+export async function createApiToken(
+  name: string,
+): Promise<ApiToken & { token: string }> {
+  const res = await send("POST", "/api/me/tokens", { name });
+  return res.json();
+}
+
+export async function deleteApiToken(id: string): Promise<void> {
+  await send("DELETE", `/api/me/tokens/${id}`);
+}
+
 /** Stored users ordered by username. Root is not stored, so it is not listed. */
 export async function listUsers(): Promise<User[]> {
   const res = await send("GET", "/api/users");

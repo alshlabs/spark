@@ -1,6 +1,14 @@
 import { Fragment, h } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { changePassword, getMe, type User } from "../api.ts";
+import {
+  type ApiToken,
+  changePassword,
+  createApiToken,
+  deleteApiToken,
+  getMe,
+  listApiTokens,
+  type User,
+} from "../api.ts";
 import { AppLayout, PageHeader } from "../components/app-layout.tsx";
 import { UserIcon } from "../components/icons.tsx";
 
@@ -101,6 +109,116 @@ export function AccountPage() {
           )
         )}
       </form>
+      {me && <ApiTokens />}
     </AppLayout>
+  );
+}
+
+function ApiTokens() {
+  const [tokens, setTokens] = useState<ApiToken[]>();
+  const [created, setCreated] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    listApiTokens()
+      .then(setTokens)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  async function create(event: SubmitEvent) {
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const name = (form.elements.namedItem("name") as HTMLInputElement).value;
+    setError(undefined);
+    try {
+      const { token, ...saved } = await createApiToken(name);
+      setTokens((tokens) => [saved, ...(tokens ?? [])]);
+      setCreated(token);
+      setCopied(false);
+      form.reset();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function remove(token: ApiToken) {
+    if (!confirm(`Delete the API token "${token.name}"?`)) {
+      return;
+    }
+    setError(undefined);
+    try {
+      await deleteApiToken(token.id);
+      setTokens((tokens) => tokens?.filter((t) => t.id !== token.id));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function copy() {
+    if (created === undefined) {
+      return;
+    }
+    await navigator.clipboard.writeText(created);
+    setCopied(true);
+  }
+
+  return (
+    <section class="account-tokens">
+      <h2>API tokens</h2>
+      <p class="account-tokens-hint">
+        Use a token instead of signing in when calling the API:{" "}
+        <code>Authorization: Bearer &lt;token&gt;</code>. A token acts as you,
+        with your current role.
+      </p>
+      {error && <p class="banner error">{error}</p>}
+      {created && (
+        <div class="account-tokens-created">
+          <p>Copy this token now; it won't be shown again.</p>
+          <div class="account-tokens-secret">
+            <input
+              readOnly
+              value={created}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <button class="button" type="button" onClick={copy}>
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+        </div>
+      )}
+      <form class="account-tokens-create" onSubmit={create}>
+        <input
+          required
+          name="name"
+          maxLength={100}
+          placeholder="Token name, e.g. CI pipeline"
+        />
+        <button class="button primary" type="submit">
+          Create token
+        </button>
+      </form>
+      {tokens === undefined ? null : tokens.length === 0 ? (
+        <p class="account-tokens-empty">No API tokens yet.</p>
+      ) : (
+        <ul class="account-tokens-list">
+          {tokens.map((token) => (
+            <li key={token.id}>
+              <span class="account-tokens-name">{token.name}</span>
+              <span class="account-tokens-date">
+                Created {new Date(token.created_at).toLocaleDateString()}
+              </span>
+              <button
+                class="button danger"
+                type="button"
+                onClick={() => remove(token)}
+              >
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

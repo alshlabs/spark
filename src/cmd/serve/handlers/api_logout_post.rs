@@ -3,7 +3,7 @@ use crate::cmd::serve::middleware::CurrentUser;
 use crate::cmd::serve::middleware::SESSION_COOKIE;
 use crate::platform::repository;
 
-/// Ends the current session and clears its cookie.
+/// Ends the current session, if the request came with one, and clears its cookie.
 pub async fn api_logout_post(
   req: uhttp::Request,
   res: uhttp::Response,
@@ -14,7 +14,9 @@ pub async fn api_logout_post(
       .status(401)
       .json(serde_json::json!({ "error": "sign in to continue" }));
   };
-  repository::delete_session(&db, &user.session).await?;
+  if let Some(session) = &user.session {
+    repository::delete_session(&db, session).await?;
+  }
   res
     .status(204)
     .header(

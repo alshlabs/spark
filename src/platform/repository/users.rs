@@ -239,7 +239,7 @@ pub async fn update_user(
   get_user(pool, id).await
 }
 
-/// Deletes user `id` and their sessions, returning whether it existed.
+/// Deletes user `id` with their sessions and API tokens, returning whether it existed.
 pub async fn delete_user(
   pool: &SqlitePool,
   id: &str,

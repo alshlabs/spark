@@ -8,3 +8,80 @@
     align-self: flex-start;
   }
 }
+
+.account-tokens {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 20px 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.account-tokens-hint,
+.account-tokens-empty,
+.account-tokens-date {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.account-tokens-created {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--selected);
+}
+
+.account-tokens-secret,
+.account-tokens-create {
+  display: flex;
+  gap: 8px;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.account-tokens-secret input {
+  font-family: ui-monospace, monospace;
+}
+
+.account-tokens-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+
+    & + li {
+      border-top: 1px solid var(--border);
+    }
+  }
+}
+
+.account-tokens-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

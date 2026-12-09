@@ -9,8 +9,8 @@ struct PasswordRequest {
   new_password: String,
 }
 
-/// Changes the signed-in user's password and ends their other sessions. Root's password comes
-/// from the environment, so root is refused.
+/// Changes the signed-in user's password and ends their other sessions, or all of them when the
+/// request came with an API token. Root's password comes from the environment, so root is refused.
 pub async fn api_me_password_put(
   mut req: uhttp::Request,
   res: uhttp::Response,
@@ -57,6 +57,6 @@ pub async fn api_me_password_put(
       .status(404)
       .json(serde_json::json!({ "error": "your user no longer exists" }));
   }
-  repository::delete_user_sessions(&db, id, Some(&user.session)).await?;
+  repository::delete_user_sessions(&db, id, user.session.as_deref()).await?;
   res.status(204).empty()
 }
