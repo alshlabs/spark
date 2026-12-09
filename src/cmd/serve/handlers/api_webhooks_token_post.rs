@@ -59,7 +59,8 @@ impl workflow::Host for PromptHost {
     mut prompt: AgentHarness,
     text: String,
   ) -> Result<String, String> {
-    let env = std::mem::take(&mut prompt.env);
+    let mut env = std::mem::take(&mut prompt.env);
+    env.insert("SPARK_WORKFLOW_ID".to_owned(), self.workflow_id.clone());
     let mut skills = Vec::with_capacity(prompt.skills.len());
     for id in &prompt.skills {
       match skill_files::get(&self.ctx.skills_dir, id).await {
