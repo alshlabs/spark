@@ -33,7 +33,7 @@ It makes agents available via an abstraction layer accepting many agent protocol
 - **How to update them:**
   - Edit only the affected sections.
   - Describe behavior as the code implements it.
-  - Add a section to the index in `README.md` when you add a document.
+  - When you add a document: list it in the index in `README.md`, add it to `DOCS` in `site/docs.js`, and add an HTML page for it (copy `site/workflows.html` and change the title and `data-doc`).
 
 # Role
 
