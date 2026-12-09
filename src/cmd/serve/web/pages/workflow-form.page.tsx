@@ -4,6 +4,7 @@ import { useRouteParams } from "@alshdavid/rx";
 import {
   createWorkflow,
   deleteWorkflow,
+  getMe,
   getWorkflow,
   getWorkflowRun,
   runWorkflow,
@@ -113,6 +114,12 @@ function WorkflowForm({
     {},
   );
   const [triggering, setTriggering] = useState<number>();
+  const [readOnly, setReadOnly] = useState(false);
+  useEffect(() => {
+    getMe()
+      .then((me) => setReadOnly(me.role === "Read"))
+      .catch((e: Error) => setError(e.message));
+  }, []);
   const [triggered, setTriggered] = useState<
     { node: number } & ({ runId: string } | { error: string })
   >();
@@ -329,6 +336,7 @@ function WorkflowForm({
                   <input
                     type="checkbox"
                     checked={enabled}
+                    disabled={readOnly}
                     onChange={(e) =>
                       triggerField.current?.(id, {
                         enabled: e.currentTarget.checked,
@@ -353,14 +361,14 @@ function WorkflowForm({
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <label
-                  class="workflow-sidebar-label"
+                  class="workflow-sidebar-label write-only"
                   for={`workflow-webhook-body-${id}`}
                 >
                   Webhook body
                 </label>
                 <textarea
                   id={`workflow-webhook-body-${id}`}
-                  class="workflow-webhook-body"
+                  class="workflow-webhook-body write-only"
                   rows={8}
                   spellcheck={false}
                   placeholder='{ "hello": "world" }'
@@ -398,6 +406,7 @@ function WorkflowForm({
                   <input
                     type="checkbox"
                     checked={enabled}
+                    disabled={readOnly}
                     onChange={(e) =>
                       triggerField.current?.(id, {
                         enabled: e.currentTarget.checked,
@@ -412,6 +421,7 @@ function WorkflowForm({
                 <input
                   id={`workflow-cron-${id}`}
                   spellcheck={false}
+                  readOnly={readOnly}
                   placeholder="*/5 * * * *"
                   value={schedule}
                   onInput={(e) =>
