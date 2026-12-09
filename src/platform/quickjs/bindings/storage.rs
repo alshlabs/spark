@@ -12,7 +12,7 @@ pub(crate) fn storage(
   storage_session(js, bindings)?;
   storage_workflow(js, bindings)?;
   js.globals()
-    .set("__session_workflow_id__", bindings.workflow_id())?;
+    .set("__session_workflow_run_id__", bindings.workflow_run_id())?;
   js.globals().set(
     "__workflow_env_get__",
     Function::new(js.clone(), {

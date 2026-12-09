@@ -184,6 +184,9 @@ pub trait Host: Clone + Send + Sync + 'static {
     program: &str,
   ) -> tokio::process::Command;
 
+  /// The id of this run, which TypeScript nodes read as `session.workflow_run_id`.
+  fn workflow_run_id(&self) -> &str;
+
   /// Adds `line` to the run's log.
   fn log(
     &self,
@@ -946,8 +949,8 @@ impl<H: Host> QuickjsBindings for Console<H> {
     ready(Ok(()))
   }
 
-  fn workflow_id(&self) -> &str {
-    &self.local.workflow_id
+  fn workflow_run_id(&self) -> &str {
+    self.host.workflow_run_id()
   }
 
   fn workflow_env_get(

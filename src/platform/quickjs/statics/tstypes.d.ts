@@ -49,8 +49,8 @@ interface SparkNode {
 }
 
 interface SparkSession {
-  /** The id of the workflow this run belongs to. */
-  readonly workflow_id: string;
+  /** The id of this workflow run, e.g. for linking to it. */
+  readonly workflow_run_id: string;
   /** Kept for the duration of one workflow run. */
   storage: SparkStore;
 }

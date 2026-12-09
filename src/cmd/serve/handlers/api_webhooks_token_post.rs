@@ -53,6 +53,10 @@ struct PromptHost {
 }
 
 impl workflow::Host for PromptHost {
+  fn workflow_run_id(&self) -> &str {
+    &self.workflow_run_id
+  }
+
   async fn run_prompt(
     &self,
     node: u64,
@@ -60,7 +64,10 @@ impl workflow::Host for PromptHost {
     text: String,
   ) -> Result<String, String> {
     let mut env = std::mem::take(&mut prompt.env);
-    env.insert("SPARK_WORKFLOW_ID".to_owned(), self.workflow_id.clone());
+    env.insert(
+      "SPARK_WORKFLOW_RUN_ID".to_owned(),
+      self.workflow_run_id.clone(),
+    );
     let mut skills = Vec::with_capacity(prompt.skills.len());
     for id in &prompt.skills {
       match skill_files::get(&self.ctx.skills_dir, id).await {

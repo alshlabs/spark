@@ -99,8 +99,8 @@ impl QuickjsBindings for Recorder {
     ready(Ok(()))
   }
 
-  fn workflow_id(&self) -> &'static str {
-    "workflow-1"
+  fn workflow_run_id(&self) -> &'static str {
+    "run-1"
   }
 
   fn workflow_env_get(
@@ -126,8 +126,8 @@ impl QuickjsBindings for Recorder {
 }
 
 #[tokio::test]
-async fn reads_session_workflow_id() {
-  let code = "export default () => session.workflow_id";
+async fn reads_session_workflow_run_id() {
+  let code = "export default () => session.workflow_run_id";
   let output = execute(
     code,
     "test",
@@ -137,7 +137,7 @@ async fn reads_session_workflow_id() {
     HEAP_LIMIT,
   )
   .await;
-  assert_eq!(output.ok(), Some(json!("workflow-1")));
+  assert_eq!(output.ok(), Some(json!("run-1")));
 }
 
 #[tokio::test]

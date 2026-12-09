@@ -89,8 +89,8 @@ pub trait QuickjsBindings: Clone + Send + Sync + 'static {
   /// Backs `session.storage.clear`.
   fn storage_session_clear(&self) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
-  /// Backs `session.workflow_id`: the id of the workflow the script runs in.
-  fn workflow_id(&self) -> &str;
+  /// Backs `session.workflow_run_id`: the id of the workflow run the script runs in.
+  fn workflow_run_id(&self) -> &str;
 
   /// Backs `workflow.env.getString`, `getInt`, `getFloat` and `getJSON`, which convert the text in
   /// the script. `None` is returned to the script as `null`.
