@@ -86,5 +86,11 @@
   };
   globalThis.spark = Object.freeze({
     public_url: __spark_public_url__ ?? null,
+    async cancelWorkflowRun(id) {
+      if (String(id) === __session_workflow_run_id__) {
+        throw new Error("cancelWorkflowRun cannot cancel its own run; use session.cancel()");
+      }
+      return __spark_cancel_workflow_run__(String(id));
+    },
   });
 })();

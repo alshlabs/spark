@@ -101,6 +101,13 @@ pub trait QuickjsBindings: Clone + Send + Sync + 'static {
   /// returned to the script as `null`.
   fn public_url(&self) -> Option<&str>;
 
+  /// Backs `spark.cancelWorkflowRun`: asks the running workflow run `id` to stop, and returns
+  /// whether one was running. Never called with the script's own run id.
+  fn cancel_workflow_run(
+    &self,
+    id: String,
+  ) -> impl Future<Output = bool> + Send;
+
   /// Backs `workflow.env.getString`, `getInt`, `getFloat` and `getJSON`, which convert the text in
   /// the script. `None` is returned to the script as `null`.
   fn workflow_env_get(

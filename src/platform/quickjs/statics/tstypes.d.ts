@@ -71,6 +71,12 @@ interface SparkWorkflow {
 interface SparkGlobal {
   /** `public_url` from `config.yml`; `null` when it is not set. */
   readonly public_url: string | null;
+  /**
+   * Asks the workflow run with this id to stop, as cancelling it from the UI does: its running agent
+   * task is cancelled and no further node starts. Resolves `false` when no run with this id is
+   * running. Rejects for this node's own run; use `session.cancel()` for that.
+   */
+  cancelWorkflowRun(id: string): Promise<boolean>;
 }
 
 type HeadersInit = Headers | Record<string, string> | [string, string][];

@@ -75,6 +75,25 @@ impl workflow::Host for PromptHost {
     self.public_url.as_deref()
   }
 
+  async fn cancel_workflow_run(
+    &self,
+    id: &str,
+  ) -> bool {
+    let Some(token) = self.ctx.workflow_runs.lock().get(id).cloned() else {
+      return false;
+    };
+    token.cancel();
+    log(
+      &self.ctx,
+      id,
+      None,
+      LogLevel::Info,
+      &format!("cancel requested by workflow run {}", self.workflow_run_id).into(),
+    )
+    .await;
+    true
+  }
+
   async fn run_prompt(
     &self,
     node: u64,

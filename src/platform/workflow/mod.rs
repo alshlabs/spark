@@ -202,6 +202,13 @@ pub trait Host: Clone + Send + Sync + 'static {
   /// `spark.public_url`.
   fn public_url(&self) -> Option<&str>;
 
+  /// Asks the running workflow run `id` to stop, for a TypeScript node's
+  /// `spark.cancelWorkflowRun`, and returns whether one was running.
+  fn cancel_workflow_run(
+    &self,
+    id: &str,
+  ) -> impl Future<Output = bool> + Send;
+
   /// Adds `line` to the run's log.
   fn log(
     &self,
@@ -1000,6 +1007,13 @@ impl<H: Host> QuickjsBindings for Console<H> {
 
   fn public_url(&self) -> Option<&str> {
     self.host.public_url()
+  }
+
+  async fn cancel_workflow_run(
+    &self,
+    id: String,
+  ) -> bool {
+    self.host.cancel_workflow_run(&id).await
   }
 
   fn workflow_env_get(

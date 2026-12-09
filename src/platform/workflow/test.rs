@@ -118,6 +118,13 @@ impl Host for FakeHost {
     None
   }
 
+  fn cancel_workflow_run(
+    &self,
+    _id: &str,
+  ) -> impl Future<Output = bool> + Send {
+    std::future::ready(false)
+  }
+
   async fn run_prompt(
     &self,
     node: u64,
@@ -2026,6 +2033,13 @@ impl Host for CountingHost {
     None
   }
 
+  fn cancel_workflow_run(
+    &self,
+    _id: &str,
+  ) -> impl Future<Output = bool> + Send {
+    std::future::ready(false)
+  }
+
   async fn run_prompt(
     &self,
     node: u64,
@@ -2326,6 +2340,13 @@ impl Host for CancellingHost {
 
   fn public_url(&self) -> Option<&str> {
     None
+  }
+
+  fn cancel_workflow_run(
+    &self,
+    _id: &str,
+  ) -> impl Future<Output = bool> + Send {
+    std::future::ready(false)
   }
 
   async fn run_prompt(

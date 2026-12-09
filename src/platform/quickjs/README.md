@@ -86,6 +86,7 @@ cloned into each function bound into the script's globals, so it must be
 | `workflow_run_id` | `session.workflow_run_id`, read once when the script starts. |
 | `workflow_id` | `workflow.workflow_id`, read once when the script starts. |
 | `public_url` | `spark.public_url`, read once when the script starts; `None` becomes `null`. |
+| `cancel_workflow_run` | `await spark.cancelWorkflowRun(id)`, except for the script's own run id, which the script rejects. Returns whether the run was running. |
 | `workflow_env_get` | `await workflow.env.getString(key)`, `getInt`, `getFloat` and `getJSON`; `None` becomes `null`. Synchronous and read-only. |
 | `import_root` | Where `import`s resolve from; see [Imports](#imports). `None` makes any import fail. |
 | `shell_command` | `$`: a `tokio::process::Command` for the program, with its default working directory and whole environment. The script adds arguments, `cwd`, `env` and stdin. Synchronous. |
@@ -176,6 +177,7 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `session.workflow_run_id`        | The id of the workflow run the script runs in, from `QuickjsBindings::workflow_run_id`. |
 | `workflow.workflow_id`            | From `QuickjsBindings::workflow_id`. |
 | `spark.public_url`                | Frozen. From `QuickjsBindings::public_url`. |
+| `spark.cancelWorkflowRun(id)`     | Async. Sent to `QuickjsBindings::cancel_workflow_run`; rejects for `session.workflow_run_id`. |
 | `session.storage.getString` … `clear` | Async, as `workflow.storage`. Sent to the `QuickjsBindings::storage_session_*` methods. |
 | `node.skip()`                     | Throws, and makes `execute` return `QuickJsError::Skipped`.          |
 | `session.cancel({ silent })`      | Throws, and makes `execute` return `QuickJsError::Cancelled`, with `silent` false when omitted. |

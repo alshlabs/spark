@@ -192,7 +192,7 @@ Before any node runs, the server checks the whole run. Any of these problems fai
 | `session.cancel()` in TypeScript | The run ends as `cancelled` once this node stops. |
 | `session.cancel({ silent: true })` | As above, and the run and its logs are deleted, leaving no record. Use it to ignore webhook events that are not for this workflow. |
 | A `typescript` node returning `null` or `{}` | No output fires. |
-| Cancel in the UI or `POST /api/workflow-runs/<id>/cancel` | The current node finishes, but a running agent task is cancelled. No further node starts. |
+| Cancel in the UI, `POST /api/workflow-runs/<id>/cancel` or `spark.cancelWorkflowRun(id)` from another run | The current node finishes, but a running agent task is cancelled. No further node starts. |
 | `?concurrency_key=<key>` on a webhook call | Cancels the running run of the same workflow that has the same key. The new run starts once the old one has stopped. |
 
 ### Run workspace
@@ -601,6 +601,7 @@ Only the ECMAScript standard library and the globals below exist. There is no `p
 | `workflow.env` | Read-only `workflows.env` from `config.yml`. |
 | `workflow.workflow_id` | This workflow's id. |
 | `spark.public_url` | `public_url` from `config.yml`, or `null` |
+| `spark.cancelWorkflowRun(id)` | Async. Cancels another running workflow run, of any workflow, as the UI's cancel does. Resolves `true` when it was running, otherwise `false` (also for an agent task's id). Rejects for this node's own run: use `session.cancel()`. |
 
 ### Storage API
 

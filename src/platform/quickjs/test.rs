@@ -115,6 +115,13 @@ impl QuickjsBindings for Recorder {
     Some("https://spark.example.com")
   }
 
+  fn cancel_workflow_run(
+    &self,
+    id: String,
+  ) -> impl Future<Output = bool> + Send {
+    ready(id == "run-2")
+  }
+
   fn workflow_env_get(
     &self,
     key: &str,
@@ -178,6 +185,42 @@ async fn reads_workflow_id_and_spark_public_url() {
   assert_eq!(
     output.ok(),
     Some(json!(["workflow-1", "https://spark.example.com", true]))
+  );
+}
+
+#[tokio::test]
+async fn cancels_another_workflow_run() {
+  let code = r#"export default async () => [
+    await spark.cancelWorkflowRun("run-2"),
+    await spark.cancelWorkflowRun("run-3"),
+  ]"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(output.ok(), Some(json!([true, false])));
+}
+
+#[tokio::test]
+async fn rejects_cancelling_its_own_workflow_run() {
+  let code = r#"export default () => spark.cancelWorkflowRun("run-1")"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert!(
+    matches!(&output, Err(QuickJsError::Exception { message, .. }) if message.contains("session.cancel()")),
+    "{output:?}"
   );
 }
 
