@@ -314,6 +314,21 @@ async fn reports_a_skip_even_when_the_script_catches_it() {
 }
 
 #[tokio::test]
+async fn reports_a_cancel_even_when_the_script_catches_it() {
+  let code = "export default () => { try { session.cancel(); } catch {} return 1; }";
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert!(matches!(output, Err(QuickJsError::Cancelled)));
+}
+
+#[tokio::test]
 async fn stops_a_busy_script_at_the_timeout() {
   let code = "export default () => { try { while (true) {} } catch {} return 'escaped'; }";
   let output = execute(

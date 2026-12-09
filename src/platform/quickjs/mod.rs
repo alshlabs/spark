@@ -130,6 +130,9 @@ pub enum QuickJsError {
   /// The script called `node.skip()`, even if it then caught what that threw.
   #[error("script skipped")]
   Skipped,
+  /// The script called `session.cancel()`, even if it then caught what that threw.
+  #[error("script cancelled the run")]
+  Cancelled,
   /// The script ran past its timeout and was stopped.
   #[error("script timed out")]
   Timeout,
@@ -170,6 +173,7 @@ pub async fn execute(
   // A tokio timeout cannot stop synchronous JS (e.g. `while (true) {}`), so the engine checks the
   // deadline itself. It throws an uncatchable exception once the handler returns true.
   let skipped = Arc::new(AtomicBool::new(false));
+  let cancelled = Arc::new(AtomicBool::new(false));
   let interrupted = Arc::new(AtomicBool::new(false));
   if let Some(deadline) = deadline {
     let interrupted = Arc::clone(&interrupted);
@@ -187,7 +191,7 @@ pub async fn execute(
     .map_err(QuickJsError::Engine)?;
 
   let run = context.async_with(async |js| {
-    run(&js, &code, name, bindings, &skipped, input)
+    run(&js, &code, name, bindings, &skipped, &cancelled, input)
       .await
       .map_err(|err| exception(&js, err))
   });
@@ -199,6 +203,9 @@ pub async fn execute(
   };
   if interrupted.load(Ordering::Relaxed) {
     return Err(QuickJsError::Timeout);
+  }
+  if cancelled.load(Ordering::Relaxed) {
+    return Err(QuickJsError::Cancelled);
   }
   if skipped.load(Ordering::Relaxed) {
     return Err(QuickJsError::Skipped);
@@ -217,12 +224,13 @@ async fn run(
   name: &str,
   bindings: &impl QuickjsBindings,
   skipped: &Arc<AtomicBool>,
+  cancelled: &Arc<AtomicBool>,
   input: String,
 ) -> rquickjs::Result<Option<String>> {
   bindings::console(js, bindings)?;
   bindings::event(js)?;
   bindings::abort(js)?;
-  bindings::node(js, skipped)?;
+  bindings::node(js, skipped, cancelled)?;
   bindings::storage(js, bindings)?;
   bindings::fetch(js)?;
   bindings::shell(js, bindings)?;

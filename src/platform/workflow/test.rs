@@ -1395,6 +1395,38 @@ async fn skipped_nodes_end_their_circuit() {
 }
 
 #[tokio::test]
+async fn a_node_cancelling_the_session_fires_cancel_and_ends_the_run() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      typescript(2, "export default () => session.cancel()"),
+      node(3, "debug_log"),
+    ]),
+    serde_json::json!([value_link(1, 2, "input"), value_link(2, 3, "input")]),
+  );
+  let host = FakeHost::default();
+  let cancel = CancellationToken::new();
+  let db = TempDb::open().await;
+
+  let result = plan(&workflow, 1)
+    .unwrap()
+    .run(
+      event(),
+      Arc::default(),
+      HEAP_LIMIT,
+      db.local(),
+      host.clone(),
+      cancel.clone(),
+    )
+    .await;
+  db.remove().await;
+
+  assert!(matches!(result, Err(RunError::CancelledByNode { node: 2 })));
+  assert!(cancel.is_cancelled());
+  assert_eq!(logs(&host), Vec::new());
+}
+
+#[tokio::test]
 async fn titles_from_a_branch_not_taken_leave_the_prompt_unrun() {
   let workflow = workflow(
     serde_json::json!([

@@ -65,6 +65,7 @@
 
   globalThis.session = {
     workflow_run_id: __session_workflow_run_id__,
+    cancel: __session_cancel__,
     storage: store(
       __storage_session_get_item__,
       __storage_session_set_item__,

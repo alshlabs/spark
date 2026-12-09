@@ -155,6 +155,7 @@ program that cannot start rejects with a `TypeError`.
 | `TypeScript`                   | `code` is not valid TypeScript; holds the rendered diagnostics.           |
 | `Exception { message, stack }` | The script threw or its returned promise rejected.                         |
 | `Skipped`                      | The script called `node.skip()`, even if it caught what that threw.    |
+| `Cancelled`                    | The script called `session.cancel()`, even if it caught what that threw. |
 | `Timeout`                      | The script ran or waited past its `timeout` and was stopped.              |
 | `Engine`                       | The engine failed outside script code, e.g. no default export function.   |
 | `Job`                          | A queued job the script did not await (e.g. a promise callback) threw.    |
@@ -174,6 +175,7 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `workflow.config.workflow_id`, `workflow.config.public_url` | Frozen. From `QuickjsBindings::workflow_id` and `public_url`. |
 | `session.storage.getString` … `clear` | Async, as `workflow.storage`. Sent to the `QuickjsBindings::storage_session_*` methods. |
 | `node.skip()`                     | Throws, and makes `execute` return `QuickJsError::Skipped`.          |
+| `session.cancel()`                | Throws, and makes `execute` return `QuickJsError::Cancelled`.        |
 | `fetch`, `Headers`                | See [`fetch`](#fetch).                                               |
 | `Event`, `CustomEvent`, `EventTarget` | See [`EventTarget`](#eventtarget).                               |
 | `AbortController`, `AbortSignal`  | See [`AbortController`](#abortcontroller).                           |

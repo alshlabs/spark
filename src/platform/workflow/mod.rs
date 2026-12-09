@@ -249,6 +249,8 @@ pub enum RunError {
   TooManyRuns { node: u64 },
   #[error("cancelled before node {node}")]
   Cancelled { node: u64 },
+  #[error("cancelled by node {node}")]
+  CancelledByNode { node: u64 },
   #[error("node {node} refers to `${{{name}}}`, which is not in the workflow env")]
   MissingEnv { node: u64, name: String },
 }
@@ -265,6 +267,7 @@ impl RunError {
       | Self::Prompt { node, .. }
       | Self::TooManyRuns { node }
       | Self::Cancelled { node }
+      | Self::CancelledByNode { node }
       | Self::MissingEnv { node, .. } => *node,
     }
   }
@@ -555,7 +558,8 @@ impl Plan {
   /// a session storage that ends with the run, and read `env`, which their shell commands also get. Each
   /// TypeScript node may use `heap_limit` bytes of memory. Logs go through `host` as nodes finish. Nodes run one
   /// at a time, in the order they become ready, so none is running once this returns. A node that
-  /// is already running is not interrupted.
+  /// is already running is not interrupted. A script calling `session.cancel()` fires `cancel` and
+  /// ends the run.
   pub async fn run<H: Host>(
     self,
     event: serde_json::Value,
@@ -603,7 +607,13 @@ impl Plan {
           let value = take_input(&mut inputs);
           loop_step(iterations, count, value)
         }
-        kind => run_node(id, kind, inputs, Arc::clone(&shared)).await.1?,
+        kind => match run_node(id, kind, inputs, Arc::clone(&shared)).await.1 {
+          Err(error @ RunError::CancelledByNode { .. }) => {
+            cancel.cancel();
+            return Err(error);
+          }
+          emitted => emitted?,
+        },
       };
       for link in &node.links {
         let value = match &emitted {
@@ -1020,6 +1030,7 @@ async fn typescript<H: Host>(
   match value {
     Ok(value) => Ok(Some(value)),
     Err(QuickJsError::Skipped) => Ok(None),
+    Err(QuickJsError::Cancelled) => Err(RunError::CancelledByNode { node }),
     Err(source) => Err(RunError::TypeScript { node, source }),
   }
 }
