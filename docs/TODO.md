@@ -12,7 +12,6 @@
 - Hooks on-finish
 - Accounts
 - Log limits
-- qjs: `session.cancelSilent()`
 
 <!-- - Workspace trigger another workspace -->
 <!-- - "Shell" node that runs a shell -->
