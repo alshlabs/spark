@@ -77,3 +77,28 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
+.task-children {
+  margin: 0 0 4px 15px;
+  padding: 0 0 0 8px;
+  list-style: none;
+  border-left: 2px solid var(--border);
+
+  .task-row {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .task-time {
+    min-width: 88px;
+  }
+
+  .task-title {
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .task-row:hover .task-title {
+    color: inherit;
+  }
+}

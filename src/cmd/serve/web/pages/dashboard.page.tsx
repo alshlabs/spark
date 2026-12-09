@@ -56,6 +56,28 @@ function matchesFilter(run: WorkflowRunSummary, filter: PromptFilter): boolean {
   );
 }
 
+/** Nests each prompt under the listed workflow run that spawned it, oldest first; the rest are
+ * listed alongside the runs, most recently started first. */
+function groupTasks(
+  runs: Task[],
+  prompts: [Task, string | undefined][],
+): Task[] {
+  const runsById = new Map(runs.map((run) => [run.id, run]));
+  const tasks = [...runs];
+  for (const [prompt, runId] of prompts) {
+    const run = runId === undefined ? undefined : runsById.get(runId);
+    if (run?.children) {
+      run.children.push(prompt);
+    } else {
+      tasks.push(prompt);
+    }
+  }
+  for (const run of runs) {
+    run.children?.sort((a, b) => a.startedAt - b.startedAt);
+  }
+  return tasks.sort((a, b) => b.startedAt - a.startedAt);
+}
+
 export function DashboardPage() {
   const [list, setList] = useState<PromptList>();
   const [workflowRuns, setWorkflowRuns] = useState<WorkflowRunSummary[]>();
@@ -101,23 +123,8 @@ export function DashboardPage() {
 
   const tasks =
     filter && list && workflowRuns
-      ? [
-          ...list.running.map((p): Task => ({
-            id: p.id,
-            href: `/prompt/${p.id}`,
-            title: p.title ?? p.prompt,
-            state: "running",
-            startedAt: p.started_at,
-          })),
-          ...list.prompts.map((p): Task => ({
-            id: p.id,
-            href: `/prompt/${p.id}`,
-            title: p.title ?? p.prompt,
-            state: p.status,
-            startedAt: p.started_at,
-            duration: p.finished_at - p.started_at,
-          })),
-          ...workflowRuns
+      ? groupTasks(
+          workflowRuns
             .filter((run) => matchesFilter(run, filter))
             .map((run): Task => ({
               id: run.id,
@@ -129,8 +136,32 @@ export function DashboardPage() {
                 run.finished_at === null
                   ? undefined
                   : run.finished_at - run.started_at,
+              children: [],
             })),
-        ].sort((a, b) => b.startedAt - a.startedAt)
+          [
+            ...list.running.map((p): [Task, string | undefined] => [
+              {
+                id: p.id,
+                href: `/prompt/${p.id}`,
+                title: p.title ?? p.prompt,
+                state: "running",
+                startedAt: p.started_at,
+              },
+              p.metadata?.workflow_run_id,
+            ]),
+            ...list.prompts.map((p): [Task, string | undefined] => [
+              {
+                id: p.id,
+                href: `/prompt/${p.id}`,
+                title: p.title ?? p.prompt,
+                state: p.status,
+                startedAt: p.started_at,
+                duration: p.finished_at - p.started_at,
+              },
+              p.metadata?.workflow_run_id,
+            ]),
+          ],
+        )
       : undefined;
 
   return (

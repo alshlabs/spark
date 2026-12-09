@@ -22,6 +22,7 @@ export type PromptSummary = {
   system_prompt: string | null;
   system_prompt_try_replace: boolean;
   prompt: string;
+  metadata: Record<string, string> | null;
   status: RunStatus;
   started_at: number;
   finished_at: number;

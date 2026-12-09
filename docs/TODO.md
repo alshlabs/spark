@@ -19,3 +19,4 @@
 - Accounts
 - Workflow, "trigger" runs draft workflow
 - Workflow, navigating away prompts when there are unsaved changes
+- Embedding UI for iframe. 200px tall
