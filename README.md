@@ -1,28 +1,36 @@
-# spark
+# Spark
 
-Run coding agents (`claude`, `codex`, `pi`, `opencode` or any ACP agent) from a web UI or HTTP API.
+### Build software factories from coding agents
+
+- **Run any coding agent** (`claude`, `codex`, `pi`, `opencode` or any ACP agent) from a web UI or an HTTP API.
+- **Automate with workflows:** connect agents, TypeScript and templates into graphs that start from webhooks or a cron schedule.
+- **Keep it all in git:** config and workflows are plain files that people and agents edit together.
+
+![Spark workflow editor](./.github/screenshot.b8f099f3.png)
+
+## Install
+
+Spark is a single binary. No dependencies or complicated install. Just download and run.
 
 ```bash
+curl -L https://github.com/alshlabs/spark/releases/latest/download/spark-linux-amd64.tar.gz | sudo tar -xzf - -C /usr/local/bin/ spark
+
+export SPARK_ROOT_PASSWORD="$(openssl rand -hex 16)"
+echo "$SPARK_ROOT_PASSWORD"   # log in to the web UI with this
 spark serve     # http://localhost:8088
 spark upgrade   # install the latest release
 ```
 
-Configure harnesses in `$SPARK_HOME/config.yml` (default `~/.spark`):
+## Configure
+
+Spark reads `$SPARK_HOME/config.yml` (default `~/.spark`):
 
 ```yaml
 harnesses:
   - name: claude
     kind: claude
     bin: /usr/local/bin/claude
-  - name: gemini
-    kind: acp # any Agent Client Protocol agent
-    bin: /usr/local/bin/gemini
-    args: [--experimental-acp]
-```
 
-Configure model APIs, called directly without a harness, in the same file:
-
-```yaml
 model_apis:
   - name: deepseek
     api: chat-completions # chat-completions | responses | messages
@@ -30,17 +38,9 @@ model_apis:
     api_key: "${env.DEEPSEEK_TOKEN}"
 ```
 
-Any string value in the config may use `${env.NAME}` to read an environment variable, and the server fails to start if the variable is not set. Use it for `api_key` in particular, because [`GET /api/config`](docs/api.md#get-apiconfig), shown on the Settings page, returns the config file as written.
+`${env.NAME}` reads an environment variable. Use it for secrets: the Settings page shows the config as written.
 
-API examples: [docs/testing.md](docs/testing.md).
+## Docs
 
-# Install
-
-```
-curl -L https://github.com/alshlabs/spark/releases/latest/download/spark-linux-amd64.tar.gz | sudo tar -xzf - -C /usr/local/bin/ spark
-
-# Commands
-spark --version
-spark upgrade
-spark serve
-```
+- [Agent docs](site/llms/README.md): how to build workflows, written for agents.
+- [HTTP API](docs/api.md) and [API examples](docs/testing.md).
