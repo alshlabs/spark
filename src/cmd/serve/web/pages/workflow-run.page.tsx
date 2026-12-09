@@ -39,6 +39,7 @@ function WorkflowRunView({ id }: { id: string }) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string>();
   const [, setLoaded] = useState(false);
+  const [tab, setTab] = useState<"console" | "tasks">("console");
   const titles = useRef<(id: number) => string | undefined>(undefined);
 
   // Polls the run for its new log lines and running nodes until it finishes.
@@ -170,13 +171,31 @@ function WorkflowRunView({ id }: { id: string }) {
           ) : (
             <div class="workflow-graph" />
           )}
-          {run && (
-            <WorkflowRunLog
-              status={run.status}
-              logs={run.logs}
-              titles={titles}
-            />
-          )}
+          <div class="workflow-run-panel">
+            <div class="workflow-run-tabs">
+              <button
+                class={`workflow-run-tab ${tab === "console" ? "active" : ""}`}
+                type="button"
+                onClick={() => setTab("console")}
+              >
+                Console
+              </button>
+              <button
+                class={`workflow-run-tab ${tab === "tasks" ? "active" : ""}`}
+                type="button"
+                onClick={() => setTab("tasks")}
+              >
+                Tasks
+              </button>
+            </div>
+            {tab === "console" && run && (
+              <WorkflowRunLog
+                status={run.status}
+                logs={run.logs}
+                titles={titles}
+              />
+            )}
+          </div>
         </div>
       </div>
     </>

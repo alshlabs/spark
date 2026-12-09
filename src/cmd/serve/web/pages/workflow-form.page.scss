@@ -110,6 +110,47 @@
   font-size: 12px;
 }
 
+.workflow-run-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  height: 35%;
+  border-top: 1px solid var(--border);
+  background: var(--bg-deep);
+
+  .workflow-log {
+    flex: 1;
+    max-height: none;
+    border-top: none;
+  }
+}
+
+.workflow-run-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.workflow-run-tab {
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &.active {
+    border-bottom-color: var(--text);
+    color: var(--text);
+  }
+}
+
 .workflow-log-status {
   margin: 0 0 6px;
   color: var(--muted);
