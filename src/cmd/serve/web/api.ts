@@ -102,6 +102,10 @@ export type WorkflowNode = {
   position: [number, number];
   /** Width and height as last shown. Without it, the node takes its type's default size. */
   size?: [number, number];
+  /** Title color as chosen in the editor. */
+  color?: string;
+  /** Body color as chosen in the editor. */
+  bgcolor?: string;
   fields: Record<string, unknown>;
 };
 

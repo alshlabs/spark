@@ -897,6 +897,8 @@ function load(graph: LGraph, content: WorkflowGraphContent) {
     // Kept so ids reported by the server, such as a running node's, refer to this node
     node.id = saved.id;
     if (saved.name) node.title = saved.name;
+    if (saved.color) node.color = saved.color;
+    if (saved.bgcolor) node.bgcolor = saved.bgcolor;
     // Removing a slot reaches for the node's graph, so slots are set once it has one
     graph.add(node);
     if (node instanceof TypeScriptNode) {
@@ -968,6 +970,8 @@ function read(graph: LGraph): WorkflowGraphContent {
       name: node.title !== defaultTitle ? node.title : undefined,
       position: [node.pos[0], node.pos[1]],
       size: [node.size[0], node.size[1]],
+      color: node.color,
+      bgcolor: node.bgcolor,
       fields,
     });
   }

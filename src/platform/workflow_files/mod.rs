@@ -58,6 +58,12 @@ pub struct WorkflowNode {
   /// Width and height as last shown. Without it, the node takes its type's default size.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub size: Option<[f64; 2]>,
+  /// Title color as chosen in the editor.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub color: Option<String>,
+  /// Body color as chosen in the editor.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub bgcolor: Option<String>,
   #[serde(default)]
   pub fields: serde_json::Map<String, serde_json::Value>,
 }
@@ -318,6 +324,10 @@ struct NodeLayout {
   width: Option<f64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   height: Option<f64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  color: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  bgcolor: Option<String>,
 }
 
 /// Whether `id` can name a workflow folder: 1 to 64 lowercase ASCII letters, digits or `-`, not
@@ -368,7 +378,7 @@ async fn read(
       source,
     })?;
   let meta_path = workflow_dir.join(META_FILE);
-  let meta = match tokio::fs::read(&meta_path).await {
+  let mut meta = match tokio::fs::read(&meta_path).await {
     Ok(contents) => serde_yaml_ng::from_slice::<MetaFile>(&contents).map_err(|source| {
       WorkflowFilesError::Decode {
         path: meta_path,
@@ -387,15 +397,17 @@ async fn read(
   };
   let mut nodes = Vec::with_capacity(decoded.nodes.len());
   for node in decoded.nodes {
-    let (position, size) = match meta.nodes.get(&node.id) {
+    let (position, size, color, bgcolor) = match meta.nodes.remove(&node.id) {
       Some(layout) => (
         [layout.x, layout.y],
         layout
           .width
           .zip(layout.height)
           .map(|(width, height)| [width, height]),
+        layout.color,
+        layout.bgcolor,
       ),
-      None => ([0.0, 0.0], None),
+      None => ([0.0, 0.0], None, None, None),
     };
     let mut fields = node.fields;
     if let Some((folder, extension)) = text_file(&node.kind) {
@@ -421,6 +433,8 @@ async fn read(
       name: node.name,
       position,
       size,
+      color,
+      bgcolor,
       fields,
     });
   }
@@ -467,6 +481,8 @@ async fn write(
         y,
         width,
         height,
+        color: node.color.clone(),
+        bgcolor: node.bgcolor.clone(),
       },
     );
   }
