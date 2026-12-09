@@ -20,6 +20,21 @@ It makes agents available via an abstraction layer accepting many agent protocol
   - `platform` packages are orchestrated under the `cmd` entrypoints.
 - Duplication is fine when abstracting creates a mess of indirection. Prefer code that reads clearly so it's glance-able without traversing a web of abstractions.
 
+## Agent docs
+
+`site/llms/` holds the published docs for agents using Spark: `README.md` (index) and `WORKFLOWS.md` (writing workflows in `$SPARK_HOME`).
+
+- **When to update them:** a change that alters anything they describe is unfinished until they match it. That includes:
+  - the `$SPARK_HOME` layout, `config.yml` keys, or the workflow file formats;
+  - node types, their inputs, outputs or fields, or how a run executes;
+  - harness kinds or what each supports;
+  - the TypeScript runtime's globals, limits or imports;
+  - webhook behavior, or web UI routes.
+- **How to update them:**
+  - Edit only the affected sections.
+  - Describe behavior as the code implements it.
+  - Add a section to the index in `README.md` when you add a document.
+
 # Role
 
 You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code.
