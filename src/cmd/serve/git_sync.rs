@@ -9,7 +9,7 @@ use super::handlers::HandlerContext;
 const INTERVAL: Duration = Duration::from_secs(30);
 const GIT_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Every 30 seconds until `stop`, commits local changes in the Spark home directory, then pulls
+/// Every 30 seconds, and whenever `sync_git_home` is notified, until `stop`, commits local changes in the Spark home directory, then pulls
 /// and pushes, when `auto_sync_git_home` is set and the directory is a git repository.
 pub async fn run(
   ctx: HandlerContext,
@@ -18,6 +18,7 @@ pub async fn run(
   loop {
     tokio::select! {
       () = tokio::time::sleep(INTERVAL) => {}
+      () = ctx.sync_git_home.notified() => {}
       () = stop.cancelled() => return,
     }
     if !ctx.config().config.auto_sync_git_home {

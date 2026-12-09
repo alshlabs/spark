@@ -76,11 +76,57 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     concurrency_keys: ConcurrencyKeys::default(),
     model_api_calls: Arc::default(),
     workflow_runs: Arc::default(),
+    sync_git_home: Arc::default(),
   };
   let scheduler_ctx = ctx.clone();
   let git_sync_ctx = ctx.clone();
   let log_expiry_ctx = ctx.clone();
 
+  let stop_serving = CancellationToken::new();
+  let stop_scheduling = CancellationToken::new();
+
+  let server = uhttp::Server::builder()
+    .cancellation_token(stop_serving.clone())
+    .handler(routes(ctx)?)
+    .bind((args.address, args.port))
+    .await?;
+
+  println!("Serving on http://{}", server.local_addr());
+
+  // The server keeps running until the remaining runs finish, so clients can follow and cancel them.
+  let shutdown = async {
+    shutdown_signal()
+      .await
+      .context("listening for shutdown signals")?;
+    runs.close();
+    stop_scheduling.cancel();
+    eprintln!("Shutting down once {} running prompt(s) finish", runs.len());
+    runs.wait().await;
+    stop_serving.cancel();
+    anyhow::Ok(())
+  };
+
+  let scheduling = async {
+    cron_scheduler::run(scheduler_ctx, stop_scheduling.clone()).await;
+    anyhow::Ok(())
+  };
+
+  let syncing = async {
+    git_sync::run(git_sync_ctx, stop_scheduling.clone()).await;
+    anyhow::Ok(())
+  };
+
+  let expiring = async {
+    log_expiry::run(log_expiry_ctx, stop_scheduling.clone()).await;
+    anyhow::Ok(())
+  };
+
+  tokio::try_join!(server.serve(), shutdown, scheduling, syncing, expiring)?;
+  Ok(())
+}
+
+/// Registers the HTTP API and web UI routes.
+fn routes(ctx: handlers::HandlerContext) -> anyhow::Result<uhttp::HandleFunc> {
   let mut app = uhttp::Router::new(ctx).with(uhttp::middleware::logger_default);
 
   app.get("/api/healthy/live", handlers::api_health_live_get);
@@ -136,48 +182,7 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   app.get("/api/config", handlers::api_config_get);
   app.put("/api/config", handlers::api_config_put);
   app.get("/*", uhttp::without_context(file_server()?));
-
-  let stop_serving = CancellationToken::new();
-  let stop_scheduling = CancellationToken::new();
-
-  let server = uhttp::Server::builder()
-    .cancellation_token(stop_serving.clone())
-    .handler(app.handler())
-    .bind((args.address, args.port))
-    .await?;
-
-  println!("Serving on http://{}", server.local_addr());
-
-  // The server keeps running until the remaining runs finish, so clients can follow and cancel them.
-  let shutdown = async {
-    shutdown_signal()
-      .await
-      .context("listening for shutdown signals")?;
-    runs.close();
-    stop_scheduling.cancel();
-    eprintln!("Shutting down once {} running prompt(s) finish", runs.len());
-    runs.wait().await;
-    stop_serving.cancel();
-    anyhow::Ok(())
-  };
-
-  let scheduling = async {
-    cron_scheduler::run(scheduler_ctx, stop_scheduling.clone()).await;
-    anyhow::Ok(())
-  };
-
-  let syncing = async {
-    git_sync::run(git_sync_ctx, stop_scheduling.clone()).await;
-    anyhow::Ok(())
-  };
-
-  let expiring = async {
-    log_expiry::run(log_expiry_ctx, stop_scheduling.clone()).await;
-    anyhow::Ok(())
-  };
-
-  tokio::try_join!(server.serve(), shutdown, scheduling, syncing, expiring)?;
-  Ok(())
+  Ok(app.handler())
 }
 
 /// Writes the TypeScript editor files into `home_dir` when missing or different.

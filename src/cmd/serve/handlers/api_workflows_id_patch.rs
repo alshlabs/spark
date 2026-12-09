@@ -18,7 +18,10 @@ pub async fn api_workflows_id_patch(
   mut req: uhttp::Request,
   res: uhttp::Response,
   HandlerContext {
-    db, workflows_dir, ..
+    db,
+    workflows_dir,
+    sync_git_home,
+    ..
   }: HandlerContext,
 ) -> uhttp::HandlerResult {
   let Some(id) = req
@@ -49,6 +52,7 @@ pub async fn api_workflows_id_patch(
   if !workflow_files::update(&workflows_dir, &workflow).await? {
     return res.status(404).json(unknown());
   }
+  sync_git_home.notify_one();
   res
     .status(200)
     .json(WorkflowResponse::new(&db, workflow).await?)

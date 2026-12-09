@@ -18,7 +18,10 @@ pub async fn api_workflows_post(
   mut req: uhttp::Request,
   res: uhttp::Response,
   HandlerContext {
-    db, workflows_dir, ..
+    db,
+    workflows_dir,
+    sync_git_home,
+    ..
   }: HandlerContext,
 ) -> uhttp::HandlerResult {
   let request = match uhttp::body::json::<WorkflowRequest>(&mut req.body).await {
@@ -38,6 +41,7 @@ pub async fn api_workflows_post(
   };
 
   workflow_files::create(&workflows_dir, &workflow).await?;
+  sync_git_home.notify_one();
   res
     .status(201)
     .json(WorkflowResponse::new(&db, workflow).await?)

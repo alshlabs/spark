@@ -98,6 +98,8 @@ pub struct HandlerContext {
   pub model_api_calls: Arc<parking_lot::Mutex<BTreeSet<(String, u64)>>>,
   /// The cancel token of each workflow run in progress, by run id.
   pub workflow_runs: Arc<parking_lot::Mutex<HashMap<String, CancellationToken>>>,
+  /// Wakes the git sync of the Spark home directory ahead of its next scheduled run.
+  pub sync_git_home: Arc<tokio::sync::Notify>,
 }
 
 impl HandlerContext {
