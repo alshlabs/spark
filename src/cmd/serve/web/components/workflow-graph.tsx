@@ -9,6 +9,7 @@ import {
   LGraphCanvas,
   LGraphNode,
   LiteGraph,
+  TextWidget,
   TitleMode,
 } from "@comfyorg/litegraph";
 import type {
@@ -104,6 +105,88 @@ function addDivider(node: LGraphNode, text: string) {
   });
 }
 
+// One environment variable: the cross on the left removes it, the left half edits the key, the
+// right half the value.
+class EnvWidget extends TextWidget {
+  override drawWidget(
+    ctx: CanvasRenderingContext2D,
+    { width, showText = true }: { width: number; showText?: boolean },
+  ) {
+    const { arrowMargin, arrowWidth, margin } = BaseWidget;
+    const { height, y } = this;
+    const gap = 6;
+    const split = width / 2;
+    const keyRight = split - gap / 2;
+    const valueLeft = split + gap / 2;
+    const valueRight = width - margin;
+    ctx.save();
+    ctx.strokeStyle = this.outline_color;
+    ctx.fillStyle = this.background_color;
+    for (const [left, right] of [
+      [margin, keyRight],
+      [valueLeft, valueRight],
+    ]) {
+      ctx.beginPath();
+      ctx.roundRect(left, y, right - left, height, [height * 0.5]);
+      ctx.fill();
+      if (!this.computedDisabled) ctx.stroke();
+    }
+    ctx.restore();
+    if (!showText) return;
+    const tipX = margin + arrowMargin;
+    const innerX = tipX + arrowWidth;
+    const middle = y + height / 2;
+    const half = arrowWidth / 2 - 1;
+    ctx.save();
+    ctx.strokeStyle = this.text_color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tipX + 1, middle - half);
+    ctx.lineTo(innerX - 1, middle + half);
+    ctx.moveTo(innerX - 1, middle - half);
+    ctx.lineTo(tipX + 1, middle + half);
+    ctx.stroke();
+    ctx.restore();
+    const value = String(this.value);
+    for (const [text, placeholder, left, right] of [
+      [this.label ?? "", "key", innerX + arrowMargin, keyRight - height / 2],
+      [value, "value", valueLeft + height / 2, valueRight - height / 2],
+    ] as const) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, y, right - left, height);
+      ctx.clip();
+      ctx.fillStyle = text ? this.text_color : this.secondary_text_color;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text || placeholder, left, middle);
+      ctx.restore();
+    }
+  }
+
+  override onClick(options: Parameters<TextWidget["onClick"]>[0]) {
+    const { e, node, canvas } = options;
+    const x = e.canvasX - node.pos[0];
+    if (x < 40) {
+      node.removeWidget(this);
+      node.setSize([node.size[0], node.computeSize()[1]]);
+      node.setDirtyCanvas(true, true);
+      return;
+    }
+    if (x > (this.width || node.size[0]) / 2) return super.onClick(options);
+    canvas.prompt(
+      "Key",
+      this.label ?? "",
+      (next: string | null) => {
+        if (next === null) return;
+        this.label = next.trim();
+        node.setDirtyCanvas(true, true);
+      },
+      e,
+    );
+  }
+}
+
 const CUSTOM_MODEL = "custom…";
 
 class AgentHarnessNode extends LGraphNode {
@@ -152,6 +235,8 @@ class AgentHarnessNode extends LGraphNode {
     this.addWidget("button", "add skill", "", () =>
       this.addSkill(skillIds[0] ?? ""),
     );
+    addDivider(this, "environment");
+    this.addWidget("button", "add env", "", () => this.addEnv("", ""));
     // A socket tied to a field shows beside it on hover; a link into it overrides the field's value
     for (const widget of this.widgets ?? []) {
       if (widget.type === "divider" || widget.type === "button") continue;
@@ -233,6 +318,17 @@ class AgentHarnessNode extends LGraphNode {
     this.setDirtyCanvas(true, true);
   }
 
+  addEnv(key: string, value: string) {
+    const widget = new EnvWidget(
+      { type: "text", name: "env key", value, options: {}, y: 0 },
+      this,
+    );
+    widget.label = key;
+    this.addCustomWidget(widget);
+    this.setSize([this.size[0], this.computeSize()[1]]);
+    this.setDirtyCanvas(true, true);
+  }
+
   widgetValue(name: string): string | null {
     const value = this.widgets?.find((w) => w.name === name)?.value;
     return typeof value === "string" && value !== "" ? value : null;
@@ -243,7 +339,10 @@ class AgentHarnessNode extends LGraphNode {
     if (widget) widget.value = value;
   }
 
-  fields(): Record<string, string | string[] | boolean | null> {
+  fields(): Record<
+    string,
+    string | string[] | Record<string, string> | boolean | null
+  > {
     const combo = (name: string) => {
       const value = this.widgetValue(name);
       return value === "default" ? null : value;
@@ -253,6 +352,11 @@ class AgentHarnessNode extends LGraphNode {
       if (widget.name !== "skill" || typeof widget.value !== "string") continue;
       if (widget.value === "") continue;
       ids.push(widget.value);
+    }
+    const env: Record<string, string> = {};
+    for (const widget of this.widgets ?? []) {
+      if (widget.name !== "env key" || !widget.label) continue;
+      env[widget.label] = String(widget.value);
     }
     return {
       title: this.widgetValue("title"),
@@ -265,6 +369,7 @@ class AgentHarnessNode extends LGraphNode {
         this.widgets?.find((w) => w.name === "replace system prompt")?.value ===
         true,
       skills: ids,
+      env,
     };
   }
 
@@ -287,6 +392,11 @@ class AgentHarnessNode extends LGraphNode {
     if (Array.isArray(fields.skills)) {
       for (const id of fields.skills) {
         if (typeof id === "string") this.addSkill(id);
+      }
+    }
+    if (fields.env && typeof fields.env === "object") {
+      for (const [key, value] of Object.entries(fields.env)) {
+        if (typeof value === "string") this.addEnv(key, value);
       }
     }
   }
@@ -807,7 +917,10 @@ function load(graph: LGraph, content: WorkflowGraphContent) {
       saved.size &&
       !(node instanceof DebugLogNode || node instanceof MergeNode)
     ) {
-      node.setSize(saved.size);
+      node.setSize([
+        saved.size[0],
+        Math.max(saved.size[1], node.computeSize()[1]),
+      ]);
     }
     nodes.set(saved.id, node);
   }

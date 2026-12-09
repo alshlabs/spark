@@ -56,9 +56,10 @@ impl workflow::Host for PromptHost {
   async fn run_prompt(
     &self,
     node: u64,
-    prompt: AgentHarness,
+    mut prompt: AgentHarness,
     text: String,
   ) -> Result<String, String> {
+    let env = std::mem::take(&mut prompt.env);
     let mut skills = Vec::with_capacity(prompt.skills.len());
     for id in &prompt.skills {
       match skill_files::get(&self.ctx.skills_dir, id).await {
@@ -88,7 +89,7 @@ impl workflow::Host for PromptHost {
     if self.cancel.is_cancelled() {
       return Err("not started, as the run was cancelled".to_owned());
     }
-    let started = match start(self.ctx.clone(), request).await {
+    let started = match start(self.ctx.clone(), request, &env).await {
       Ok(Ok(started)) => started,
       Ok(Err(Rejection::Invalid(error))) => return Err(format!("unable to start: {error}")),
       Ok(Err(Rejection::ShuttingDown)) => {
@@ -342,6 +343,7 @@ fn prompt_request(
     system_prompt,
     replace_system_prompt,
     skills: _,
+    env: _,
   } = prompt;
   if !ctx
     .config()

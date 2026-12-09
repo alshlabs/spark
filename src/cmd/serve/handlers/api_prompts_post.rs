@@ -183,7 +183,7 @@ pub(super) async fn start_prompt(
   ctx: HandlerContext,
   request: PromptRequest,
 ) -> uhttp::HandlerResult {
-  match start(ctx, request).await? {
+  match start(ctx, request, &BTreeMap::new()).await? {
     Ok(started) => res
       .status(200)
       .json(serde_json::json!({ "id": started.id })),
@@ -209,7 +209,7 @@ pub(super) struct StartedPrompt {
 }
 
 /// Checks the request against its harness, looks up the saved system prompt and skills it refers
-/// to and starts it.
+/// to and starts it with `env` added to the harness's environment.
 pub(super) async fn start(
   HandlerContext {
     home_dir,
@@ -222,6 +222,7 @@ pub(super) async fn start(
     ..
   }: HandlerContext,
   mut request: PromptRequest,
+  env: &BTreeMap<String, String>,
 ) -> anyhow::Result<Result<StartedPrompt, Rejection>> {
   let loaded = Arc::clone(&config.read());
   let Some(harness) = loaded
@@ -285,7 +286,7 @@ pub(super) async fn start(
       codex_effort,
       &workdir,
       &skill_dirs,
-      &tmp_env(&tmp_dir),
+      &harness_env(&tmp_dir, env),
     )
     .await
   }
@@ -477,6 +478,18 @@ pub(super) fn tmp_env(tmp_dir: &Path) -> [(&'static str, &OsStr); 3] {
   let tmp_dir = tmp_dir.as_os_str();
   // Unix tools read `TMPDIR`, Windows tools `TMP` and then `TEMP`.
   [("TMPDIR", tmp_dir), ("TMP", tmp_dir), ("TEMP", tmp_dir)]
+}
+
+/// [`tmp_env`] followed by `env`.
+fn harness_env<'a>(
+  tmp_dir: &'a Path,
+  env: &'a BTreeMap<String, String>,
+) -> Vec<(&'a str, &'a OsStr)> {
+  let mut harness_env = tmp_env(tmp_dir).to_vec();
+  for (name, value) in env {
+    harness_env.push((name.as_str(), OsStr::new(value)));
+  }
+  harness_env
 }
 
 /// Starts `harness` in `workdir`, with its skills in `skills` and `env` added to its environment,

@@ -139,6 +139,9 @@ pub struct AgentHarness {
   pub replace_system_prompt: bool,
   /// IDs of the saved skills the prompt runs with, in the order the node lists them.
   pub skills: Vec<String>,
+  /// Environment variables the harness runs with. Once the node runs, `${NAME}` in a value is
+  /// replaced by the workflow env value `NAME`, as JSON when it is not text.
+  pub env: BTreeMap<String, String>,
 }
 
 /// The fields of a Model API node, unchecked against the configured model APIs.
@@ -235,6 +238,8 @@ pub enum RunError {
   TooManyRuns { node: u64 },
   #[error("cancelled before node {node}")]
   Cancelled { node: u64 },
+  #[error("node {node} refers to `${{{name}}}`, which is not in the workflow env")]
+  MissingEnv { node: u64, name: String },
 }
 
 impl RunError {
@@ -248,7 +253,8 @@ impl RunError {
       | Self::BranchNotObject { node }
       | Self::Prompt { node, .. }
       | Self::TooManyRuns { node }
-      | Self::Cancelled { node } => *node,
+      | Self::Cancelled { node }
+      | Self::MissingEnv { node, .. } => *node,
     }
   }
 }
@@ -739,6 +745,12 @@ async fn run_node<H: Host>(
       if let Some(value) = inputs.remove(SYSTEM_PROMPT_INPUT) {
         prompt.system_prompt = Some(as_text(&value));
       }
+      for value in prompt.env.values_mut() {
+        *value = match interpolate_env(id, value, &shared.env) {
+          Ok(value) => value,
+          Err(error) => return (id, Err(error)),
+        };
+      }
       let result = shared.host.run_prompt(id, prompt, text).await;
       match result {
         Ok(response) => Ok(Emitted::One(response.into())),
@@ -803,6 +815,29 @@ fn branch(
     }
     Some(_) => Err(RunError::BranchNotObject { node }),
   }
+}
+
+fn interpolate_env(
+  node: u64,
+  text: &str,
+  env: &serde_json::Map<String, serde_json::Value>,
+) -> Result<String, RunError> {
+  let mut interpolated = String::with_capacity(text.len());
+  let mut rest = text;
+  while let Some((before, after_prefix)) = rest.split_once("${") {
+    let Some((name, after)) = after_prefix.split_once('}') else {
+      break;
+    };
+    let value = env.get(name).ok_or_else(|| RunError::MissingEnv {
+      node,
+      name: name.to_owned(),
+    })?;
+    interpolated.push_str(before);
+    interpolated.push_str(&as_text(value));
+    rest = after;
+  }
+  interpolated.push_str(rest);
+  Ok(interpolated)
 }
 
 /// `value` as is when it is text, and otherwise as JSON.
@@ -990,7 +1025,33 @@ fn agent_harness(node: &WorkflowNode) -> Result<AgentHarness, PlanError> {
     system_prompt: text(node, "system_prompt")?,
     replace_system_prompt: flag(node, "replace_system_prompt")?,
     skills: skills(node)?,
+    env: env(node)?,
   })
+}
+
+/// Rejects names a process environment cannot hold.
+fn env(node: &WorkflowNode) -> Result<BTreeMap<String, String>, PlanError> {
+  let invalid = PlanError::InvalidField {
+    node: node.id,
+    field: "env",
+  };
+  let mut env = BTreeMap::new();
+  match node.fields.get("env") {
+    None | Some(serde_json::Value::Null) => {}
+    Some(serde_json::Value::Object(entries)) => {
+      for (name, value) in entries {
+        let serde_json::Value::String(value) = value else {
+          return Err(invalid);
+        };
+        if name.is_empty() || name.contains(['=', '\0']) {
+          return Err(invalid);
+        }
+        env.insert(name.clone(), value.clone());
+      }
+    }
+    Some(_) => return Err(invalid),
+  }
+  Ok(env)
 }
 
 fn model_api_call(node: &WorkflowNode) -> Result<ModelApiCall, PlanError> {

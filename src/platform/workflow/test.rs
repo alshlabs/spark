@@ -279,6 +279,7 @@ async fn plans_a_prompt_with_its_fields() {
           system_prompt: Some("Be brief".to_owned()),
           replace_system_prompt: true,
           skills: vec!["a".to_owned(), "b".to_owned()],
+          env: BTreeMap::new(),
         },
         "Summarise".to_owned(),
       )
@@ -1068,6 +1069,123 @@ async fn typescript_reads_the_env() {
   db.remove().await;
   assert!(result.is_ok());
   assert_eq!(prompts(&host)[&3].1, "secret,7,12,");
+}
+
+#[tokio::test]
+async fn interpolates_the_env_into_a_prompt_env() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      {
+        "id": 2,
+        "type": "agent_harness",
+        "position": [0.0, 0.0],
+        "fields": {
+          "harness": "pi",
+          "env": {
+            "TOKEN": "${token}",
+            "IDS": "${ids}",
+            "URL": "https://${host}:${port}/api",
+            "PLAIN": "plain",
+            "OPEN": "a ${b",
+          },
+        },
+      },
+    ]),
+    serde_json::json!([link(1, 2)]),
+  );
+  let serde_json::Value::Object(env) = serde_json::json!({
+    "token": "secret",
+    "ids": [12, 34],
+    "host": "example.com",
+    "port": 8080,
+  }) else {
+    unreachable!()
+  };
+  let db = TempDb::open().await;
+  let host = FakeHost::default();
+  let result = plan(&workflow, 1)
+    .unwrap()
+    .run(
+      event(),
+      Arc::new(env),
+      HEAP_LIMIT,
+      db.local(),
+      host.clone(),
+      CancellationToken::new(),
+    )
+    .await;
+  db.remove().await;
+  assert!(result.is_ok());
+  assert_eq!(
+    prompts(&host)[&2].0.env,
+    BTreeMap::from([
+      ("TOKEN".to_owned(), "secret".to_owned()),
+      ("IDS".to_owned(), "[12,34]".to_owned()),
+      ("URL".to_owned(), "https://example.com:8080/api".to_owned()),
+      ("PLAIN".to_owned(), "plain".to_owned()),
+      ("OPEN".to_owned(), "a ${b".to_owned()),
+    ])
+  );
+}
+
+#[tokio::test]
+async fn fails_a_prompt_whose_env_refers_to_a_missing_value() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      {
+        "id": 2,
+        "type": "agent_harness",
+        "position": [0.0, 0.0],
+        "fields": { "harness": "pi", "env": { "TOKEN": "${missing}" } },
+      },
+    ]),
+    serde_json::json!([link(1, 2)]),
+  );
+  let host = FakeHost::default();
+
+  let result = run(&workflow, host.clone()).await;
+
+  assert!(
+    matches!(result, Err(RunError::MissingEnv { node: 2, ref name }) if name == "missing"),
+    "{result:?}"
+  );
+  assert!(prompts(&host).is_empty());
+}
+
+#[test]
+fn rejects_an_env_name_a_process_cannot_hold() {
+  for env in [
+    serde_json::json!({ "A=B": "x" }),
+    serde_json::json!({ "": "x" }),
+    serde_json::json!({ "A": 1 }),
+    serde_json::json!(["A"]),
+  ] {
+    let workflow = workflow(
+      serde_json::json!([
+        node(1, "trigger_webhook"),
+        {
+          "id": 2,
+          "type": "agent_harness",
+          "position": [0.0, 0.0],
+          "fields": { "harness": "pi", "env": env },
+        },
+      ]),
+      serde_json::json!([link(1, 2)]),
+    );
+
+    assert!(
+      matches!(
+        plan(&workflow, 1),
+        Err(PlanError::InvalidField {
+          node: 2,
+          field: "env"
+        })
+      ),
+      "{env}"
+    );
+  }
 }
 
 #[tokio::test]

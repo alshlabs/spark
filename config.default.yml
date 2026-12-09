@@ -22,6 +22,7 @@ auto_sync_git_home: false # default false
 
 # Read-only values every workflow's TypeScript nodes read with `workflow.env`, e.g.
 # `await workflow.env.getString("GITHUB_TOKEN")`. Values other than text read as JSON.
+# An Agent Harness node's environment values replace `${GITHUB_TOKEN}` with the value here.
 # workflows:
 #   # Most memory one TypeScript node may use, in MiB.
 #   heap_limit: 256
