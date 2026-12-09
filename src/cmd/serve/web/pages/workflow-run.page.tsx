@@ -191,11 +191,7 @@ function WorkflowRunView({ id }: { id: string }) {
               </button>
             </div>
             {tab === "console" && run && (
-              <WorkflowRunLog
-                status={run.status}
-                logs={run.logs}
-                titles={titles}
-              />
+              <WorkflowRunLog status={run.status} logs={run.logs} />
             )}
             {tab === "tasks" && run && (
               <ol class="workflow-run-nodes">

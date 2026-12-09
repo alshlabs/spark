@@ -1,16 +1,13 @@
 import { h } from "preact";
-import type { RefObject } from "preact";
 import type { WorkflowRun, WorkflowRunLog as LogLine } from "../api.ts";
 
-/** A workflow run's status line and log, each line labelled with its node's title and id. */
+/** A workflow run's status line and log, each line labelled with the time it was written. */
 export function WorkflowRunLog({
   status,
   logs,
-  titles,
 }: {
   status: WorkflowRun["status"];
   logs: LogLine[];
-  titles: RefObject<((id: number) => string | undefined) | undefined>;
 }) {
   return (
     <div class="workflow-log">
@@ -19,12 +16,6 @@ export function WorkflowRunLog({
         <div key={line.seq} class={`workflow-log-line ${line.level}`}>
           <span class="workflow-log-meta">
             {new Date(line.logged_at).toLocaleTimeString()}
-          </span>
-          <span class="workflow-log-meta">
-            {line.node_id === null
-              ? ""
-              : (titles.current?.(line.node_id) ?? "Node") +
-                ` #${line.node_id}`}
           </span>
           <pre class="workflow-log-value">
             {typeof line.value === "string"

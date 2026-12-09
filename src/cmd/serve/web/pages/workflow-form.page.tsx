@@ -304,13 +304,7 @@ function WorkflowForm({
           ) : (
             <div class="workflow-graph" />
           )}
-          {run && (
-            <WorkflowRunLog
-              status={run.status}
-              logs={run.logs}
-              titles={titles}
-            />
-          )}
+          {run && <WorkflowRunLog status={run.status} logs={run.logs} />}
         </div>
         <form id="workflow-form" class="workflow-sidebar" onSubmit={submit}>
           {(error ?? loadError) && (
