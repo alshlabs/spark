@@ -376,7 +376,7 @@ Runs an agent CLI as a task in the run's workspace and outputs its final answer.
 | `env` | map of string → string | Extra environment variables. `${NAME}` in a value is replaced by `workflows.env.NAME` from `config.yml`. If `NAME` is not there, the run fails. |
 
 - **Linked values.** A linked string is used as it is. Any other JSON value is serialized to text.
-- **Tasks.** Each firing creates a task, visible at `/prompt/<task id>` and in the run's **Tasks** tab. If the task fails or is aborted, the run fails.
+- **Tasks.** Each firing creates a task, visible at `/prompt/<task id>` and in the run's **Tasks** tab. If the task fails, the run fails. If it is aborted, the run ends as `cancelled`.
 - **Environment.** The agent process inherits the server's environment. It also gets:
   - `TMPDIR`, `TMP` and `TEMP`, pointing into the run's workspace;
   - the node's `env`;

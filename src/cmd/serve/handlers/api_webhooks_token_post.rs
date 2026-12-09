@@ -214,7 +214,10 @@ impl workflow::Host for PromptHost {
     let result = match status {
       Ok(Some(RunStatus::Completed)) => Ok(()),
       Ok(Some(RunStatus::Failed)) => Err(format!("prompt {} failed", started.id)),
-      Ok(Some(RunStatus::Aborted)) => Err(format!("prompt {} was aborted", started.id)),
+      Ok(Some(RunStatus::Aborted)) => {
+        self.cancel.cancel();
+        Err(format!("prompt {} was aborted", started.id))
+      }
       Ok(None) => Err(format!("prompt {} stopped recording", started.id)),
       Err(error) => Err(format!("stopped recording prompt {}: {error}", started.id)),
     };
