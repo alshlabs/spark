@@ -4,10 +4,10 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use tokio_util::sync::CancellationToken;
 
-/// The run holding each concurrency key of each workflow. Clones share the claims.
+/// The run holding each concurrency key, server-wide. Clones share the claims.
 #[derive(Clone, Default)]
 pub struct ConcurrencyKeys {
-  claims: Arc<Mutex<HashMap<(String, String), Entry>>>,
+  claims: Arc<Mutex<HashMap<String, Entry>>>,
 }
 
 struct Entry {
@@ -17,23 +17,25 @@ struct Entry {
 }
 
 impl ConcurrencyKeys {
-  /// Gives `key` of `workflow_id` to run `run_id`, and cancels the run that held it.
+  /// Gives `key` to run `run_id`, and cancels the run that held it through its `cancel`. A later
+  /// claim on `key` cancels `cancel`. `None` when `run_id` already holds `key`.
   pub fn claim(
     &self,
-    workflow_id: &str,
     key: &str,
     run_id: &str,
-  ) -> Claim {
-    let cancel = CancellationToken::new();
+    cancel: CancellationToken,
+  ) -> Option<Claim> {
     let stopped = CancellationToken::new();
-    let previous = self
-      .claims
-      .lock()
+    let mut claims = self.claims.lock();
+    if matches!(claims.get(key), Some(entry) if entry.run_id == run_id) {
+      return None;
+    }
+    let previous = claims
       .insert(
-        (workflow_id.to_owned(), key.to_owned()),
+        key.to_owned(),
         Entry {
           run_id: run_id.to_owned(),
-          cancel: cancel.clone(),
+          cancel,
           stopped: stopped.clone(),
         },
       )
@@ -41,15 +43,14 @@ impl ConcurrencyKeys {
         old.cancel.cancel();
         (old.run_id, old.stopped)
       });
-    Claim {
+    drop(claims);
+    Some(Claim {
       keys: self.clone(),
-      workflow_id: workflow_id.to_owned(),
       key: key.to_owned(),
       run_id: run_id.to_owned(),
-      cancel,
       stopped,
       previous,
-    }
+    })
   }
 }
 
@@ -57,20 +58,13 @@ impl ConcurrencyKeys {
 /// it, and lets the run that replaced this one start.
 pub struct Claim {
   keys: ConcurrencyKeys,
-  workflow_id: String,
   key: String,
   run_id: String,
-  cancel: CancellationToken,
   stopped: CancellationToken,
   previous: Option<(String, CancellationToken)>,
 }
 
 impl Claim {
-  /// Cancelled when a later run claims the key.
-  pub fn cancel(&self) -> &CancellationToken {
-    &self.cancel
-  }
-
   /// The id of the run this claim replaced, if any.
   pub fn previous(&self) -> Option<&str> {
     self.previous.as_ref().map(|(run_id, _)| run_id.as_str())
@@ -87,10 +81,9 @@ impl Claim {
 
 impl Drop for Claim {
   fn drop(&mut self) {
-    let key = (self.workflow_id.clone(), self.key.clone());
     let mut claims = self.keys.claims.lock();
-    if matches!(claims.get(&key), Some(entry) if entry.run_id == self.run_id) {
-      claims.remove(&key);
+    if matches!(claims.get(&self.key), Some(entry) if entry.run_id == self.run_id) {
+      claims.remove(&self.key);
     }
     drop(claims);
     self.stopped.cancel();

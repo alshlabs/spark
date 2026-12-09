@@ -108,6 +108,13 @@ pub trait QuickjsBindings: Clone + Send + Sync + 'static {
     id: String,
   ) -> impl Future<Output = bool> + Send;
 
+  /// Backs `spark.concurrency.claim`: makes the script's run the holder of `key`, server-wide,
+  /// and returns once the run that held it has stopped.
+  fn claim_concurrency_key(
+    &self,
+    key: String,
+  ) -> impl Future<Output = ()> + Send;
+
   /// Backs `workflow.env.getString`, `getInt`, `getFloat` and `getJSON`, which convert the text in
   /// the script. `None` is returned to the script as `null`.
   fn workflow_env_get(

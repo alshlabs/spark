@@ -125,6 +125,13 @@ impl Host for FakeHost {
     std::future::ready(false)
   }
 
+  fn claim_concurrency_key(
+    &self,
+    _key: &str,
+  ) -> impl Future<Output = ()> + Send {
+    std::future::ready(())
+  }
+
   async fn run_prompt(
     &self,
     node: u64,
@@ -2040,6 +2047,13 @@ impl Host for CountingHost {
     std::future::ready(false)
   }
 
+  fn claim_concurrency_key(
+    &self,
+    _key: &str,
+  ) -> impl Future<Output = ()> + Send {
+    std::future::ready(())
+  }
+
   async fn run_prompt(
     &self,
     node: u64,
@@ -2349,6 +2363,13 @@ impl Host for CancellingHost {
     std::future::ready(false)
   }
 
+  fn claim_concurrency_key(
+    &self,
+    _key: &str,
+  ) -> impl Future<Output = ()> + Send {
+    std::future::ready(())
+  }
+
   async fn run_prompt(
     &self,
     node: u64,
@@ -2422,11 +2443,12 @@ async fn stops_the_run_before_the_next_node_once_cancelled() {
 #[tokio::test]
 async fn a_second_claim_on_a_key_replaces_the_first() {
   let keys = ConcurrencyKeys::default();
-  let first: Claim = keys.claim("w", "k", "a");
-  let second: Claim = keys.claim("w", "k", "b");
+  let (first_cancel, second_cancel) = (CancellationToken::new(), CancellationToken::new());
+  let first: Claim = keys.claim("k", "a", first_cancel.clone()).unwrap();
+  let second: Claim = keys.claim("k", "b", second_cancel.clone()).unwrap();
 
-  assert!(first.cancel().is_cancelled());
-  assert!(!second.cancel().is_cancelled());
+  assert!(first_cancel.is_cancelled());
+  assert!(!second_cancel.is_cancelled());
   assert_eq!(first.previous(), None);
   assert_eq!(second.previous(), Some("a"));
 }
@@ -2434,8 +2456,8 @@ async fn a_second_claim_on_a_key_replaces_the_first() {
 #[tokio::test]
 async fn previous_stopped_waits_for_the_earlier_claim_to_drop() {
   let keys = ConcurrencyKeys::default();
-  let first = keys.claim("w", "k", "a");
-  let second = keys.claim("w", "k", "b");
+  let first = keys.claim("k", "a", CancellationToken::new());
+  let second = keys.claim("k", "b", CancellationToken::new()).unwrap();
 
   assert!(
     tokio::time::timeout(
@@ -2457,23 +2479,36 @@ async fn previous_stopped_waits_for_the_earlier_claim_to_drop() {
 #[tokio::test]
 async fn dropping_a_replaced_claim_keeps_the_newer_one() {
   let keys = ConcurrencyKeys::default();
-  let first = keys.claim("w", "k", "a");
-  let second = keys.claim("w", "k", "b");
+  let first = keys.claim("k", "a", CancellationToken::new());
+  let second_cancel = CancellationToken::new();
+  let _second = keys.claim("k", "b", second_cancel.clone());
   drop(first);
-  let third = keys.claim("w", "k", "c");
+  let third = keys.claim("k", "c", CancellationToken::new()).unwrap();
 
   assert_eq!(third.previous(), Some("b"));
-  assert!(second.cancel().is_cancelled());
+  assert!(second_cancel.is_cancelled());
 }
 
 #[tokio::test]
-async fn the_same_key_on_different_workflows_does_not_interact() {
+async fn different_keys_do_not_interact() {
   let keys = ConcurrencyKeys::default();
-  let first = keys.claim("w1", "k", "a");
-  let second = keys.claim("w2", "k", "b");
+  let (first_cancel, second_cancel) = (CancellationToken::new(), CancellationToken::new());
+  let first = keys.claim("k1", "a", first_cancel.clone()).unwrap();
+  let second = keys.claim("k2", "b", second_cancel.clone()).unwrap();
 
-  assert!(!first.cancel().is_cancelled());
-  assert!(!second.cancel().is_cancelled());
+  assert!(!first_cancel.is_cancelled());
+  assert!(!second_cancel.is_cancelled());
   assert_eq!(first.previous(), None);
   assert_eq!(second.previous(), None);
+}
+
+#[tokio::test]
+async fn claiming_a_key_the_run_holds_changes_nothing() {
+  let keys = ConcurrencyKeys::default();
+  let cancel = CancellationToken::new();
+  let first = keys.claim("k", "a", cancel.clone());
+
+  assert!(first.is_some());
+  assert!(keys.claim("k", "a", cancel.clone()).is_none());
+  assert!(!cancel.is_cancelled());
 }

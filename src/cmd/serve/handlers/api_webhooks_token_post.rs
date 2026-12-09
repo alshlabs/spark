@@ -53,6 +53,8 @@ struct PromptHost {
   workdir: PathBuf,
   tmp_dir: PathBuf,
   cancel: CancellationToken,
+  /// Keys the run's TypeScript nodes claimed, held until the run ends.
+  claims: Arc<parking_lot::Mutex<Vec<Claim>>>,
 }
 
 impl workflow::Host for PromptHost {
@@ -92,6 +94,43 @@ impl workflow::Host for PromptHost {
     )
     .await;
     true
+  }
+
+  async fn claim_concurrency_key(
+    &self,
+    key: &str,
+  ) {
+    let Some(claim) =
+      self
+        .ctx
+        .concurrency_keys
+        .claim(key, &self.workflow_run_id, self.cancel.clone())
+    else {
+      return;
+    };
+    if let Some(previous) = claim.previous() {
+      log(
+        &self.ctx,
+        previous,
+        None,
+        LogLevel::Info,
+        &format!("replaced by run {}", self.workflow_run_id).into(),
+      )
+      .await;
+      log(
+        &self.ctx,
+        &self.workflow_run_id,
+        None,
+        LogLevel::Info,
+        &format!("waiting for run {previous} to stop").into(),
+      )
+      .await;
+    }
+    tokio::select! {
+      () = claim.previous_stopped() => {}
+      () = self.cancel.cancelled() => {}
+    }
+    self.claims.lock().push(claim);
   }
 
   async fn run_prompt(
@@ -361,10 +400,13 @@ pub(crate) async fn start_workflow_run(
   }
   let workflow_run_id = uuid::Uuid::new_v4().to_string();
   repository::insert_workflow_run(&ctx.db, &workflow_run_id, &workflow).await?;
-  let claim = concurrency_key.map(|key| {
-    ctx
-      .concurrency_keys
-      .claim(&workflow.id, &key, &workflow_run_id)
+  let cancel = CancellationToken::new();
+  let claim = concurrency_key.and_then(|key| {
+    ctx.concurrency_keys.claim(
+      &format!("{}::{key}", workflow.id),
+      &workflow_run_id,
+      cancel.clone(),
+    )
   });
   if let Some(previous) = claim.as_ref().and_then(Claim::previous) {
     log(
@@ -376,9 +418,6 @@ pub(crate) async fn start_workflow_run(
     )
     .await;
   }
-  let cancel = claim
-    .as_ref()
-    .map_or_else(CancellationToken::new, |claim| claim.cancel().clone());
   ctx
     .workflow_runs
     .lock()
@@ -548,7 +587,7 @@ async fn execute(
   claim: Option<Claim>,
   cancel: CancellationToken,
 ) {
-  if !waited_for_previous(&ctx, &workflow_run_id, claim.as_ref()).await {
+  if !waited_for_previous(&ctx, &workflow_run_id, claim.as_ref(), &cancel).await {
     finish(&ctx, &workflow_run_id, WorkflowRunStatus::Cancelled).await;
     return;
   }
@@ -607,6 +646,7 @@ async fn execute(
     workdir,
     tmp_dir,
     cancel: cancel.clone(),
+    claims: Arc::default(),
   };
   let workflows = &ctx.config().config.workflows;
   let result = plan
@@ -723,6 +763,7 @@ async fn waited_for_previous(
   ctx: &HandlerContext,
   workflow_run_id: &str,
   claim: Option<&Claim>,
+  cancel: &CancellationToken,
 ) -> bool {
   let Some(claim) = claim else {
     return true;
@@ -738,7 +779,7 @@ async fn waited_for_previous(
     .await;
   }
   claim.previous_stopped().await;
-  !claim.cancel().is_cancelled()
+  !cancel.is_cancelled()
 }
 
 /// Adds a line to the run's log, then records how it ended.

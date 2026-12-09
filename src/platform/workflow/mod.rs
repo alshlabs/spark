@@ -209,6 +209,14 @@ pub trait Host: Clone + Send + Sync + 'static {
     id: &str,
   ) -> impl Future<Output = bool> + Send;
 
+  /// Makes this run the holder of concurrency `key`, for a TypeScript node's
+  /// `spark.concurrency.claim`: cancels the run that held it, and returns once that run has stopped
+  /// or this one is cancelled. The run keeps the key until it ends.
+  fn claim_concurrency_key(
+    &self,
+    key: &str,
+  ) -> impl Future<Output = ()> + Send;
+
   /// Adds `line` to the run's log.
   fn log(
     &self,
@@ -1014,6 +1022,13 @@ impl<H: Host> QuickjsBindings for Console<H> {
     id: String,
   ) -> bool {
     self.host.cancel_workflow_run(&id).await
+  }
+
+  async fn claim_concurrency_key(
+    &self,
+    key: String,
+  ) {
+    self.host.claim_concurrency_key(&key).await;
   }
 
   fn workflow_env_get(

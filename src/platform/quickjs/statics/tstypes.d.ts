@@ -68,6 +68,16 @@ interface SparkWorkflow {
   env: SparkEnv;
 }
 
+interface SparkConcurrency {
+  /**
+   * Makes this run the holder of `key`, which is shared by every workflow: prefix it, e.g. with
+   * `workflow.workflow_id`, to keep it to one. The run that held it is cancelled, as
+   * `cancelWorkflowRun` does, and the promise resolves once that run has stopped. The run keeps the
+   * key until it ends. Claiming a key the run already holds does nothing.
+   */
+  claim(key: string): Promise<void>;
+}
+
 interface SparkGlobal {
   /** `public_url` from `config.yml`; `null` when it is not set. */
   readonly public_url: string | null;
@@ -77,6 +87,7 @@ interface SparkGlobal {
    * running. Rejects for this node's own run; use `session.cancel()` for that.
    */
   cancelWorkflowRun(id: string): Promise<boolean>;
+  readonly concurrency: SparkConcurrency;
 }
 
 type HeadersInit = Headers | Record<string, string> | [string, string][];

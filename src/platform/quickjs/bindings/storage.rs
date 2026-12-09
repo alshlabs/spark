@@ -36,6 +36,17 @@ pub(crate) fn storage(
     })?
     .with_name("__spark_cancel_workflow_run__")?,
   )?;
+  js.globals().set(
+    "__spark_concurrency_claim__",
+    Function::new(js.clone(), {
+      let bindings = bindings.clone();
+      Async(move |key: String| {
+        let bindings = bindings.clone();
+        async move { bindings.claim_concurrency_key(key).await }
+      })
+    })?
+    .with_name("__spark_concurrency_claim__")?,
+  )?;
   js.eval(include_str!("storage.js"))
 }
 

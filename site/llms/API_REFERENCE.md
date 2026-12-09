@@ -591,7 +591,7 @@ Errors: `404` for an unknown run, `409` if it is still running.
 Starts a run of the workflow that owns the `trigger_webhook` node with this token. It needs no session; the token is the credential. Get the token from `webhook_tokens` on the workflow.
 
 - The body is passed to the workflow as the event's `body`: parsed JSON, or the raw string if it isn't JSON. It may be at most 1 MiB.
-- `?concurrency_key=<key>` cancels the running run of the same workflow that has the same key. The new run starts once the old one has stopped.
+- `?concurrency_key=<key>` cancels the running run of the same workflow that has the same key. The new run starts once the old one has stopped. The key is held as `<workflow id>::<key>`, which TypeScript's `spark.concurrency.claim` shares.
 
 [The `trigger_webhook` node in WORKFLOWS.md](./WORKFLOWS.md#trigger_webhook-trigger-webhook) describes the event and which headers are removed.
 

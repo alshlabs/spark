@@ -21,6 +21,7 @@ struct Recorder {
   stderr: Arc<Mutex<Vec<String>>>,
   workflow_storage: Arc<Mutex<HashMap<String, String>>>,
   session_storage: Arc<Mutex<HashMap<String, String>>>,
+  claims: Arc<Mutex<Vec<String>>>,
   /// The directory relative imports resolve against, and the root they must stay inside.
   imports: Option<(PathBuf, PathBuf)>,
 }
@@ -122,6 +123,14 @@ impl QuickjsBindings for Recorder {
     ready(id == "run-2")
   }
 
+  fn claim_concurrency_key(
+    &self,
+    key: String,
+  ) -> impl Future<Output = ()> + Send {
+    self.claims.lock().push(key);
+    ready(())
+  }
+
   fn workflow_env_get(
     &self,
     key: &str,
@@ -204,6 +213,18 @@ async fn cancels_another_workflow_run() {
   )
   .await;
   assert_eq!(output.ok(), Some(json!([true, false])));
+}
+
+#[tokio::test]
+async fn claims_concurrency_keys_as_text() {
+  let code = r#"export default async () => [
+    await spark.concurrency.claim("pr-1"),
+    await spark.concurrency.claim(42),
+  ]"#;
+  let bindings = Recorder::default();
+  let output = execute(code, "test", &bindings, &json!(null), None, HEAP_LIMIT).await;
+  assert_eq!(output.ok(), Some(json!([null, null])));
+  assert_eq!(*bindings.claims.lock(), vec!["pr-1", "42"]);
 }
 
 #[tokio::test]

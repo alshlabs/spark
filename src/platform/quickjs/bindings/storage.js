@@ -92,5 +92,10 @@
       }
       return __spark_cancel_workflow_run__(String(id));
     },
+    concurrency: Object.freeze({
+      async claim(key) {
+        await __spark_concurrency_claim__(String(key));
+      },
+    }),
   });
 })();
