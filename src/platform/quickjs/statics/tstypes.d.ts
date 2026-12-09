@@ -61,15 +61,16 @@ interface SparkSession {
 }
 
 interface SparkWorkflow {
+  readonly workflow_id: string;
   /** Kept across every run of the workflow. */
   storage: SparkStore;
   /** Read-only `workflows.env` from `config.yml`, shared by every workflow. Non-string values read as JSON text. */
   env: SparkEnv;
-  config: {
-    readonly workflow_id: string;
-    /** `public_url` from `config.yml`; `null` when it is not set. */
-    readonly public_url: string | null;
-  };
+}
+
+interface SparkGlobal {
+  /** `public_url` from `config.yml`; `null` when it is not set. */
+  readonly public_url: string | null;
 }
 
 type HeadersInit = Headers | Record<string, string> | [string, string][];
@@ -265,3 +266,4 @@ declare var console: Console;
 declare var node: SparkNode;
 declare var session: SparkSession;
 declare var workflow: SparkWorkflow;
+declare var spark: SparkGlobal;

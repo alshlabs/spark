@@ -94,10 +94,10 @@ pub trait QuickjsBindings: Clone + Send + Sync + 'static {
   /// Backs `session.workflow_run_id`: the id of the workflow run the script runs in.
   fn workflow_run_id(&self) -> &str;
 
-  /// Backs `workflow.config.workflow_id`: the id of the workflow the script runs in.
+  /// Backs `workflow.workflow_id`: the id of the workflow the script runs in.
   fn workflow_id(&self) -> &str;
 
-  /// Backs `workflow.config.public_url`: the URL the server is reached at from outside. `None` is
+  /// Backs `spark.public_url`: the URL the server is reached at from outside. `None` is
   /// returned to the script as `null`.
   fn public_url(&self) -> Option<&str>;
 

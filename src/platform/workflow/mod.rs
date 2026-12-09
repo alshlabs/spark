@@ -195,11 +195,11 @@ pub trait Host: Clone + Send + Sync + 'static {
   fn workflow_run_id(&self) -> &str;
 
   /// The id of the workflow this run belongs to, which TypeScript nodes read as
-  /// `workflow.config.workflow_id`.
+  /// `workflow.workflow_id`.
   fn workflow_id(&self) -> &str;
 
   /// The URL the server is reached at from outside, if configured, which TypeScript nodes read as
-  /// `workflow.config.public_url`.
+  /// `spark.public_url`.
   fn public_url(&self) -> Option<&str>;
 
   /// Adds `line` to the run's log.

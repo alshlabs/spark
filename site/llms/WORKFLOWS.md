@@ -499,7 +499,7 @@ workflows:
 | `workflows.env.NAME` | In TypeScript: `await workflow.env.getString("NAME")`, or `getInt`, `getFloat`, `getJSON`. Non-string values read as JSON text. |
 | `workflows.env.NAME` | In `$` shell commands: the environment variable `NAME` |
 | `workflows.env.NAME` | In an `agent_harness` node's `env` field: `${NAME}` (no `env.` prefix) |
-| `public_url` | In TypeScript: `workflow.config.public_url`, or `null` when unset. In agent tasks: `$SPARK_PUBLIC_URL`. |
+| `public_url` | In TypeScript: `spark.public_url`, or `null` when unset. In agent tasks: `$SPARK_PUBLIC_URL`. |
 | `harnesses[].name` | The `harness` field of `agent_harness` |
 | `model_apis[].name` | The `api` field of `model_api` |
 | `workflows.heap_limit` | The memory limit of every TypeScript node |
@@ -599,8 +599,8 @@ Only the ECMAScript standard library and the globals below exist. There is no `p
 | `session.cancel({ silent? })` | Ends the run as cancelled. With `silent: true`, also deletes the run. Throws, and takes effect even if caught. |
 | `workflow.storage` | Key/value store for **this workflow**, kept across runs in `data.db` (not in git). |
 | `workflow.env` | Read-only `workflows.env` from `config.yml`. |
-| `workflow.config.workflow_id` | This workflow's id. |
-| `workflow.config.public_url` | `public_url` from `config.yml`, or `null` |
+| `workflow.workflow_id` | This workflow's id. |
+| `spark.public_url` | `public_url` from `config.yml`, or `null` |
 
 ### Storage API
 

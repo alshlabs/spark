@@ -75,6 +75,7 @@
   };
   const { getString, getInt, getFloat, getJSON } = store(__workflow_env_get__);
   globalThis.workflow = {
+    workflow_id: __workflow_workflow_id__,
     storage: store(
       __storage_workflow_get_item__,
       __storage_workflow_set_item__,
@@ -82,9 +83,8 @@
       __storage_workflow_clear__,
     ),
     env: Object.freeze({ getString, getInt, getFloat, getJSON }),
-    config: Object.freeze({
-      workflow_id: __workflow_config_workflow_id__,
-      public_url: __workflow_config_public_url__ ?? null,
-    }),
   };
+  globalThis.spark = Object.freeze({
+    public_url: __spark_public_url__ ?? null,
+  });
 })();

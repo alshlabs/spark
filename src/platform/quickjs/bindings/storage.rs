@@ -14,9 +14,9 @@ pub(crate) fn storage(
   js.globals()
     .set("__session_workflow_run_id__", bindings.workflow_run_id())?;
   js.globals()
-    .set("__workflow_config_workflow_id__", bindings.workflow_id())?;
+    .set("__workflow_workflow_id__", bindings.workflow_id())?;
   js.globals()
-    .set("__workflow_config_public_url__", bindings.public_url())?;
+    .set("__spark_public_url__", bindings.public_url())?;
   js.globals().set(
     "__workflow_env_get__",
     Function::new(js.clone(), {

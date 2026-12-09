@@ -160,11 +160,11 @@ async fn reads_session_workflow_run_id() {
 }
 
 #[tokio::test]
-async fn reads_workflow_config() {
+async fn reads_workflow_id_and_spark_public_url() {
   let code = "export default () => [
-    workflow.config.workflow_id,
-    workflow.config.public_url,
-    Object.isFrozen(workflow.config),
+    workflow.workflow_id,
+    spark.public_url,
+    Object.isFrozen(spark),
   ]";
   let output = execute(
     code,

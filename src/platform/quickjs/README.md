@@ -84,8 +84,8 @@ cloned into each function bound into the script's globals, so it must be
 | `storage_session_remove_item` | `await session.storage.removeItem(key)`. |
 | `storage_session_clear` | `await session.storage.clear()`. |
 | `workflow_run_id` | `session.workflow_run_id`, read once when the script starts. |
-| `workflow_id` | `workflow.config.workflow_id`, read once when the script starts. |
-| `public_url` | `workflow.config.public_url`, read once when the script starts; `None` becomes `null`. |
+| `workflow_id` | `workflow.workflow_id`, read once when the script starts. |
+| `public_url` | `spark.public_url`, read once when the script starts; `None` becomes `null`. |
 | `workflow_env_get` | `await workflow.env.getString(key)`, `getInt`, `getFloat` and `getJSON`; `None` becomes `null`. Synchronous and read-only. |
 | `import_root` | Where `import`s resolve from; see [Imports](#imports). `None` makes any import fail. |
 | `shell_command` | `$`: a `tokio::process::Command` for the program, with its default working directory and whole environment. The script adds arguments, `cwd`, `env` and stdin. Synchronous. |
@@ -174,7 +174,8 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `console.error`, `console.warn`   | Same, sent to `QuickjsBindings::stderr`.                                         |
 | `workflow.storage.getString`, `getInt`, `getFloat`, `getJSON`, `setString`, `setInt`, `setFloat`, `setJSON`, `removeItem`, `clear` | Async: each returns a promise. Sent to the `QuickjsBindings::storage_workflow_*` methods. |
 | `session.workflow_run_id`        | The id of the workflow run the script runs in, from `QuickjsBindings::workflow_run_id`. |
-| `workflow.config.workflow_id`, `workflow.config.public_url` | Frozen. From `QuickjsBindings::workflow_id` and `public_url`. |
+| `workflow.workflow_id`            | From `QuickjsBindings::workflow_id`. |
+| `spark.public_url`                | Frozen. From `QuickjsBindings::public_url`. |
 | `session.storage.getString` … `clear` | Async, as `workflow.storage`. Sent to the `QuickjsBindings::storage_session_*` methods. |
 | `node.skip()`                     | Throws, and makes `execute` return `QuickJsError::Skipped`.          |
 | `session.cancel({ silent })`      | Throws, and makes `execute` return `QuickJsError::Cancelled`, with `silent` false when omitted. |
