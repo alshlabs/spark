@@ -22,14 +22,15 @@ It makes agents available via an abstraction layer accepting many agent protocol
 
 ## Agent docs
 
-`site/llms/` holds the published docs for agents using Spark: `README.md` (index) and `WORKFLOWS.md` (writing workflows in `$SPARK_HOME`).
+`site/llms/` holds the published docs for agents using Spark: `README.md` (index), `WORKFLOWS.md` (writing workflows in `$SPARK_HOME`) and `API_REFERENCE.md` (the HTTP API).
 
 - **When to update them:** a change that alters anything they describe is unfinished until they match it. That includes:
   - the `$SPARK_HOME` layout, `config.yml` keys, or the workflow file formats;
   - node types, their inputs, outputs or fields, or how a run executes;
   - harness kinds or what each supports;
   - the TypeScript runtime's globals, limits or imports;
-  - webhook behavior, or web UI routes.
+  - webhook behavior, or web UI routes;
+  - HTTP endpoints, their request or response shapes, status codes, or the roles they require.
 - **How to update them:**
   - Edit only the affected sections.
   - Describe behavior as the code implements it.

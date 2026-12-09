@@ -47,4 +47,4 @@ model_apis:
 ## Docs
 
 - [Agent docs](site/llms/README.md): how to build workflows, written for agents.
-- [HTTP API](docs/api.md) and [API examples](docs/testing.md).
+- [HTTP API](site/llms/API_REFERENCE.md) and [API examples](docs/testing.md).
