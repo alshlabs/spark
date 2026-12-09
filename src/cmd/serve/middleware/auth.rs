@@ -24,17 +24,16 @@ pub struct CurrentUser {
 pub fn auth(roles: &'static [Role]) -> uhttp::RouterMiddlewareFunc<HandlerContext> {
   Box::new(move |mut req, res, ctx, next| {
     Box::pin(async move {
-      let (owner, session) = match bearer_token(&req) {
-        Some(token) => (repository::get_api_token_owner(&ctx.db, token).await?, None),
-        None => {
-          let Some(session) = session_token(&req) else {
-            return unauthorized(res);
-          };
-          (
-            repository::get_session(&ctx.db, &session).await?,
-            Some(session),
-          )
-        }
+      let (owner, session) = if let Some(token) = bearer_token(&req) {
+        (repository::get_api_token_owner(&ctx.db, token).await?, None)
+      } else {
+        let Some(session) = session_token(&req) else {
+          return unauthorized(res);
+        };
+        (
+          repository::get_session(&ctx.db, &session).await?,
+          Some(session),
+        )
       };
       let user = match owner {
         None => return unauthorized(res),

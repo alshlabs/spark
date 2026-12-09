@@ -33,7 +33,10 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
 // The secret is 256 random bits, so a fast hash is enough; a slow password hash would only add
 // latency to every request.
 fn hash_token(token: &str) -> String {
-  hex::encode(ring::digest::digest(&ring::digest::SHA256, token.as_bytes()))
+  hex::encode(ring::digest::digest(
+    &ring::digest::SHA256,
+    token.as_bytes(),
+  ))
 }
 
 /// Saves a new token named `name` for user `user_id` (`None` for root) and returns it with its
