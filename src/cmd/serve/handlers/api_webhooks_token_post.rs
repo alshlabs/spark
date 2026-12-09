@@ -546,13 +546,17 @@ async fn execute(
     tmp_dir,
     cancel: cancel.clone(),
   };
-  let workflows = &ctx.config().config.workflows;
   let result = plan
     .run(
       event,
-      std::sync::Arc::clone(&workflows.env),
+      std::sync::Arc::clone(&ctx.config().config.workflows.env),
       // Saturating, as a limit too large to count in bytes means no limit.
-      workflows.heap_limit.saturating_mul(1024 * 1024),
+      ctx
+        .config()
+        .config
+        .workflows
+        .heap_limit
+        .saturating_mul(1024 * 1024),
       workflow::LocalStorage::new(ctx.db.clone(), workflow.id.clone()),
       host.clone(),
       cancel.clone(),
