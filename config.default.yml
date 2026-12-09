@@ -3,6 +3,7 @@
 auto_detect_harnesses: true
 auto_sync_git_home: false # default false
 # public_url: "https://spark.example.com"
+# log_retention_days: 30
 
 # Harnesses with custom configuration.
 # harnesses:

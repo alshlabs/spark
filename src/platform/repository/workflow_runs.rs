@@ -186,6 +186,36 @@ pub async fn delete_workflow_run(
   Ok(result.rows_affected() > 0)
 }
 
+/// Deletes every run that finished before `before`, in milliseconds since the Unix epoch, and
+/// their logs. Returns how many runs were deleted.
+pub async fn delete_workflow_runs_finished_before(
+  pool: &SqlitePool,
+  before: i64,
+) -> Result<u64, RepositoryError> {
+  let mut transaction = pool
+    .begin()
+    .await
+    .map_err(RepositoryError::ExpireWorkflowRuns)?;
+  sqlx::query(
+    "DELETE FROM workflow_run_logs WHERE workflow_run_id IN
+    (SELECT id FROM workflow_runs WHERE finished_at < ?)",
+  )
+  .bind(before)
+  .execute(&mut *transaction)
+  .await
+  .map_err(RepositoryError::ExpireWorkflowRuns)?;
+  let result = sqlx::query("DELETE FROM workflow_runs WHERE finished_at < ?")
+    .bind(before)
+    .execute(&mut *transaction)
+    .await
+    .map_err(RepositoryError::ExpireWorkflowRuns)?;
+  transaction
+    .commit()
+    .await
+    .map_err(RepositoryError::ExpireWorkflowRuns)?;
+  Ok(result.rows_affected())
+}
+
 /// Run `id` with the graph it started with and the lines of its log after `after_seq`, in order, or
 /// `None` if it is not saved.
 pub async fn get_workflow_run(

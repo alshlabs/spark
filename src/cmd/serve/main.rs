@@ -10,6 +10,7 @@ use super::config;
 use super::cron_scheduler;
 use super::git_sync;
 use super::handlers;
+use super::log_expiry;
 use crate::platform::prompt_stream::PromptStream;
 use crate::platform::quickjs;
 use crate::platform::repository;
@@ -78,6 +79,7 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   };
   let scheduler_ctx = ctx.clone();
   let git_sync_ctx = ctx.clone();
+  let log_expiry_ctx = ctx.clone();
 
   let mut app = uhttp::Router::new(ctx).with(uhttp::middleware::logger_default);
 
@@ -169,7 +171,12 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     anyhow::Ok(())
   };
 
-  tokio::try_join!(server.serve(), shutdown, scheduling, syncing)?;
+  let expiring = async {
+    log_expiry::run(log_expiry_ctx, stop_scheduling.clone()).await;
+    anyhow::Ok(())
+  };
+
+  tokio::try_join!(server.serve(), shutdown, scheduling, syncing, expiring)?;
   Ok(())
 }
 

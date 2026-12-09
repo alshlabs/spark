@@ -187,6 +187,20 @@ pub async fn delete_prompt_run(
   Ok(result.rows_affected() > 0)
 }
 
+/// Deletes every prompt run that finished before `before`, in milliseconds since the Unix epoch.
+/// Returns how many were deleted.
+pub async fn delete_prompt_runs_finished_before(
+  pool: &SqlitePool,
+  before: i64,
+) -> Result<u64, RepositoryError> {
+  let result = sqlx::query("DELETE FROM prompt_runs WHERE finished_at < ?")
+    .bind(before)
+    .execute(pool)
+    .await
+    .map_err(RepositoryError::ExpirePromptRuns)?;
+  Ok(result.rows_affected())
+}
+
 /// The events of saved prompt run `id`, or `None` if it is not saved.
 pub async fn get_prompt_run_events(
   pool: &SqlitePool,

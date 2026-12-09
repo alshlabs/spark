@@ -15,6 +15,10 @@ pub struct Config {
   /// The URL the server is reached at from outside, which workflows use to link to it.
   #[serde(default)]
   pub public_url: Option<String>,
+  /// Deletes workflow runs, their logs and prompt runs this many days after they finish. `None`
+  /// keeps them forever.
+  #[serde(default)]
+  pub log_retention_days: Option<std::num::NonZeroU32>,
   #[serde(default)]
   pub harnesses: Vec<HarnessConfig>,
   /// Model HTTP APIs that prompts can be sent to without a harness.

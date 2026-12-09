@@ -11,6 +11,7 @@ use std::path::Path;
 pub use prompt_runs::NewPromptRun;
 pub use prompt_runs::PromptRunSummary;
 pub use prompt_runs::delete_prompt_run;
+pub use prompt_runs::delete_prompt_runs_finished_before;
 pub use prompt_runs::get_prompt_run_events;
 pub use prompt_runs::insert_prompt_run;
 pub use prompt_runs::list_prompt_runs;
@@ -23,6 +24,7 @@ pub use workflow_runs::WorkflowRunLog;
 pub use workflow_runs::WorkflowRunStatus;
 pub use workflow_runs::append_workflow_run_log;
 pub use workflow_runs::delete_workflow_run;
+pub use workflow_runs::delete_workflow_runs_finished_before;
 pub use workflow_runs::fail_interrupted_workflow_runs;
 pub use workflow_runs::finish_workflow_run;
 pub use workflow_runs::get_workflow_run;
@@ -59,6 +61,8 @@ pub enum RepositoryError {
   UnknownRunStatus { id: String, status: String },
   #[error("unable to delete prompt run")]
   DeletePromptRun(#[source] sqlx::Error),
+  #[error("unable to delete expired prompt runs")]
+  ExpirePromptRuns(#[source] sqlx::Error),
   #[error("unable to read prompt run events")]
   GetPromptRunEvents(#[source] sqlx::Error),
   /// A stored prompt run's events are not valid JSON for this version.
@@ -86,6 +90,8 @@ pub enum RepositoryError {
   FinishWorkflowRun(#[source] sqlx::Error),
   #[error("unable to delete workflow run")]
   DeleteWorkflowRun(#[source] sqlx::Error),
+  #[error("unable to delete expired workflow runs")]
+  ExpireWorkflowRuns(#[source] sqlx::Error),
   #[error("unable to read workflow run")]
   GetWorkflowRun(#[source] sqlx::Error),
   #[error("unable to list workflow runs")]

@@ -14,8 +14,10 @@ use super::WorkflowRunStatus;
 use super::append_workflow_run_log;
 use super::clear_workflow_storage;
 use super::delete_prompt_run;
+use super::delete_prompt_runs_finished_before;
 use super::delete_workflow_data;
 use super::delete_workflow_run;
+use super::delete_workflow_runs_finished_before;
 use super::fail_interrupted_workflow_runs;
 use super::finish_workflow_run;
 use super::get_or_create_webhook_token;
@@ -637,5 +639,62 @@ async fn deleting_a_workflow_removes_only_its_storage() {
       .as_deref(),
     Some("b")
   );
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn deletes_prompt_runs_finished_before_a_time() {
+  let db = TempDb::open().await;
+  insert_prompt_run(&db.pool, &run("old", RunStatus::Completed, 100))
+    .await
+    .unwrap();
+  insert_prompt_run(&db.pool, &run("new", RunStatus::Completed, 200))
+    .await
+    .unwrap();
+
+  assert_eq!(
+    delete_prompt_runs_finished_before(&db.pool, 150)
+      .await
+      .unwrap(),
+    1
+  );
+  assert_eq!(
+    list_prompt_runs(&db.pool).await.unwrap(),
+    [summary("new", None, RunStatus::Completed, 200)]
+  );
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn deletes_workflow_runs_finished_before_a_time_with_their_logs() {
+  let db = TempDb::open().await;
+  for (id, finished_at) in [("old", Some(100)), ("new", Some(200)), ("running", None)] {
+    insert_workflow_run(&db.pool, id, &workflow("a", "triage"))
+      .await
+      .unwrap();
+    append_workflow_run_log(&db.pool, id, None, LogLevel::Info, &"hi".into())
+      .await
+      .unwrap();
+    sqlx::query("UPDATE workflow_runs SET finished_at = ? WHERE id = ?")
+      .bind(finished_at)
+      .bind(id)
+      .execute(&db.pool)
+      .await
+      .unwrap();
+  }
+
+  assert_eq!(
+    delete_workflow_runs_finished_before(&db.pool, 150)
+      .await
+      .unwrap(),
+    1
+  );
+  assert_eq!(get_workflow_run(&db.pool, "old", 0).await.unwrap(), None);
+  assert_eq!(run_log(&db.pool, "new", 0).await.2.len(), 1);
+  assert_eq!(run_log(&db.pool, "running", 0).await.2.len(), 1);
+  insert_workflow_run(&db.pool, "old", &workflow("a", "triage"))
+    .await
+    .unwrap();
+  assert_eq!(run_log(&db.pool, "old", 0).await.2, []);
   db.remove().await;
 }
