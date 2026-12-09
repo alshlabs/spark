@@ -11,7 +11,6 @@
 - Jev node
 - Hooks on-finish
 - Accounts
-- Log limits
 - When a workflow is saved, trigger a git sync
 
 <!-- - Workspace trigger another workspace -->
