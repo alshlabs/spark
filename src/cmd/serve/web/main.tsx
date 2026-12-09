@@ -1,6 +1,8 @@
 import { PreactRouter } from "@alshdavid/rx";
+import { AccountPage } from "./pages/account.page.tsx";
 import { DashboardPage } from "./pages/dashboard.page.tsx";
 import { EmbedPromptPage, EmbedWorkflowPage } from "./pages/embed.page.tsx";
+import { LoginPage } from "./pages/login.page.tsx";
 import { NewTaskPage } from "./pages/new-task.page.tsx";
 import { RunPage } from "./pages/run.page.tsx";
 import { SettingsPage } from "./pages/settings.page.tsx";
@@ -39,6 +41,8 @@ router.path("/workflows/:id", ({ mount }) => mount(WorkflowPage));
 router.path("/workflow-runs/:id", ({ mount }) => mount(WorkflowRunPage));
 router.path("/embed/prompts/:id", ({ mount }) => mount(EmbedPromptPage));
 router.path("/embed/workflows/:id", ({ mount }) => mount(EmbedWorkflowPage));
+router.path("/login", ({ mount }) => mount(LoginPage));
+router.path("/account", ({ mount }) => mount(AccountPage));
 router.path("/users", ({ mount }) => mount(UsersPage));
 router.path("/users/new", ({ mount }) => mount(UserNewPage));
 router.path("/settings", ({ mount }) => mount(SettingsPage));
