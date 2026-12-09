@@ -17,6 +17,7 @@
 - Accounts
 - Workflow, "trigger" runs draft workflow
 - Log limits
+- qjs: `session.cancelSilent()`
 
 ## Docs
 
