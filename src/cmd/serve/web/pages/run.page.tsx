@@ -375,7 +375,7 @@ function RunView({ id }: { id: string }) {
   async function remove() {
     try {
       await deletePrompt(id);
-      navigation.navigate("/new");
+      navigation.navigate("/");
     } catch (e) {
       setError((e as Error).message);
     }
