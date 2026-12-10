@@ -1,4 +1,5 @@
 import { h } from "preact";
+import { useState } from "preact/hooks";
 import type { RunStatus } from "../api.ts";
 import { formatDuration } from "./run-steps.tsx";
 
@@ -34,20 +35,41 @@ export function TaskList({ tasks }: { tasks: Task[] }) {
   return (
     <ul class="task-list">
       {tasks.map((task) => (
-        <li key={task.id}>
-          <TaskRow task={task} />
-          {task.children && task.children.length > 0 && (
-            <ul class="task-children">
-              {task.children.map((child) => (
-                <li key={child.id}>
-                  <TaskRow task={child} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
+        <TaskItem key={task.id} task={task} />
       ))}
     </ul>
+  );
+}
+
+/** A task's row, with a toggle on it that shows the tasks it spawned beneath it. */
+function TaskItem({ task }: { task: Task }) {
+  const [open, setOpen] = useState(false);
+  const children = task.children ?? [];
+  return (
+    <li>
+      <div class="task-line">
+        <TaskRow task={task} />
+        {children.length > 0 && (
+          <button
+            class="task-toggle"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "▾" : "▸"} {children.length}{" "}
+            {children.length === 1 ? "subtask" : "subtasks"}
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul class="task-children">
+          {children.map((child) => (
+            <li key={child.id}>
+              <TaskRow task={child} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 

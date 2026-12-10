@@ -10,6 +10,10 @@
   margin: 0;
   padding: 4px 0;
   list-style: none;
+
+  > li + li {
+    border-top: 1px solid var(--border);
+  }
 }
 
 .task-row {
@@ -78,11 +82,38 @@
   font-variant-numeric: tabular-nums;
 }
 
+.task-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  > .task-row {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.task-toggle {
+  flex: none;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--hover);
+    color: inherit;
+  }
+}
+
 .task-children {
-  margin: 0 0 4px 15px;
-  padding: 0 0 0 8px;
+  margin: 0 0 4px 12px;
+  padding: 0;
   list-style: none;
-  border-left: 2px solid var(--border);
 
   .task-row {
     padding-top: 6px;
