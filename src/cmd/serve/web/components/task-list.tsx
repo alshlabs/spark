@@ -79,10 +79,10 @@ function TaskRow({ task }: { task: Task }) {
   return (
     <a class="task-row" href={task.href}>
       <span class={`task-dot ${task.state}`} title={task.state} />
+      <span class="task-title">{task.title}</span>
       <span class="task-time" title={new Date(task.startedAt).toLocaleString()}>
         {new Date(task.startedAt).toLocaleString(undefined, TIME_FORMAT)}
       </span>
-      <span class="task-title">{task.title}</span>
       {task.duration !== undefined && (
         <span class="task-duration">{formatDuration(task.duration)}</span>
       )}

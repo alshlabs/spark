@@ -58,7 +58,8 @@
 .task-time {
   flex: none;
   min-width: 96px;
-  margin-right: 4px;
+  margin-left: 8px;
+  text-align: right;
   color: var(--muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -125,10 +126,6 @@
       width: 2px;
       background: var(--border);
     }
-  }
-
-  .task-time {
-    min-width: 88px;
   }
 
   .task-title {
