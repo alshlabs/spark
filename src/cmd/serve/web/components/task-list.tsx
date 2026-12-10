@@ -41,9 +41,11 @@ export function TaskList({ tasks }: { tasks: Task[] }) {
   );
 }
 
-/** A task's row, with a toggle on it that shows the tasks it spawned beneath it. */
+/** A task's row, with a toggle on it that shows the tasks it spawned beneath it. They are shown
+ * while it runs, until toggled. */
 function TaskItem({ task }: { task: Task }) {
-  const [open, setOpen] = useState(false);
+  const [toggled, setOpen] = useState<boolean>();
+  const open = toggled ?? task.state === "running";
   const children = task.children ?? [];
   return (
     <li>
