@@ -663,6 +663,9 @@ async fn execute(
       cancel.clone(),
     )
     .await;
+  // Removing a workspace can take minutes, and the run replacing this one need not wait for it.
+  drop(claim);
+  host.claims.lock().clear();
   remove_workspace(&host.workspace).await;
   let Err(error) = result else {
     finish(&ctx, &workflow_run_id, WorkflowRunStatus::Completed).await;
