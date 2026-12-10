@@ -1,4 +1,5 @@
 mod bindings;
+mod deadline;
 mod imports;
 pub use imports::ImportRoot;
 mod statics;
@@ -14,6 +15,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
+use deadline::Deadline;
 use parking_lot::Mutex;
 use rquickjs::AsyncContext;
 use rquickjs::AsyncRuntime;
@@ -189,7 +191,8 @@ pub enum QuickJsError {
 /// result with no JSON form (e.g. `undefined`) is `null`.
 ///
 /// With a `timeout`, a script still running or waiting once it elapses is stopped and the call
-/// returns [`QuickJsError::Timeout`]. Without one, the script may run forever. The script's memory
+/// returns [`QuickJsError::Timeout`]. The timeout's clock stops while `spark.concurrency.claim`
+/// waits for the previous run to stop. Without one, the script may run forever. The script's memory
 /// is capped at `heap_limit` bytes; past it, allocations throw.
 pub async fn execute(
   code: &str,
@@ -201,7 +204,9 @@ pub async fn execute(
 ) -> Result<serde_json::Value, QuickJsError> {
   let (code, resolver, loader) = imports::compile(code, name, bindings.import_root()).await?;
   let input = serde_json::to_string(input).map_err(QuickJsError::Encode)?;
-  let deadline = timeout.and_then(|timeout| Instant::now().checked_add(timeout));
+  let deadline = timeout
+    .and_then(|timeout| Instant::now().checked_add(timeout))
+    .map(|at| Arc::new(Deadline::new(at)));
 
   let runtime = AsyncRuntime::new().map_err(QuickJsError::Engine)?;
   runtime.set_memory_limit(heap_limit).await;
@@ -213,11 +218,12 @@ pub async fn execute(
   let skipped = Arc::new(AtomicBool::new(false));
   let cancelled = Arc::new(Mutex::new(None));
   let interrupted = Arc::new(AtomicBool::new(false));
-  if let Some(deadline) = deadline {
+  if let Some(deadline) = &deadline {
     let interrupted = Arc::clone(&interrupted);
+    let deadline = Arc::clone(deadline);
     runtime
       .set_interrupt_handler(Some(Box::new(move || {
-        let expired = Instant::now() >= deadline;
+        let expired = deadline.expired();
         interrupted.fetch_or(expired, Ordering::Relaxed);
         expired
       })))
@@ -229,14 +235,33 @@ pub async fn execute(
     .map_err(QuickJsError::Engine)?;
 
   let run = context.async_with(async |js| {
-    run(&js, &code, name, bindings, &skipped, &cancelled, input)
-      .await
-      .map_err(|err| exception(&js, err))
+    run(
+      &js,
+      &code,
+      name,
+      bindings,
+      deadline.as_ref(),
+      &skipped,
+      &cancelled,
+      input,
+    )
+    .await
+    .map_err(|err| exception(&js, err))
   });
-  let output = match deadline {
-    Some(deadline) => tokio::time::timeout_at(deadline.into(), run)
-      .await
-      .map_err(|_elapsed| QuickJsError::Timeout)?,
+  let output = match &deadline {
+    Some(deadline) => {
+      let mut run = std::pin::pin!(run);
+      loop {
+        tokio::select! {
+          output = &mut run => break output,
+          () = deadline.elapsed() => {
+            if deadline.expired() {
+              return Err(QuickJsError::Timeout);
+            }
+          }
+        }
+      }
+    }
     None => run.await,
   };
   if interrupted.load(Ordering::Relaxed) {
@@ -256,11 +281,13 @@ pub async fn execute(
   }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run(
   js: &rquickjs::Ctx<'_>,
   code: &str,
   name: &str,
   bindings: &impl QuickjsBindings,
+  deadline: Option<&Arc<Deadline>>,
   skipped: &Arc<AtomicBool>,
   cancelled: &Arc<Mutex<Option<bool>>>,
   input: String,
@@ -269,7 +296,7 @@ async fn run(
   bindings::event(js)?;
   bindings::abort(js)?;
   bindings::node(js, skipped, cancelled)?;
-  bindings::storage(js, bindings)?;
+  bindings::storage(js, bindings, deadline)?;
   bindings::fetch(js)?;
   bindings::shell(js, bindings)?;
   bindings::timers(js)?;

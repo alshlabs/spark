@@ -1,13 +1,17 @@
+use std::sync::Arc;
+
 use rquickjs::Ctx;
 use rquickjs::Function;
 use rquickjs::prelude::Async;
 
 use super::super::QuickjsBindings;
+use super::super::deadline::Deadline;
 use super::throw;
 
 pub(crate) fn storage(
   js: &Ctx<'_>,
   bindings: &impl QuickjsBindings,
+  deadline: Option<&Arc<Deadline>>,
 ) -> rquickjs::Result<()> {
   storage_session(js, bindings)?;
   storage_workflow(js, bindings)?;
@@ -40,9 +44,14 @@ pub(crate) fn storage(
     "__spark_concurrency_claim__",
     Function::new(js.clone(), {
       let bindings = bindings.clone();
+      let deadline = deadline.cloned();
       Async(move |key: String| {
         let bindings = bindings.clone();
-        async move { bindings.claim_concurrency_key(key).await }
+        let pause = deadline.as_ref().map(Deadline::pause);
+        async move {
+          bindings.claim_concurrency_key(key).await;
+          drop(pause);
+        }
       })
     })?
     .with_name("__spark_concurrency_claim__")?,

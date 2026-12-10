@@ -23,6 +23,8 @@ struct Recorder {
   session_storage: Arc<Mutex<HashMap<String, String>>>,
   claims: Arc<Mutex<Vec<String>>>,
   titles: Arc<Mutex<Vec<String>>>,
+  /// How long `spark.concurrency.claim` waits, as for a previous run to stop.
+  claim_wait: Duration,
   /// The directory relative imports resolve against, and the root they must stay inside.
   imports: Option<(PathBuf, PathBuf)>,
 }
@@ -137,7 +139,7 @@ impl QuickjsBindings for Recorder {
     key: String,
   ) -> impl Future<Output = ()> + Send {
     self.claims.lock().push(key);
-    ready(())
+    tokio::time::sleep(self.claim_wait)
   }
 
   fn workflow_env_get(
@@ -455,6 +457,45 @@ async fn stops_a_waiting_script_at_the_timeout() {
     code,
     "test",
     &Recorder::default(),
+    &json!(null),
+    Some(Duration::from_millis(50)),
+    HEAP_LIMIT,
+  )
+  .await;
+  assert!(matches!(output, Err(QuickJsError::Timeout)));
+}
+
+#[tokio::test]
+async fn does_not_count_waiting_for_a_claim_against_the_timeout() {
+  let code =
+    r#"export default async () => { await spark.concurrency.claim("pr-1"); return "claimed"; }"#;
+  let bindings = Recorder {
+    claim_wait: Duration::from_millis(150),
+    ..Recorder::default()
+  };
+  let output = execute(
+    code,
+    "test",
+    &bindings,
+    &json!(null),
+    Some(Duration::from_millis(50)),
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(output.ok(), Some(json!("claimed")));
+}
+
+#[tokio::test]
+async fn stops_a_script_at_the_timeout_after_a_claim() {
+  let code = r#"export default async () => { await spark.concurrency.claim("pr-1"); await new Promise(() => {}); }"#;
+  let bindings = Recorder {
+    claim_wait: Duration::from_millis(20),
+    ..Recorder::default()
+  };
+  let output = execute(
+    code,
+    "test",
+    &bindings,
     &json!(null),
     Some(Duration::from_millis(50)),
     HEAP_LIMIT,

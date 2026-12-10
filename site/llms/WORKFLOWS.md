@@ -194,7 +194,7 @@ Before any node runs, the server checks the whole run. Any of these problems fai
 | A `typescript` node returning `null` or `{}` | No output fires. |
 | Cancel in the UI, `POST /api/workflow-runs/<id>/cancel` or `spark.cancelWorkflowRun(id)` from another run | The current node finishes, but a running agent task is cancelled. No further node starts. |
 | `?concurrency_key=<key>` on a webhook call | Cancels the running run of the same workflow that has the same key. The new run starts once the old one has stopped. This claims the key `<workflow id>::<key>`, shared with `spark.concurrency.claim`. |
-| `await spark.concurrency.claim(key)` in TypeScript | Cancels the running run, of any workflow, that holds `key`, and resolves once it has stopped. This run then holds `key` until it ends. Keys are server-wide: write `` `${workflow.workflow_id}::${id}` `` to keep one to this workflow. Nodes before the claim can overlap with the old run, so claim in the first node. |
+| `await spark.concurrency.claim(key)` in TypeScript | Cancels the running run, of any workflow, that holds `key`, and resolves once it has stopped. The wait does not count toward the node's 30 s limit. This run then holds `key` until it ends. Keys are server-wide: write `` `${workflow.workflow_id}::${id}` `` to keep one to this workflow. Nodes before the claim can overlap with the old run, so claim in the first node. |
 
 ### Run workspace
 
@@ -575,7 +575,7 @@ export default async function (input: MyInput): Promise<MyOutput> { … }
 
 | Limit | Value |
 | --- | --- |
-| Time | 30 s for each node firing, including time spent awaiting `fetch`, `$` or timers |
+| Time | 30 s for each node firing, including time spent awaiting `fetch`, `$` or timers, but not time `spark.concurrency.claim` spends waiting for the old run to stop |
 | Memory | `workflows.heap_limit` MiB (default 256). `fetch` bodies and `$` output count against it. |
 | Stack | 256 KB |
 
