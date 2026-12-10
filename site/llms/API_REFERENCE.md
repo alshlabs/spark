@@ -326,7 +326,7 @@ Errors: `404` for an unknown prompt, `409` if it has already finished.
 
 Deletes a finished prompt and its events. Response: `204`.
 
-Errors: `404` for an unknown prompt, `409` if it is still running (cancel it and wait for `run_end` first) or if its `workflow_run_id` metadata names a workflow run. Such a prompt is deleted with its workflow run.
+Errors: `404` for an unknown prompt, `409` if it is still running (cancel it and wait for `run_end` first) or if its `workflow_run_id` metadata names a saved workflow run. Such a prompt is deleted with its workflow run.
 
 ---
 

@@ -6,6 +6,7 @@ import {
   deletePrompt,
   listPrompts,
   NotFoundError,
+  getWorkflowRun,
   streamPromptEvents,
 } from "../api.ts";
 import type {
@@ -319,6 +320,24 @@ function RunView({ id }: { id: string }) {
     return () => controller.abort();
   }, [id]);
 
+  const parentId = (summary ?? started)?.metadata?.workflow_run_id;
+  const [parentMissing, setParentMissing] = useState(false);
+  useEffect(() => {
+    if (!parentId) {
+      return;
+    }
+    // Skips the log, which is not needed to tell whether the run is still saved.
+    getWorkflowRun(parentId, Number.MAX_SAFE_INTEGER)
+      .then(() => setParentMissing(false))
+      .catch((e: Error) => {
+        if (e instanceof NotFoundError) {
+          setParentMissing(true);
+        } else {
+          setError(e.message);
+        }
+      });
+  }, [parentId]);
+
   const run = buildRun(events);
   const status =
     run.status ?? summary?.status ?? (streaming ? "running" : undefined);
@@ -392,11 +411,8 @@ function RunView({ id }: { id: string }) {
           <button class="button" disabled={!running || stopping} onClick={stop}>
             {stopping && running ? "Stopping…" : "Stop"}
           </button>
-          {details?.metadata?.workflow_run_id ? (
-            <a
-              class="button"
-              href={`/workflow-runs/${details.metadata.workflow_run_id}`}
-            >
+          {parentId && !parentMissing ? (
+            <a class="button" href={`/workflow-runs/${parentId}`}>
               Parent
             </a>
           ) : (

@@ -201,20 +201,21 @@ pub async fn delete_prompt_runs_finished_before(
   Ok(result.rows_affected())
 }
 
-/// The `workflow_run_id` metadata of saved prompt run `id`: the workflow run it belongs to. `None`
-/// if it is not saved or belongs to no workflow run.
+/// The saved workflow run that saved prompt run `id` belongs to, named by its `workflow_run_id`
+/// metadata. `None` if either is not saved, or the metadata names no workflow run.
 pub async fn get_prompt_run_workflow_run_id(
   pool: &SqlitePool,
   id: &str,
 ) -> Result<Option<String>, RepositoryError> {
-  let workflow_run_id: Option<Option<String>> = sqlx::query_scalar(
-    "SELECT json_extract(metadata, '$.workflow_run_id') FROM prompt_runs WHERE id = ?",
+  sqlx::query_scalar(
+    "SELECT workflow_runs.id FROM prompt_runs
+    JOIN workflow_runs ON workflow_runs.id = json_extract(prompt_runs.metadata, '$.workflow_run_id')
+    WHERE prompt_runs.id = ?",
   )
   .bind(id)
   .fetch_optional(pool)
   .await
-  .map_err(RepositoryError::GetPromptRunWorkflowRun)?;
-  Ok(workflow_run_id.flatten())
+  .map_err(RepositoryError::GetPromptRunWorkflowRun)
 }
 
 /// The events of saved prompt run `id`, or `None` if it is not saved.

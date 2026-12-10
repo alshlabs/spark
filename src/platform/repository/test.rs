@@ -656,6 +656,10 @@ async fn deleting_a_workflow_run_deletes_its_prompt_runs() {
     None
   );
   assert_eq!(
+    get_prompt_run_workflow_run_id(&db.pool, "b").await.unwrap(),
+    None
+  );
+  assert_eq!(
     delete_workflow_run(&db.pool, "run-a").await.unwrap(),
     Some(vec!["a".to_owned()])
   );
