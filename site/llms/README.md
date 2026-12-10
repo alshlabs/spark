@@ -20,6 +20,7 @@ All configuration and workflows live as plain files in the Spark home directory 
 - Binary: `spark`. Start the server with `spark serve`. It listens on `http://0.0.0.0:8088` unless you pass `--address` and `--port`. `SPARK_ROOT_PASSWORD` must be set.
 - Home directory: `$SPARK_HOME`, or `--spark-home-dir`. It defaults to `~/.spark` and must contain `config.yml`.
 - Web UI routes:
+  - `/`: the task list. Optional `q` (a search such as `status:failed meta:ticket=ENG-42`) and `shown` (how many tasks to list, or `all`; `50` when absent).
   - `/workflows/<workflow id>`: the workflow editor.
   - `/workflow-runs/<run id>`: a workflow run.
   - `/prompt/<task id>`: an agent task.

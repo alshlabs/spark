@@ -201,6 +201,9 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     .get("/api/workflow-runs", handlers::api_workflow_runs_get);
   app
     .with(auth(&[Role::Read, Role::Write, Role::Admin]))
+    .get("/api/tasks", handlers::api_tasks_get);
+  app
+    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
     .get("/api/workflow-runs/:id", handlers::api_workflow_runs_id_get);
   app.with(auth(&[Role::Write, Role::Admin])).delete(
     "/api/workflow-runs/:id",

@@ -1,6 +1,7 @@
 mod api_tokens;
 mod prompt_runs;
 mod sessions;
+mod tasks;
 #[cfg(test)]
 mod test;
 mod users;
@@ -31,6 +32,15 @@ pub use sessions::delete_user_sessions;
 pub use sessions::get_session;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqliteConnectOptions;
+#[allow(unused_imports, reason = "only tests name them")]
+pub use tasks::Task;
+pub use tasks::TaskFilter;
+#[allow(unused_imports, reason = "only tests name them")]
+pub use tasks::TaskKind;
+#[allow(unused_imports, reason = "only tests name them")]
+pub use tasks::TaskPage;
+pub use tasks::TaskStatus;
+pub use tasks::list_tasks;
 pub use users::Role;
 pub use users::User;
 pub use users::UserChanges;
@@ -96,6 +106,13 @@ pub enum RepositoryError {
   GetPromptRunEvents(#[source] sqlx::Error),
   #[error("unable to read the workflow run of a prompt run")]
   GetPromptRunWorkflowRun(#[source] sqlx::Error),
+  #[error("unable to list tasks")]
+  ListTasks(#[source] sqlx::Error),
+  #[error("unable to count tasks")]
+  CountTasks(#[source] std::num::TryFromIntError),
+  /// A stored task has a status this version does not know.
+  #[error("task {id} has unknown status {status:?}")]
+  UnknownTaskStatus { id: String, status: String },
   /// A stored prompt run's events are not valid JSON for this version.
   #[error("unable to decode prompt run events")]
   DecodeEvents(#[source] serde_json::Error),

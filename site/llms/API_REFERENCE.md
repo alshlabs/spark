@@ -16,6 +16,7 @@ To write workflows as files in `$SPARK_HOME` instead, read [WORKFLOWS.md](./WORK
 - [Skills](#skills)
 - [Workflows](#workflows)
 - [Workflow runs](#workflow-runs)
+- [Tasks](#tasks)
 - [Webhooks](#webhooks)
 - [Config](#config)
 - [Users](#users)
@@ -146,6 +147,7 @@ Deletes one of your API tokens. Requests using it return `401` from then on. Res
 | `POST /api/workflows`, `PATCH /api/workflows/:id`, `DELETE /api/workflows/:id`, `POST /api/workflows/:id/run` | Write | [Workflows](#workflows) |
 | `GET /api/workflow-runs`, `GET /api/workflow-runs/:id` | Read | [Workflow runs](#workflow-runs) |
 | `POST /api/workflow-runs/:id/cancel`, `DELETE /api/workflow-runs/:id` | Write | [Workflow runs](#workflow-runs) |
+| `GET /api/tasks` | Read | [Tasks](#tasks) |
 | `GET /api/config`, `PUT /api/config` | Admin | [Config](#config) |
 | `GET /api/users`, `POST /api/users`, `GET /api/users/:id`, `PATCH /api/users/:id`, `DELETE /api/users/:id` | Admin | [Users](#users) |
 
@@ -581,6 +583,57 @@ Errors: `404` for an unknown run, `409` if it has already finished.
 Deletes a finished run, its log and every saved prompt whose `workflow_run_id` metadata names it. Response: `204`.
 
 Errors: `404` for an unknown run, `409` if it is still running.
+
+---
+
+## Tasks
+
+### `GET /api/tasks`
+
+Lists top-level tasks, newest first, a page at a time. A top-level task is a workflow run, with the prompts it started as its `children`, or a prompt whose `workflow_run_id` metadata names no saved workflow run. This is the list the web UI's Tasks page shows.
+
+Query parameters, all optional:
+
+| Parameter | Meaning |
+| --- | --- |
+| `status` | `running`, `completed`, `failed` or `aborted`. Repeat it to match any of several. A cancelled workflow run counts as `aborted`. |
+| `metadata.<key>=<value>` | Only prompts whose `metadata` has this value. Workflow runs have no metadata, so they never match. Repeat it, and every one must match. |
+| `limit` | At most this many tasks. All of them when absent. |
+| `offset` | Skip this many tasks first. `0` when absent. |
+
+The filters apply to top-level tasks only: a matching workflow run lists all of its prompts as `children`. Any other parameter, or a `limit` or `offset` that is not a non-negative integer, returns `400`.
+
+```json
+{
+  "tasks": [
+    {
+      "id": "b1e0...",
+      "kind": "workflow_run",
+      "title": "Triage issues",
+      "status": "completed",
+      "started_at": 1764460800000,
+      "finished_at": 1764460842000,
+      "children": [
+        {
+          "id": "0c6f1b9e-...",
+          "kind": "prompt",
+          "title": "Summarise project",
+          "status": "completed",
+          "started_at": 1764460801000,
+          "finished_at": 1764460840000,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "total": 1
+}
+```
+
+- `kind` is `workflow_run` or `prompt`. `status` is `running`, `completed`, `failed` or `aborted`.
+- `title` is the workflow's name for a workflow run, or `null` if the run predates names being recorded. For a prompt, it is its title, or else its prompt text.
+- `finished_at` is `null` while the task runs. `children` are oldest first.
+- `total` counts every top-level task that matches, so `ceil(total / limit)` is the number of pages. Tasks start and finish between requests, so a page's contents can shift.
 
 ---
 

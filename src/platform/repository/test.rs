@@ -9,6 +9,11 @@ use super::PromptRunSummary;
 use super::RepositoryError;
 use super::Role;
 use super::SessionOwner;
+use super::Task;
+use super::TaskFilter;
+use super::TaskKind;
+use super::TaskPage;
+use super::TaskStatus;
 use super::User;
 use super::UserChanges;
 use super::WorkflowRun;
@@ -48,6 +53,7 @@ use super::insert_user;
 use super::insert_workflow_run;
 use super::list_api_tokens;
 use super::list_prompt_runs;
+use super::list_tasks;
 use super::list_users;
 use super::list_workflow_run_nodes;
 use super::list_workflow_runs;
@@ -61,6 +67,7 @@ use super::verify_password;
 use crate::platform::harness_event::HarnessEvent;
 use crate::platform::harness_event::RecordedEvent;
 use crate::platform::harness_event::RunStatus;
+use crate::platform::prompt_stream::RunningPrompt;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowLink;
 
@@ -1007,6 +1014,225 @@ async fn resolves_api_tokens_to_their_owner_until_they_are_deleted() {
   assert_eq!(
     list_api_tokens(&db.pool, None).await.unwrap(),
     vec![root_token]
+  );
+  db.remove().await;
+}
+
+/// Later than any workflow run inserted while the tests run.
+const FUTURE: i64 = 4_000_000_000_000;
+
+const ANY: TaskFilter<'static> = TaskFilter {
+  statuses: &[],
+  metadata: &[],
+};
+
+async fn insert_prompt(
+  db: &TempDb,
+  id: &str,
+  status: RunStatus,
+  started_at: i64,
+  metadata: Option<&HashMap<String, String>>,
+) {
+  insert_prompt_run(
+    &db.pool,
+    &NewPromptRun {
+      metadata,
+      ..run(id, status, started_at)
+    },
+  )
+  .await
+  .unwrap();
+}
+
+fn of_run(workflow_run_id: &str) -> HashMap<String, String> {
+  HashMap::from([("workflow_run_id".to_owned(), workflow_run_id.to_owned())])
+}
+
+fn running_prompt(
+  id: &str,
+  started_at: i64,
+  metadata: Option<HashMap<String, String>>,
+) -> RunningPrompt {
+  RunningPrompt {
+    id: id.to_owned(),
+    title: None,
+    harness: "claude".to_owned(),
+    model: None,
+    thinking_level: None,
+    system_prompt: None,
+    system_prompt_try_replace: false,
+    prompt: "hi".to_owned(),
+    metadata,
+    concurrency_key: None,
+    started_at,
+  }
+}
+
+fn ids(page: &TaskPage) -> Vec<&str> {
+  page.tasks.iter().map(|task| task.id.as_str()).collect()
+}
+
+#[tokio::test]
+async fn pages_tasks_with_running_prompts_merged_in() {
+  let db = TempDb::open().await;
+  for (id, started_at) in [("a", FUTURE + 5), ("c", FUTURE + 3), ("e", FUTURE + 1)] {
+    insert_prompt(&db, id, RunStatus::Completed, started_at, None).await;
+  }
+  let running = || {
+    vec![
+      running_prompt("b", FUTURE + 4, None),
+      running_prompt("d", FUTURE + 2, None),
+    ]
+  };
+
+  let page = list_tasks(&db.pool, &ANY, running(), Some(2), 1)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["b", "c"]);
+  assert_eq!(page.total, 5);
+  let page = list_tasks(&db.pool, &ANY, running(), Some(2), 3)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["d", "e"]);
+  let page = list_tasks(&db.pool, &ANY, running(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["a", "b", "c", "d", "e"]);
+  let page = list_tasks(&db.pool, &ANY, running(), Some(2), 9)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), Vec::<&str>::new());
+  assert_eq!(page.total, 5);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn lists_a_prompt_both_saved_and_running_once() {
+  let db = TempDb::open().await;
+  insert_prompt(&db, "a", RunStatus::Completed, 1, None).await;
+
+  let page = list_tasks(&db.pool, &ANY, vec![running_prompt("a", 1, None)], None, 0)
+    .await
+    .unwrap();
+  assert_eq!(page.tasks.len(), 1);
+  assert_eq!(page.tasks[0].status, TaskStatus::Completed);
+  assert_eq!(page.total, 1);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn nests_prompts_under_their_workflow_run_and_filters_top_level_tasks_only() {
+  let db = TempDb::open().await;
+  insert_workflow_run(&db.pool, "run", &workflow("a", "triage"))
+    .await
+    .unwrap();
+  finish_workflow_run(&db.pool, "run", WorkflowRunStatus::Cancelled)
+    .await
+    .unwrap();
+  insert_prompt(
+    &db,
+    "child-2",
+    RunStatus::Completed,
+    2,
+    Some(&of_run("run")),
+  )
+  .await;
+  insert_prompt(&db, "child-1", RunStatus::Failed, 1, Some(&of_run("run"))).await;
+  insert_prompt(
+    &db,
+    "orphan",
+    RunStatus::Failed,
+    1,
+    Some(&of_run("deleted")),
+  )
+  .await;
+  let running = || vec![running_prompt("child-3", 3, Some(of_run("run")))];
+
+  let page = list_tasks(&db.pool, &ANY, running(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["run", "orphan"]);
+  let run = &page.tasks[0];
+  assert_eq!(run.kind, TaskKind::WorkflowRun);
+  assert_eq!(run.title.as_deref(), Some("triage"));
+  assert_eq!(run.status, TaskStatus::Aborted);
+  let children: Vec<&str> = run.children.iter().map(|task| task.id.as_str()).collect();
+  assert_eq!(children, ["child-1", "child-2", "child-3"]);
+
+  let aborted = TaskFilter {
+    statuses: &[TaskStatus::Aborted],
+    metadata: &[],
+  };
+  let page = list_tasks(&db.pool, &aborted, running(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["run"]);
+  assert_eq!(page.tasks[0].children.len(), 3);
+
+  let failed = TaskFilter {
+    statuses: &[TaskStatus::Failed],
+    metadata: &[],
+  };
+  let page = list_tasks(&db.pool, &failed, running(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["orphan"]);
+  assert_eq!(page.total, 1);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn filters_by_metadata_and_running_status() {
+  let db = TempDb::open().await;
+  insert_workflow_run(&db.pool, "run", &workflow("a", "triage"))
+    .await
+    .unwrap();
+  let cron = HashMap::from([("source".to_owned(), "cron".to_owned())]);
+  insert_prompt(
+    &db,
+    "saved-cron",
+    RunStatus::Completed,
+    FUTURE + 2,
+    Some(&cron),
+  )
+  .await;
+  insert_prompt(&db, "saved", RunStatus::Completed, FUTURE + 1, None).await;
+  let running = || {
+    vec![
+      running_prompt("running-cron", FUTURE + 3, Some(cron.clone())),
+      running_prompt("running", FUTURE + 4, None),
+    ]
+  };
+
+  let by_source = TaskFilter {
+    statuses: &[],
+    metadata: &[("source", "cron")],
+  };
+  let page = list_tasks(&db.pool, &by_source, running(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["running-cron", "saved-cron"]);
+  assert_eq!(page.total, 2);
+
+  let in_progress = TaskFilter {
+    statuses: &[TaskStatus::Running],
+    metadata: &[],
+  };
+  let page = list_tasks(&db.pool, &in_progress, running(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["running", "running-cron", "run"]);
+  assert_eq!(
+    page.tasks[0],
+    Task {
+      id: "running".to_owned(),
+      kind: TaskKind::Prompt,
+      title: Some("hi".to_owned()),
+      status: TaskStatus::Running,
+      started_at: FUTURE + 4,
+      finished_at: None,
+      children: Vec::new(),
+    }
   );
   db.remove().await;
 }

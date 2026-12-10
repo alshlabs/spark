@@ -216,6 +216,40 @@ export async function listPrompts(
   return res.json();
 }
 
+/** A workflow run, with the prompts it started as `children`, or a prompt. Times are milliseconds
+ * since the epoch. */
+export type TaskSummary = {
+  id: string;
+  kind: "workflow_run" | "prompt";
+  title: string | null;
+  status: RunStatus | "running";
+  started_at: number;
+  finished_at: number | null;
+  children: TaskSummary[];
+};
+
+/** The top-level tasks matching `filter`, most recently started first, skipping `offset` then
+ * taking `limit`, or all of the rest when `limit` is undefined. `total` counts every match. */
+export async function listTasks(
+  filter: PromptFilter,
+  limit: number | undefined,
+  offset: number,
+): Promise<{ tasks: TaskSummary[]; total: number }> {
+  const params = new URLSearchParams();
+  for (const status of filter.statuses) {
+    params.append("status", status);
+  }
+  for (const [key, value] of filter.metadata) {
+    params.append(`metadata.${key}`, value);
+  }
+  if (limit !== undefined) {
+    params.set("limit", String(limit));
+  }
+  params.set("offset", String(offset));
+  const res = await send("GET", `/api/tasks?${params}`);
+  return res.json();
+}
+
 export async function listHarnesses(): Promise<Harness[]> {
   const res = await send("GET", "/api/harnesses");
   const json: { harnesses: Harness[] } = await res.json();
@@ -431,18 +465,6 @@ export type WorkflowRun = {
   /** Null for runs saved before graphs were recorded. */
   links: WorkflowLink[] | null;
 };
-
-export type WorkflowRunSummary = Omit<
-  WorkflowRun,
-  "running_nodes" | "ran_nodes" | "logs" | "nodes" | "links"
->;
-
-/** Every saved workflow run, most recently started first. */
-export async function listWorkflowRuns(): Promise<WorkflowRunSummary[]> {
-  const res = await send("GET", "/api/workflow-runs");
-  const json: { workflow_runs: WorkflowRunSummary[] } = await res.json();
-  return json.workflow_runs;
-}
 
 /** Asks workflow run `id` to stop. It then ends with status `cancelled`. */
 export async function cancelWorkflowRun(id: string): Promise<void> {

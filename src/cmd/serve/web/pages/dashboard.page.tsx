@@ -1,11 +1,11 @@
 import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { listPrompts, listWorkflowRuns, whenVisible } from "../api.ts";
-import type { PromptFilter, PromptList, WorkflowRunSummary } from "../api.ts";
+import { listTasks, whenVisible } from "../api.ts";
+import type { PromptFilter, TaskSummary } from "../api.ts";
 import { AppLayout, PageHeader } from "../components/app-layout.tsx";
 import { SearchIcon, TasksIcon } from "../components/icons.tsx";
 import { TaskList } from "../components/task-list.tsx";
-import type { Task, TaskState } from "../components/task-list.tsx";
+import type { Task } from "../components/task-list.tsx";
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -39,50 +39,59 @@ function parseSearch(search: string): PromptFilter | undefined {
   return filter;
 }
 
-/** A workflow run's status as a task state; a cancelled run shows as aborted. */
-function workflowRunState(status: WorkflowRunSummary["status"]): TaskState {
-  return status === "cancelled" ? "aborted" : status;
+/** How many tasks are shown at first, and how many more each "Show more" adds. */
+const SHOWN_STEP = 50;
+
+/** `shown` is `undefined` for every task, from `shown=all`, which only the address sets. */
+type View = { search: string; shown: number | undefined };
+
+/** The search and how many tasks are shown, from the address, or their defaults. */
+function readView(): View {
+  const params = new URLSearchParams(location.search);
+  const shown = params.get("shown");
+  const count = Number.parseInt(shown ?? "", 10);
+  return {
+    search: params.get("q") ?? "",
+    shown: shown === "all" ? undefined : count > 0 ? count : SHOWN_STEP,
+  };
 }
 
-function matchesFilter(run: WorkflowRunSummary, filter: PromptFilter): boolean {
-  if (filter.metadata.length > 0) {
-    return false;
+/** Puts `view` in the address, leaving defaults out. */
+function showView(view: View, history: "push" | "replace") {
+  const params = new URLSearchParams();
+  if (view.search) {
+    params.set("q", view.search);
   }
-  if (filter.statuses.length === 0) {
-    return true;
+  if (view.shown !== SHOWN_STEP) {
+    params.set("shown", view.shown === undefined ? "all" : String(view.shown));
   }
-  return filter.statuses.some(
-    (status) => status === workflowRunState(run.status),
-  );
+  const query = params.toString();
+  navigation.navigate(query ? `/?${query}` : "/", { history });
 }
 
-/** Nests each prompt under the listed workflow run that spawned it, oldest first; the rest are
- * listed alongside the runs, most recently started first. */
-function groupTasks(
-  runs: Task[],
-  prompts: [Task, string | undefined][],
-): Task[] {
-  const runsById = new Map(runs.map((run) => [run.id, run]));
-  const tasks = [...runs];
-  for (const [prompt, runId] of prompts) {
-    const run = runId === undefined ? undefined : runsById.get(runId);
-    if (run?.children) {
-      run.children.push(prompt);
-    } else {
-      tasks.push(prompt);
-    }
-  }
-  for (const run of runs) {
-    run.children?.sort((a, b) => a.startedAt - b.startedAt);
-  }
-  return tasks.sort((a, b) => b.startedAt - a.startedAt);
+function toTask(task: TaskSummary): Task {
+  return {
+    id: task.id,
+    href:
+      task.kind === "workflow_run"
+        ? `/workflow-runs/${task.id}`
+        : `/prompt/${task.id}`,
+    title: task.title ?? "Workflow run",
+    state: task.status,
+    startedAt: task.started_at,
+    duration:
+      task.finished_at === null
+        ? undefined
+        : task.finished_at - task.started_at,
+    children: task.children.map(toTask),
+  };
 }
 
 export function DashboardPage() {
-  const [list, setList] = useState<PromptList>();
-  const [workflowRuns, setWorkflowRuns] = useState<WorkflowRunSummary[]>();
+  const { search: initialSearch, shown } = readView();
+  const [list, setList] = useState<{ tasks: TaskSummary[]; total: number }>();
   const [error, setError] = useState<string>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const filter = parseSearch(search);
   const filterKey = JSON.stringify(filter);
 
@@ -94,15 +103,11 @@ export function DashboardPage() {
     let stopped = false;
     async function poll() {
       try {
-        const [loaded, runs] = await Promise.all([
-          listPrompts(filter),
-          listWorkflowRuns(),
-        ]);
+        const loaded = await listTasks(filter!, shown, 0);
         if (stopped) {
           return;
         }
         setList(loaded);
-        setWorkflowRuns(runs);
         setError(undefined);
       } catch (e) {
         if (stopped) {
@@ -125,50 +130,17 @@ export function DashboardPage() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [filterKey]);
+  }, [filterKey, shown]);
 
-  const tasks =
-    filter && list && workflowRuns
-      ? groupTasks(
-          workflowRuns
-            .filter((run) => matchesFilter(run, filter))
-            .map((run): Task => ({
-              id: run.id,
-              href: `/workflow-runs/${run.id}`,
-              title: run.workflow_name ?? "Workflow run",
-              state: workflowRunState(run.status),
-              startedAt: run.started_at,
-              duration:
-                run.finished_at === null
-                  ? undefined
-                  : run.finished_at - run.started_at,
-              children: [],
-            })),
-          [
-            ...list.running.map((p): [Task, string | undefined] => [
-              {
-                id: p.id,
-                href: `/prompt/${p.id}`,
-                title: p.title ?? p.prompt,
-                state: "running",
-                startedAt: p.started_at,
-              },
-              p.metadata?.workflow_run_id,
-            ]),
-            ...list.prompts.map((p): [Task, string | undefined] => [
-              {
-                id: p.id,
-                href: `/prompt/${p.id}`,
-                title: p.title ?? p.prompt,
-                state: p.status,
-                startedAt: p.started_at,
-                duration: p.finished_at - p.started_at,
-              },
-              p.metadata?.workflow_run_id,
-            ]),
-          ],
-        )
-      : undefined;
+  function changeSearch(value: string) {
+    setSearch(value);
+    showView(
+      { search: value, shown: shown === undefined ? undefined : SHOWN_STEP },
+      "replace",
+    );
+  }
+
+  const tasks = filter && list ? list.tasks.map(toTask) : undefined;
 
   return (
     <AppLayout>
@@ -181,7 +153,7 @@ export function DashboardPage() {
               aria-label="Search tasks"
               placeholder="status:running meta:key=value"
               value={search}
-              onInput={(e) => setSearch(e.currentTarget.value)}
+              onInput={(e) => changeSearch(e.currentTarget.value)}
             />
           </label>
           <a class="button" href="/new">
@@ -198,6 +170,16 @@ export function DashboardPage() {
           </p>
         )}
         {tasks && <TaskList tasks={tasks} />}
+        {tasks && list && shown !== undefined && list.total > shown && (
+          <button
+            class="button dashboard-show-more"
+            onClick={() =>
+              showView({ search, shown: shown + SHOWN_STEP }, "push")
+            }
+          >
+            Show more
+          </button>
+        )}
       </div>
     </AppLayout>
   );
