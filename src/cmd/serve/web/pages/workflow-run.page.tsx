@@ -7,6 +7,7 @@ import {
   getWorkflow,
   getWorkflowRun,
   NotFoundError,
+  whenVisible,
 } from "../api.ts";
 import type { WorkflowRun, WorkflowRunLog as LogLine } from "../api.ts";
 import { AppLayout, PageHeader } from "../components/app-layout.tsx";
@@ -92,7 +93,13 @@ function WorkflowRunView({ id }: { id: string }) {
         }
       }
       if (polled.status === "running") {
-        timer = setTimeout(poll, 1000);
+        timer = setTimeout(
+          () =>
+            whenVisible().then(() => {
+              if (!stopped) poll();
+            }),
+          1000,
+        );
       }
     };
     poll();

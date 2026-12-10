@@ -9,6 +9,7 @@ import {
   getWorkflowRun,
   runWorkflow,
   updateWorkflow,
+  whenVisible,
 } from "../api.ts";
 import type {
   NewWorkflow,
@@ -149,7 +150,13 @@ function WorkflowForm({
         }));
         setActiveNodes(new Set(polled.running_nodes));
         if (polled.status === "running") {
-          timer = setTimeout(poll, 1000);
+          timer = setTimeout(
+            () =>
+              whenVisible().then(() => {
+                if (!stopped) poll();
+              }),
+            1000,
+          );
         }
       } catch (e) {
         console.error("Unable to read the workflow run", e);

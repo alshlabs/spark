@@ -155,6 +155,16 @@ export type RecordedEvent = HarnessEvent & { at?: number };
 
 export class NotFoundError extends Error {}
 
+/** Resolves once the page is visible, so polling pauses while its tab is hidden. */
+export function whenVisible(): Promise<void> {
+  if (document.visibilityState === "visible") return Promise.resolve();
+  return new Promise((resolve) =>
+    document.addEventListener("visibilitychange", () => resolve(), {
+      once: true,
+    }),
+  );
+}
+
 async function send(
   method: string,
   path: string,

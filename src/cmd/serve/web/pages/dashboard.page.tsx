@@ -1,6 +1,6 @@
 import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { listPrompts, listWorkflowRuns } from "../api.ts";
+import { listPrompts, listWorkflowRuns, whenVisible } from "../api.ts";
 import type { PromptFilter, PromptList, WorkflowRunSummary } from "../api.ts";
 import { AppLayout, PageHeader } from "../components/app-layout.tsx";
 import { SearchIcon, TasksIcon } from "../components/icons.tsx";
@@ -111,7 +111,13 @@ export function DashboardPage() {
         setError((e as Error).message);
       }
       if (!stopped) {
-        timer = setTimeout(poll, POLL_INTERVAL_MS);
+        timer = setTimeout(
+          () =>
+            whenVisible().then(() => {
+              if (!stopped) poll();
+            }),
+          POLL_INTERVAL_MS,
+        );
       }
     }
     poll();

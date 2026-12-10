@@ -1,7 +1,12 @@
 import { useRouteParams } from "@alshdavid/rx";
 import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { getEmbed, NotFoundError, type RunStatus } from "../api.ts";
+import {
+  getEmbed,
+  NotFoundError,
+  type RunStatus,
+  whenVisible,
+} from "../api.ts";
 import { formatDuration } from "../components/run-steps.tsx";
 import { StatusBadge } from "../components/status-badge.tsx";
 
@@ -61,18 +66,26 @@ function EmbedStrip({
   useEffect(() => {
     let timer: number | undefined;
     let stopped = false;
+    const pollLater = () =>
+      (timer = setTimeout(
+        () =>
+          whenVisible().then(() => {
+            if (!stopped) poll();
+          }),
+        3000,
+      ));
     const poll = () =>
       load()
         .then((next) => {
           if (stopped) return;
           setStrip(next);
           setError(undefined);
-          if (next.status === "running") timer = setTimeout(poll, 3000);
+          if (next.status === "running") pollLater();
         })
         .catch((e: Error) => {
           if (stopped) return;
           setError(e instanceof NotFoundError ? "Not found" : e.message);
-          if (!(e instanceof NotFoundError)) timer = setTimeout(poll, 3000);
+          if (!(e instanceof NotFoundError)) pollLater();
         });
     poll();
     return () => {
