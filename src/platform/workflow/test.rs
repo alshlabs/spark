@@ -200,6 +200,7 @@ async fn run<H: Host>(
       Arc::default(),
       HEAP_LIMIT,
       db.local(),
+      SessionStorage::default(),
       host,
       CancellationToken::new(),
     )
@@ -1104,6 +1105,7 @@ async fn typescript_shares_the_workflow_and_session_storage() {
           Arc::default(),
           HEAP_LIMIT,
           db.local(),
+          SessionStorage::default(),
           host.clone(),
           CancellationToken::new()
         )
@@ -1148,6 +1150,7 @@ async fn typescript_sets_the_title_of_its_run() {
         Arc::default(),
         HEAP_LIMIT,
         db.local(),
+        SessionStorage::default(),
         FakeHost::default(),
         CancellationToken::new()
       )
@@ -1196,6 +1199,7 @@ async fn typescript_reads_the_env() {
       Arc::new(env),
       HEAP_LIMIT,
       db.local(),
+      SessionStorage::default(),
       host.clone(),
       CancellationToken::new(),
     )
@@ -1245,6 +1249,7 @@ async fn interpolates_the_env_into_a_prompt_env() {
       Arc::new(env),
       HEAP_LIMIT,
       db.local(),
+      SessionStorage::default(),
       host.clone(),
       CancellationToken::new(),
     )
@@ -1349,6 +1354,7 @@ async fn typescript_shell_commands_get_the_env() {
       Arc::new(env),
       HEAP_LIMIT,
       db.local(),
+      SessionStorage::default(),
       host.clone(),
       CancellationToken::new(),
     )
@@ -1389,6 +1395,7 @@ async fn keeps_storage_written_before_typescript_throws() {
         Arc::default(),
         HEAP_LIMIT,
         db.local(),
+        SessionStorage::default(),
         FakeHost::default(),
         CancellationToken::new()
       )
@@ -1537,6 +1544,7 @@ async fn a_node_cancelling_the_session_fires_cancel_and_ends_the_run() {
       Arc::default(),
       HEAP_LIMIT,
       db.local(),
+      SessionStorage::default(),
       host.clone(),
       cancel.clone(),
     )
@@ -1575,6 +1583,7 @@ async fn a_silent_cancel_is_reported_as_silent() {
       Arc::default(),
       HEAP_LIMIT,
       db.local(),
+      SessionStorage::default(),
       host.clone(),
       cancel.clone(),
     )
@@ -2468,6 +2477,7 @@ async fn stops_the_run_before_the_next_node_once_cancelled() {
       Arc::default(),
       HEAP_LIMIT,
       db.local(),
+      SessionStorage::default(),
       host.clone(),
       host.cancel.clone(),
     )
@@ -2549,4 +2559,140 @@ async fn claiming_a_key_the_run_holds_changes_nothing() {
   assert!(first.is_some());
   assert!(keys.claim("k", "a", cancel.clone()).is_none());
   assert!(!cancel.is_cancelled());
+}
+
+/// Runs `workflow` from node `root` for `event` with `session_storage` and `host`, in a temporary
+/// database, and returns the result with whether the run's cancel token fired.
+async fn run_from<H: Host>(
+  workflow: &Workflow,
+  root: u64,
+  event: serde_json::Value,
+  session_storage: SessionStorage,
+  host: H,
+) -> (Result<(), RunError>, bool) {
+  let db = TempDb::open().await;
+  let cancel = CancellationToken::new();
+  let result = plan(workflow, root)
+    .unwrap()
+    .run(
+      event,
+      Arc::default(),
+      HEAP_LIMIT,
+      db.local(),
+      session_storage,
+      host,
+      cancel.clone(),
+    )
+    .await;
+  db.remove().await;
+  (result, cancel.is_cancelled())
+}
+
+#[tokio::test]
+async fn hooks_run_their_own_nodes_and_are_left_out_of_trigger_runs() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      typescript(
+        2,
+        "export default async () => { await session.storage.setString('id', 'x') }"
+      ),
+      node(3, "hook_on_finish"),
+      typescript(
+        4,
+        "export default async () => session.storage.getString('id')"
+      ),
+      node(5, "debug_log"),
+      node(6, "hook_on_error"),
+      node(7, "debug_log"),
+    ]),
+    serde_json::json!([
+      value_link(1, 2, "input"),
+      branch_link(3, "event", 4, "input"),
+      branch_link(4, "output", 5, "input"),
+      branch_link(6, "event", 7, "input"),
+    ]),
+  );
+  let host = FakeHost::default();
+  let session_storage = SessionStorage::default();
+
+  let (result, _) = run_from(&workflow, 1, event(), session_storage.clone(), host.clone()).await;
+  assert!(result.is_ok());
+  assert_eq!(*host.started.lock(), vec![1, 2]);
+
+  let (result, _) = run_from(
+    &workflow,
+    3,
+    serde_json::json!({}),
+    session_storage,
+    host.clone(),
+  )
+  .await;
+  assert!(result.is_ok());
+  assert_eq!(*host.started.lock(), vec![1, 2, 3, 4, 5]);
+  assert_eq!(logged(&host, 5), vec![serde_json::json!("x")]);
+}
+
+#[tokio::test]
+async fn hooks_cannot_claim_keys_but_can_cancel_other_runs() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "hook_on_error"),
+      typescript(
+        2,
+        "export default async () => {
+          let claim
+          try { await spark.concurrency.claim('k') } catch (error) { claim = error.message }
+          return [claim, await spark.cancelWorkflowRun('other')]
+        }",
+      ),
+      node(3, "debug_log"),
+    ]),
+    serde_json::json!([
+      branch_link(1, "event", 2, "input"),
+      branch_link(2, "output", 3, "input"),
+    ]),
+  );
+  let host = FakeHost::default();
+
+  let (result, _) = run_from(
+    &workflow,
+    1,
+    serde_json::json!({}),
+    SessionStorage::default(),
+    host.clone(),
+  )
+  .await;
+  assert!(result.is_ok());
+  assert_eq!(
+    logged(&host, 3),
+    vec![serde_json::json!([
+      "spark.concurrency.claim() cannot be used in a hook",
+      false
+    ])]
+  );
+}
+
+#[tokio::test]
+async fn hooks_that_cancel_the_session_fail_without_cancelling() {
+  for code in [
+    "export default () => session.cancel()",
+    "export default () => { try { session.cancel({ silent: true }) } catch {} return 1 }",
+  ] {
+    let workflow = workflow(
+      serde_json::json!([node(1, "hook_on_finish"), typescript(2, code)]),
+      serde_json::json!([branch_link(1, "event", 2, "input")]),
+    );
+
+    let (result, cancelled) = run_from(
+      &workflow,
+      1,
+      serde_json::json!({}),
+      SessionStorage::default(),
+      FakeHost::default(),
+    )
+    .await;
+    assert!(matches!(result, Err(RunError::CancelledInHook { node: 2 })));
+    assert!(!cancelled);
+  }
 }

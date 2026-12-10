@@ -513,7 +513,7 @@ Errors:
 
 ## Workflow runs
 
-A workflow run is saved when it starts. `status` is `running`, `completed`, `failed` or `cancelled`.
+A workflow run is saved when it starts. `status` is `running`, `finalizing` (its hooks are running), `completed`, `failed` or `cancelled`.
 
 ### `GET /api/workflow-runs`
 
@@ -576,7 +576,7 @@ Errors: `404` for an unknown run.
 
 ### `POST /api/workflow-runs/:id/cancel`
 
-Asks the run to stop. Response: `202` `{ "id": "..." }`. The run then ends with status `cancelled`.
+Asks the run to stop. Response: `202` `{ "id": "..." }`. The run then ends with status `cancelled`. For a `finalizing` run, this stops its hooks, and the run keeps the status its nodes ended with.
 
 Errors: `404` for an unknown run, `409` if it has already finished.
 
@@ -584,7 +584,7 @@ Errors: `404` for an unknown run, `409` if it has already finished.
 
 Deletes a finished run, its log and every saved prompt whose `workflow_run_id` metadata names it. Response: `204`.
 
-Errors: `404` for an unknown run, `409` if it is still running.
+Errors: `404` for an unknown run, `409` if it is still running or finalizing.
 
 ---
 
@@ -598,7 +598,7 @@ Query parameters, all optional:
 
 | Parameter | Meaning |
 | --- | --- |
-| `status` | `running`, `completed`, `failed` or `aborted`. Repeat it to match any of several. A cancelled workflow run counts as `aborted`. |
+| `status` | `running`, `finalizing`, `completed`, `failed` or `aborted`. Repeat it to match any of several. A cancelled workflow run counts as `aborted`. `running` also matches `finalizing` workflow runs. |
 | `metadata.<key>=<value>` | Only prompts whose `metadata` has this value. Workflow runs have no metadata, so they never match. Repeat it, and every one must match. |
 | `limit` | At most this many tasks. All of them when absent. |
 | `offset` | Skip this many tasks first. `0` when absent. |
@@ -632,7 +632,7 @@ The filters apply to top-level tasks only: a matching workflow run lists all of 
 }
 ```
 
-- `kind` is `workflow_run` or `prompt`. `status` is `running`, `completed`, `failed` or `aborted`.
+- `kind` is `workflow_run` or `prompt`. `status` is `running`, `finalizing` (a workflow run whose hooks are running), `completed`, `failed` or `aborted`.
 - `title` is the workflow's name for a workflow run, or `null` if the run predates names being recorded. For a prompt, it is its title, or else its prompt text.
 - `finished_at` is `null` while the task runs. `children` are oldest first.
 - `total` counts every top-level task that matches, so `ceil(total / limit)` is the number of pages. Tasks start and finish between requests, so a page's contents can shift.
@@ -712,6 +712,6 @@ These need no API token or session.
 | --- | --- |
 | `GET /api/healthy/live` | `{ "status": "healthy" }` |
 | `GET /api/embed/prompts/:id` | `{ "status", "title", "meta", "started_at", "finished_at" }` for a prompt. `status` is `running`, `completed`, `failed` or `aborted`. `title` falls back to the prompt text. `meta` is `[harness, model]`. |
-| `GET /api/embed/workflow-runs/:id` | The same shape for a workflow run. `title` is the workflow name. `meta` is `["<n> running"]` while the run is going, otherwise `[]`. |
+| `GET /api/embed/workflow-runs/:id` | The same shape for a workflow run. `title` is the workflow name. `meta` is `["<n> running"]` while the run is going or finalizing, otherwise `[]`. `status` may also be `finalizing`. |
 
 The embed endpoints back the `/embed/...` status pages. They reveal a title and a status to anyone who has the id.

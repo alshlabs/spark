@@ -11,7 +11,7 @@ import { formatDuration } from "../components/run-steps.tsx";
 import { StatusBadge } from "../components/status-badge.tsx";
 
 type Strip = {
-  status: RunStatus | "running";
+  status: RunStatus | "running" | "finalizing";
   title: string;
   meta: string[];
   startedAt: number;
@@ -80,7 +80,9 @@ function EmbedStrip({
           if (stopped) return;
           setStrip(next);
           setError(undefined);
-          if (next.status === "running") pollLater();
+          if (next.status === "running" || next.status === "finalizing") {
+            pollLater();
+          }
         })
         .catch((e: Error) => {
           if (stopped) return;
@@ -94,7 +96,7 @@ function EmbedStrip({
     };
   }, [href]);
 
-  const running = strip?.status === "running";
+  const running = strip?.status === "running" || strip?.status === "finalizing";
   useEffect(() => {
     if (!running) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);

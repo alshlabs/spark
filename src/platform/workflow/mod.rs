@@ -26,6 +26,8 @@ use crate::platform::repository::LogLevel;
 use crate::platform::repository::RepositoryError;
 use crate::platform::workflow_files;
 use crate::platform::workflow_files::AGENT_HARNESS;
+use crate::platform::workflow_files::HOOK_ON_ERROR;
+use crate::platform::workflow_files::HOOK_ON_FINISH;
 use crate::platform::workflow_files::TEXT;
 use crate::platform::workflow_files::TEXT_HANDLEBARS;
 use crate::platform::workflow_files::TRIGGER_CRON;
@@ -67,6 +69,8 @@ pub struct Plan {
   nodes: BTreeMap<u64, Node>,
   /// The nodes with no linked inputs, which fire once when the run starts.
   seeds: Vec<u64>,
+  /// Whether the plan starts from a hook node, whose scripts may not claim keys or cancel.
+  hook: bool,
 }
 
 #[derive(Debug)]
@@ -284,6 +288,8 @@ pub enum RunError {
   CancelledByNode { node: u64, silent: bool },
   #[error("node {node} refers to `${{{name}}}`, which is not in the workflow env")]
   MissingEnv { node: u64, name: String },
+  #[error("node {node} called session.cancel(), which cannot be used in a hook")]
+  CancelledInHook { node: u64 },
 }
 
 impl RunError {
@@ -299,7 +305,8 @@ impl RunError {
       | Self::TooManyRuns { node }
       | Self::Cancelled { node }
       | Self::CancelledByNode { node, .. }
-      | Self::MissingEnv { node, .. } => *node,
+      | Self::MissingEnv { node, .. }
+      | Self::CancelledInHook { node } => *node,
     }
   }
 }
@@ -312,9 +319,10 @@ struct Shared<H> {
   local: LocalStorage,
   session_storage: SessionStorage,
   host: H,
+  hook: bool,
 }
 
-/// The run the workflow's trigger node `trigger` starts: every node the trigger leads to,
+/// The run the workflow's trigger or hook node `trigger` starts: every node the trigger leads to,
 /// and the nodes feeding those. Nodes with no linked inputs fire when the run starts; the rest fire
 /// as values reach them.
 pub fn plan(
@@ -322,6 +330,7 @@ pub fn plan(
   trigger: u64,
 ) -> Result<Plan, PlanError> {
   let (nodes, needed) = needed(workflow, trigger)?;
+  let hook = nodes.get(&trigger).is_some_and(|node| is_hook(&node.kind));
   check_supported(workflow, &nodes, &needed)?;
   let mut planned = build(&needed, &nodes)?;
   attach(&workflow.links, &needed, &mut planned)?;
@@ -333,11 +342,17 @@ pub fn plan(
   Ok(Plan {
     nodes: planned,
     seeds,
+    hook,
   })
 }
 
+/// Whether nodes of `kind` start runs of their own, so links leaving them belong to those runs.
 fn is_trigger(kind: &str) -> bool {
-  kind == TRIGGER_WEBHOOK || kind == TRIGGER_CRON
+  kind == TRIGGER_WEBHOOK || kind == TRIGGER_CRON || is_hook(kind)
+}
+
+fn is_hook(kind: &str) -> bool {
+  kind == HOOK_ON_FINISH || kind == HOOK_ON_ERROR
 }
 
 /// The workflow's nodes by id, and the nodes `trigger` leads to together with the nodes feeding
@@ -449,7 +464,7 @@ fn build(
       return Err(PlanError::UnknownNode(*id));
     };
     let kind = match node.kind.as_str() {
-      TRIGGER_WEBHOOK | TRIGGER_CRON => Kind::Event,
+      TRIGGER_WEBHOOK | TRIGGER_CRON | HOOK_ON_FINISH | HOOK_ON_ERROR => Kind::Event,
       TEXT_HANDLEBARS => Kind::Template(text(node, "text")?.unwrap_or_default()),
       DEBUG_LOG => Kind::Log,
       TYPESCRIPT_SIMPLE => Kind::TypeScript(text(node, "text")?.unwrap_or_default()),
@@ -586,17 +601,20 @@ impl Plan {
 
   /// Runs the workflow for `event` until no node is running, until a node fails, or until `cancel`
   /// fires before the next node starts. TypeScript nodes share the workflow's `local` storage and
-  /// a session storage that ends with the run, and read `env`, which their shell commands also get. Each
+  /// `session_storage`, which a run passes on to its hooks, and read `env`, which their shell commands also get. Each
   /// TypeScript node may use `heap_limit` bytes of memory. Logs go through `host` as nodes finish. Nodes run one
   /// at a time, in the order they become ready, so none is running once this returns. A node that
   /// is already running is not interrupted. A script calling `session.cancel()` fires `cancel` and
-  /// ends the run.
+  /// ends the run. In a hook plan, `session.cancel()` fails the node and `spark.concurrency.claim`
+  /// throws.
+  #[allow(clippy::too_many_arguments)]
   pub async fn run<H: Host>(
     self,
     event: serde_json::Value,
     env: Arc<serde_json::Map<String, serde_json::Value>>,
     heap_limit: usize,
     local: LocalStorage,
+    session_storage: SessionStorage,
     host: H,
     cancel: CancellationToken,
   ) -> Result<(), RunError> {
@@ -605,8 +623,9 @@ impl Plan {
       env,
       heap_limit,
       local,
-      session_storage: SessionStorage::default(),
+      session_storage,
       host,
+      hook: self.hook,
     });
     let nodes = &self.nodes;
     let mut waiting = BTreeMap::<(u64, &str), VecDeque<serde_json::Value>>::new();
@@ -916,6 +935,7 @@ struct Console<H> {
   env: Arc<serde_json::Map<String, serde_json::Value>>,
   local: LocalStorage,
   session_storage: SessionStorage,
+  hook: bool,
 }
 
 impl<H> Console<H> {
@@ -1034,8 +1054,12 @@ impl<H: Host> QuickjsBindings for Console<H> {
   async fn claim_concurrency_key(
     &self,
     key: String,
-  ) {
+  ) -> Result<(), String> {
+    if self.hook {
+      return Err("spark.concurrency.claim() cannot be used in a hook".to_owned());
+    }
     self.host.claim_concurrency_key(&key).await;
+    Ok(())
   }
 
   fn workflow_env_get(
@@ -1085,6 +1109,7 @@ async fn typescript<H: Host>(
     env: Arc::clone(&shared.env),
     local: shared.local.clone(),
     session_storage: shared.session_storage.clone(),
+    hook: shared.hook,
   };
   let name = format!("node-{node}.ts");
   let value = quickjs::execute(
@@ -1103,6 +1128,7 @@ async fn typescript<H: Host>(
   match value {
     Ok(value) => Ok(Some(value)),
     Err(QuickJsError::Skipped) => Ok(None),
+    Err(QuickJsError::Cancelled { .. }) if shared.hook => Err(RunError::CancelledInHook { node }),
     Err(QuickJsError::Cancelled { silent }) => Err(RunError::CancelledByNode { node, silent }),
     Err(source) => Err(RunError::TypeScript { node, source }),
   }

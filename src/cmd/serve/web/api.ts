@@ -222,7 +222,8 @@ export type TaskSummary = {
   id: string;
   kind: "workflow_run" | "prompt";
   title: string | null;
-  status: RunStatus | "running";
+  /** `finalizing` while a workflow run's hooks run. */
+  status: RunStatus | "running" | "finalizing";
   started_at: number;
   finished_at: number | null;
   children: TaskSummary[];
@@ -454,7 +455,8 @@ export type WorkflowRun = {
   workflow_name: string | null;
   /** Set by the run's `session.setTitle`; shown in place of `workflow_name`. */
   title: string | null;
-  status: "running" | "completed" | "failed" | "cancelled";
+  /** `finalizing` while the run's hooks run, after its other nodes have stopped. */
+  status: "running" | "finalizing" | "completed" | "failed" | "cancelled";
   started_at: number;
   finished_at: number | null;
   /** Nodes whose prompts or model API calls are running. */
@@ -574,7 +576,7 @@ export async function deleteUser(id: string): Promise<void> {
 
 /** What the public embed of a prompt or workflow run shows. */
 export type Embed = {
-  status: RunStatus | "running" | "cancelled";
+  status: RunStatus | "running" | "finalizing" | "cancelled";
   title: string;
   meta: (string | null)[];
   started_at: number;

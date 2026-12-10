@@ -4,7 +4,7 @@ import type { RunStatus } from "../api.ts";
 import { formatDuration } from "./run-steps.tsx";
 
 /** Where a task is: waiting, running, or how it ended. */
-export type TaskState = "todo" | "running" | RunStatus;
+export type TaskState = "todo" | "running" | "finalizing" | RunStatus;
 
 export type Task = {
   id: string;
@@ -72,7 +72,8 @@ function TaskItem({
   onSelect: (id: string, checked: boolean) => void;
 }) {
   const [toggled, setOpen] = useState<boolean>();
-  const open = toggled ?? task.state === "running";
+  const open =
+    toggled ?? (task.state === "running" || task.state === "finalizing");
   const children = task.children ?? [];
   return (
     <li>

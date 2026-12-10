@@ -7,9 +7,9 @@ use crate::platform::repository::TaskStatus;
 /// A top-level task is a workflow run, with the prompts it started as its children, or a prompt
 /// that no saved workflow run started.
 ///
-/// Query parameters: `status` (`running`, `completed`, `failed` or `aborted`), where repeats mean
-/// any of them; `metadata.<key>=<value>`, where repeats must all match; `limit`, all if absent;
-/// and `offset`, 0 if absent. The filters apply to top-level tasks only.
+/// Query parameters: `status` (`running`, `finalizing`, `completed`, `failed` or `aborted`, where
+/// `running` also matches `finalizing`), where repeats mean any of them; `metadata.<key>=<value>`,
+/// where repeats must all match; `limit`, all if absent; and `offset`, 0 if absent. The filters apply to top-level tasks only.
 pub async fn api_tasks_get(
   req: uhttp::Request,
   res: uhttp::Response,
@@ -31,6 +31,7 @@ pub async fn api_tasks_get(
     match name.as_str() {
       "status" => statuses.push(match value.as_str() {
         "running" => TaskStatus::Running,
+        "finalizing" => TaskStatus::Finalizing,
         "completed" => TaskStatus::Completed,
         "failed" => TaskStatus::Failed,
         "aborted" => TaskStatus::Aborted,

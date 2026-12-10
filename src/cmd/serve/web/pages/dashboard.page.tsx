@@ -152,7 +152,9 @@ export function DashboardPage() {
   const tasks = filter && list ? list.tasks.map(toTask) : undefined;
   const chosen =
     filter && list ? list.tasks.filter((task) => selected.has(task.id)) : [];
-  const running = chosen.filter((task) => task.status === "running");
+  const running = chosen.filter(
+    (task) => task.status === "running" || task.status === "finalizing",
+  );
 
   function select(id: string, checked: boolean) {
     const next = new Set(selected);

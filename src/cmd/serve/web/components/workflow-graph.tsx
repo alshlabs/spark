@@ -72,6 +72,26 @@ class CronTriggerNode extends TriggerNode {
   }
 }
 
+class OnFinishHookNode extends LGraphNode {
+  static override title = "Hook (On Finish)";
+
+  constructor(title = OnFinishHookNode.title) {
+    super(title);
+    this.addOutput("event", "json");
+    this.setSize([200, this.size[1]]);
+  }
+}
+
+class OnErrorHookNode extends LGraphNode {
+  static override title = "Hook (On Error)";
+
+  constructor(title = OnErrorHookNode.title) {
+    super(title);
+    this.addOutput("event", "json");
+    this.setSize([200, this.size[1]]);
+  }
+}
+
 // Filled in place once the graph mounts, so combos already holding these arrays see the update
 let harnesses: Harness[] = [];
 const harnessNames: string[] = [];
@@ -844,6 +864,8 @@ class LoopNode extends LGraphNode {
 const NODE_TYPES = {
   trigger_webhook: "Triggers/Webhook",
   trigger_cron: "Triggers/Cron",
+  hook_on_finish: "Hooks/OnFinish",
+  hook_on_error: "Hooks/OnError",
   text: "Inputs/Text",
   typescript_simple: "Processing/TypeScript (Simple)",
   typescript: "Processing/TypeScript",
@@ -860,6 +882,8 @@ const SAVED_TYPES = new Map(
 
 LiteGraph.registerNodeType(NODE_TYPES.trigger_webhook, WebhookTriggerNode);
 LiteGraph.registerNodeType(NODE_TYPES.trigger_cron, CronTriggerNode);
+LiteGraph.registerNodeType(NODE_TYPES.hook_on_finish, OnFinishHookNode);
+LiteGraph.registerNodeType(NODE_TYPES.hook_on_error, OnErrorHookNode);
 LiteGraph.registerNodeType(NODE_TYPES.text, TextNode);
 LiteGraph.registerNodeType(NODE_TYPES.typescript_simple, TypeScriptSimpleNode);
 LiteGraph.registerNodeType(NODE_TYPES.typescript, TypeScriptNode);

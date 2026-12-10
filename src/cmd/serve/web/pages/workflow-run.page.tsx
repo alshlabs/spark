@@ -68,9 +68,9 @@ function WorkflowRunView({ id }: { id: string }) {
         logs: [...(previous?.logs ?? []), ...polled.logs],
         ranNodes: polled.ran_nodes,
       }));
-      setActive(
-        polled.status === "running" ? new Set(polled.running_nodes) : undefined,
-      );
+      const live =
+        polled.status === "running" || polled.status === "finalizing";
+      setActive(live ? new Set(polled.running_nodes) : undefined);
       const name = polled.title ?? polled.workflow_name;
       if (name !== null) setName(name);
       if (first) {
@@ -93,7 +93,7 @@ function WorkflowRunView({ id }: { id: string }) {
           }
         }
       }
-      if (polled.status === "running") {
+      if (live) {
         timer = setTimeout(
           () =>
             whenVisible().then(() => {
@@ -135,6 +135,7 @@ function WorkflowRunView({ id }: { id: string }) {
   }
 
   const status = run?.status;
+  const live = status === "running" || status === "finalizing";
 
   return (
     <>
@@ -143,7 +144,7 @@ function WorkflowRunView({ id }: { id: string }) {
           {status && (
             <StatusBadge status={status === "cancelled" ? "aborted" : status} />
           )}
-          {status === "running" && (
+          {live && (
             <button
               class="button danger write-only"
               type="button"
@@ -153,7 +154,7 @@ function WorkflowRunView({ id }: { id: string }) {
               {cancelling ? "Cancelling…" : "Cancel"}
             </button>
           )}
-          {status && status !== "running" && (
+          {status && !live && (
             <button
               class="button danger write-only"
               type="button"

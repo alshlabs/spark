@@ -137,9 +137,17 @@ impl QuickjsBindings for Recorder {
   fn claim_concurrency_key(
     &self,
     key: String,
-  ) -> impl Future<Output = ()> + Send {
+  ) -> impl Future<Output = Result<(), String>> + Send {
+    let refused = key == "refused";
     self.claims.lock().push(key);
-    tokio::time::sleep(self.claim_wait)
+    let wait = tokio::time::sleep(self.claim_wait);
+    async move {
+      wait.await;
+      if refused {
+        return Err("claim refused".to_owned());
+      }
+      Ok(())
+    }
   }
 
   fn workflow_env_get(
@@ -224,6 +232,23 @@ async fn cancels_another_workflow_run() {
   )
   .await;
   assert_eq!(output.ok(), Some(json!([true, false])));
+}
+
+#[tokio::test]
+async fn a_refused_claim_throws_its_error() {
+  let code = r#"export default async () => {
+    try { await spark.concurrency.claim("refused"); } catch (error) { return error.message; }
+  }"#;
+  let output = execute(
+    code,
+    "test",
+    &Recorder::default(),
+    &json!(null),
+    None,
+    HEAP_LIMIT,
+  )
+  .await;
+  assert_eq!(output.ok(), Some(json!("claim refused")));
 }
 
 #[tokio::test]

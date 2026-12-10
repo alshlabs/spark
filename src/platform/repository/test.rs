@@ -60,6 +60,7 @@ use super::list_workflow_runs;
 use super::migrate_all;
 use super::open;
 use super::remove_workflow_storage_item;
+use super::set_workflow_run_finalizing;
 use super::set_workflow_run_node_prompt;
 use super::set_workflow_run_title;
 use super::set_workflow_storage_item;
@@ -531,6 +532,12 @@ async fn fails_workflow_runs_interrupted_by_a_restart() {
   insert_workflow_run(&db.pool, "finished", &workflow("a", "triage"))
     .await
     .unwrap();
+  insert_workflow_run(&db.pool, "finalizing", &workflow("a", "triage"))
+    .await
+    .unwrap();
+  set_workflow_run_finalizing(&db.pool, "finalizing")
+    .await
+    .unwrap();
   append_workflow_run_log(
     &db.pool,
     "interrupted",
@@ -560,6 +567,19 @@ async fn fails_workflow_runs_interrupted_by_a_restart() {
           "the server stopped during the run".into()
         ),
       ]
+    )
+  );
+  assert_eq!(
+    run_log(&db.pool, "finalizing", 0).await,
+    (
+      WorkflowRunStatus::Failed,
+      true,
+      vec![(
+        1,
+        None,
+        LogLevel::Error,
+        "the server stopped while finalizing".into()
+      )]
     )
   );
   assert_eq!(
@@ -1210,6 +1230,33 @@ async fn nests_prompts_under_their_workflow_run_and_filters_top_level_tasks_only
     .unwrap();
   assert_eq!(ids(&page), ["orphan"]);
   assert_eq!(page.total, 1);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn lists_finalizing_runs_as_finalizing_under_the_running_filter() {
+  let db = TempDb::open().await;
+  for id in ["finalizing", "done"] {
+    insert_workflow_run(&db.pool, id, &workflow("a", "triage"))
+      .await
+      .unwrap();
+  }
+  set_workflow_run_finalizing(&db.pool, "finalizing")
+    .await
+    .unwrap();
+  finish_workflow_run(&db.pool, "done", WorkflowRunStatus::Completed)
+    .await
+    .unwrap();
+
+  let in_progress = TaskFilter {
+    statuses: &[TaskStatus::Running],
+    metadata: &[],
+  };
+  let page = list_tasks(&db.pool, &in_progress, Vec::new(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(ids(&page), ["finalizing"]);
+  assert_eq!(page.tasks[0].status, TaskStatus::Finalizing);
   db.remove().await;
 }
 

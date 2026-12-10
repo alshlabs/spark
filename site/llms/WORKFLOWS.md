@@ -158,7 +158,7 @@ A run starts from one trigger node. Only these nodes take part:
 - every node reachable downstream from that trigger;
 - every node that feeds into one of those.
 
-Links leaving *other* trigger nodes are ignored, so one workflow can hold several triggers that share nodes. Nodes connected to neither are not part of the run.
+Links leaving *other* trigger nodes, and links leaving hook nodes, are ignored, so one workflow can hold several triggers that share nodes. Nodes connected to neither are not part of the run.
 
 ### Planning
 
@@ -181,7 +181,7 @@ Before any node runs, the server checks the whole run. Any of these problems fai
 - **Fan-out.** One output may link to any number of inputs, and each receives the value.
 - **One link per input.** An input may have at most one link into it, except on a `merge` node.
 - **One node at a time.** Nodes run sequentially, in the order they become ready. There is no parallelism within a run. Separate runs do run concurrently.
-- **Ending.** A run ends when nothing is left to fire. Its status is then `completed`. It ends early on the first error (`failed`) or on cancellation (`cancelled`).
+- **Ending.** A run ends when nothing is left to fire. Its status is then `completed`. It ends early on the first error (`failed`) or on cancellation (`cancelled`). If the workflow has hooks for that outcome, the run is `finalizing` while they run, then takes that status. See [Hooks](#hooks).
 - **Limit.** A run may start at most 1000 node runs. One more fails it, which stops runaway loops.
 
 ### Stopping a branch or a run
@@ -195,6 +195,24 @@ Before any node runs, the server checks the whole run. Any of these problems fai
 | Cancel in the UI, `POST /api/workflow-runs/<id>/cancel` or `spark.cancelWorkflowRun(id)` from another run | The current node finishes, but a running agent task is cancelled. No further node starts. |
 | `?concurrency_key=<key>` on a webhook call | Cancels the running run of the same workflow that has the same key. The new run starts once the old one has stopped. This claims the key `<workflow id>::<key>`, shared with `spark.concurrency.claim`. |
 | `await spark.concurrency.claim(key)` in TypeScript | Cancels the running run, of any workflow, that holds `key`, and resolves once it has stopped. The wait does not count toward the node's 30 s limit. This run then holds `key` until it ends. Keys are server-wide: write `` `${workflow.workflow_id}::${id}` `` to keep one to this workflow. Nodes before the claim can overlap with the old run, so claim in the first node. |
+
+### Hooks
+
+Hook nodes run cleanup once a run's other nodes have stopped. Use them for work that must happen however the run ends, such as deleting a branch or a container the run created.
+
+- `hook_on_finish` fires when the run ends `completed` or `cancelled`, with the event `{}`.
+- `hook_on_error` fires when the run ends `failed`, with the event `{ "message": "<the error>", "node_id": <the node that failed> }`.
+
+How hooks run:
+
+- **What runs.** Each hook is planned like a trigger: the nodes it leads to, and the nodes feeding those. A normal run ignores links leaving hook nodes. If a workflow has several hooks of the firing kind, they run one after another, in the order `workflow.yaml` lists them.
+- **When.** Hooks start once the run's nodes have stopped. They don't run when the run never started a node, for example when it was cancelled while waiting for a concurrency key or its plan was broken. They also don't run after `session.cancel({ silent: true })`.
+- **Without blocking.** Before the hooks start, the run gives up its concurrency keys, so a run that replaced it starts right away.
+- **Status.** The run is `finalizing` while its hooks run. It then ends with the status its nodes ended with.
+- **Shared state.** Hooks see the run's workspace and its `session.storage`. The workspace is deleted after the hooks finish.
+- **Failure.** A hook that fails is logged as an error. It doesn't change the run's status and never fires `hook_on_error`. The remaining hooks still run.
+- **Cancelling.** Cancelling a `finalizing` run, from the UI, the API or `spark.cancelWorkflowRun`, stops its hooks. Claims on concurrency keys can't cancel hooks.
+- **Restrictions.** In a hook, `spark.concurrency.claim()` throws, and `session.cancel()` fails the node.
 
 ### Run workspace
 
@@ -269,6 +287,26 @@ Starts a run each minute its schedule matches.
 - A blank schedule never fires. An invalid schedule is reported on the server's stderr and never fires.
 
 Example: `0 9 * * MON-FRI` runs at 09:00 UTC on weekdays.
+
+### `hook_on_finish`: Hook (On Finish)
+
+Starts the hook run once the run ends `completed` or `cancelled`. See [Hooks](#hooks).
+
+| | |
+| --- | --- |
+| Inputs | none |
+| Outputs | `event`: always `{}` |
+| Fields | none |
+
+### `hook_on_error`: Hook (On Error)
+
+Starts the hook run once the run ends `failed`. See [Hooks](#hooks).
+
+| | |
+| --- | --- |
+| Inputs | none |
+| Outputs | `event`: `{ "message": string, "node_id": number }`, the error and the node that failed |
+| Fields | none |
 
 ### `text`: Text
 
@@ -597,13 +635,13 @@ Only the ECMAScript standard library and the globals below exist. There is no `p
 | `node.skip()` | Ends this node with no output. Throws, and takes effect even if the throw is caught. |
 | `session.workflow_run_id` | The id of this run. |
 | `session.storage` | Key/value store shared by all nodes of **this run**, which ends with the run. |
-| `session.cancel({ silent? })` | Ends the run as cancelled. With `silent: true`, also deletes the run. Throws, and takes effect even if caught. |
+| `session.cancel({ silent? })` | Ends the run as cancelled. With `silent: true`, also deletes the run. Throws, and takes effect even if caught. In a [hook](#hooks), fails the node instead. |
 | `session.setTitle(title)` | Async. Renames this run in the Tasks list and on its page, in place of the workflow's name. Rejects an empty title with a `TypeError`. A later call replaces the title. |
 | `workflow.storage` | Key/value store for **this workflow**, kept across runs in `data.db` (not in git). |
 | `workflow.env` | Read-only `workflows.env` from `config.yml`. |
 | `workflow.workflow_id` | This workflow's id. |
 | `spark.public_url` | `public_url` from `config.yml`, or `null` |
-| `spark.concurrency.claim(key)` | Async. Makes this run the holder of `key`. See [Stopping a branch or a run](#stopping-a-branch-or-a-run). |
+| `spark.concurrency.claim(key)` | Async. Makes this run the holder of `key`. See [Stopping a branch or a run](#stopping-a-branch-or-a-run). Throws in a [hook](#hooks). |
 | `spark.cancelWorkflowRun(id)` | Async. Cancels another running workflow run, of any workflow, as the UI's cancel does. Resolves `true` when it was running, otherwise `false` (also for an agent task's id). Rejects for this node's own run: use `session.cancel()`. |
 
 ### Storage API

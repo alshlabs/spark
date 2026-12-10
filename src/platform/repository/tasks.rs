@@ -15,6 +15,8 @@ use crate::platform::prompt_stream::RunningPrompt;
 #[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
   Running,
+  /// A workflow run whose hooks are running. A filter for `Running` also matches it.
+  Finalizing,
   Completed,
   Failed,
   Aborted,
@@ -235,6 +237,9 @@ fn push_filter(
     let mut statuses = query.separated(", ");
     for status in filter.statuses {
       statuses.push_bind(status_as_str(*status));
+      if *status == TaskStatus::Running {
+        statuses.push_bind(status_as_str(TaskStatus::Finalizing));
+      }
     }
     query.push(")");
   }
@@ -287,6 +292,7 @@ fn task_from_row(row: &SqliteRow) -> Result<Task, RepositoryError> {
   let status: String = row.try_get("status").map_err(RepositoryError::ListTasks)?;
   let status = match status.as_str() {
     "running" => TaskStatus::Running,
+    "finalizing" => TaskStatus::Finalizing,
     "completed" => TaskStatus::Completed,
     "failed" => TaskStatus::Failed,
     "aborted" => TaskStatus::Aborted,
@@ -317,6 +323,7 @@ fn task_from_row(row: &SqliteRow) -> Result<Task, RepositoryError> {
 fn status_as_str(status: TaskStatus) -> &'static str {
   match status {
     TaskStatus::Running => "running",
+    TaskStatus::Finalizing => "finalizing",
     TaskStatus::Completed => "completed",
     TaskStatus::Failed => "failed",
     TaskStatus::Aborted => "aborted",

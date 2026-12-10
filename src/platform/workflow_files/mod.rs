@@ -11,6 +11,10 @@ use std::path::PathBuf;
 pub const TRIGGER_WEBHOOK: &str = "trigger_webhook";
 /// Type of a node that starts a run each minute its `schedule` field matches.
 pub const TRIGGER_CRON: &str = "trigger_cron";
+/// Type of a node that starts a hook run once a run ends `completed` or `cancelled`.
+pub const HOOK_ON_FINISH: &str = "hook_on_finish";
+/// Type of a node that starts a hook run once a run ends `failed`.
+pub const HOOK_ON_ERROR: &str = "hook_on_error";
 /// Type of a node that runs a prompt through an agent harness.
 pub const AGENT_HARNESS: &str = "agent_harness";
 /// Type of a node whose code runs once per input.

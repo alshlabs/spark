@@ -150,7 +150,7 @@ function WorkflowForm({
           logs: [...(previous?.logs ?? []), ...polled.logs],
         }));
         setActiveNodes(new Set(polled.running_nodes));
-        if (polled.status === "running") {
+        if (polled.status === "running" || polled.status === "finalizing") {
           timer = setTimeout(
             () =>
               whenVisible().then(() => {

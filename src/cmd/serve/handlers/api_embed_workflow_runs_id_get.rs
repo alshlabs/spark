@@ -26,7 +26,7 @@ pub async fn api_embed_workflow_runs_id_get(
       .json(serde_json::json!({ "error": format!("unknown workflow run {id}") }));
   };
   let meta = match run.status {
-    WorkflowRunStatus::Running => {
+    WorkflowRunStatus::Running | WorkflowRunStatus::Finalizing => {
       vec![format!(
         "{} running",
         running_nodes(&ctx, &run.id).await?.len()

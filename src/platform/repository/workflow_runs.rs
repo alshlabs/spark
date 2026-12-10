@@ -36,6 +36,9 @@ pub struct WorkflowRunGraph {
 /// it.
 pub enum WorkflowRunStatus {
   Running,
+  /// The run's nodes have stopped and its hooks are running. It ends with the status its nodes
+  /// ended with.
+  Finalizing,
   Completed,
   Failed,
   Cancelled,
@@ -255,6 +258,19 @@ pub async fn finish_workflow_run(
   Ok(())
 }
 
+/// Marks run `id` as finalizing, while its hooks run.
+pub async fn set_workflow_run_finalizing(
+  pool: &SqlitePool,
+  id: &str,
+) -> Result<(), RepositoryError> {
+  sqlx::query("UPDATE workflow_runs SET status = 'finalizing' WHERE id = ?")
+    .bind(id)
+    .execute(pool)
+    .await
+    .map_err(RepositoryError::FinishWorkflowRun)?;
+  Ok(())
+}
+
 /// Sets run `id`'s title, which replaces the workflow's name where the run is listed.
 pub async fn set_workflow_run_title(
   pool: &SqlitePool,
@@ -408,7 +424,7 @@ pub async fn list_workflow_runs(pool: &SqlitePool) -> Result<Vec<WorkflowRun>, R
   Ok(runs)
 }
 
-/// Fails every run still saved as running, adding a line to its log saying why. Their progress is
+/// Fails every run still saved as running or finalizing, adding a line to its log saying why. Their progress is
 /// held in memory, so none of them goes on once the server restarts.
 pub async fn fail_interrupted_workflow_runs(pool: &SqlitePool) -> Result<(), RepositoryError> {
   let mut transaction = pool
@@ -419,9 +435,11 @@ pub async fn fail_interrupted_workflow_runs(pool: &SqlitePool) -> Result<(), Rep
     "INSERT INTO workflow_run_logs (workflow_run_id, seq, node_id, level, value, logged_at)
     SELECT id,
       COALESCE((SELECT MAX(seq) FROM workflow_run_logs WHERE workflow_run_id = workflow_runs.id), 0) + 1,
-      NULL, 'error', '\"the server stopped during the run\"',
+      NULL, 'error',
+      CASE status WHEN 'finalizing' THEN '\"the server stopped while finalizing\"'
+        ELSE '\"the server stopped during the run\"' END,
       CAST(unixepoch('subsec') * 1000 AS INTEGER)
-    FROM workflow_runs WHERE status = 'running'",
+    FROM workflow_runs WHERE status IN ('running', 'finalizing')",
   )
   .execute(&mut *transaction)
   .await
@@ -429,7 +447,7 @@ pub async fn fail_interrupted_workflow_runs(pool: &SqlitePool) -> Result<(), Rep
   sqlx::query(
     "UPDATE workflow_runs
     SET status = 'failed', finished_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-    WHERE status = 'running'",
+    WHERE status IN ('running', 'finalizing')",
   )
   .execute(&mut *transaction)
   .await
@@ -505,6 +523,7 @@ fn level_as_str(level: LogLevel) -> &'static str {
 fn status_as_str(status: WorkflowRunStatus) -> &'static str {
   match status {
     WorkflowRunStatus::Running => "running",
+    WorkflowRunStatus::Finalizing => "finalizing",
     WorkflowRunStatus::Completed => "completed",
     WorkflowRunStatus::Failed => "failed",
     WorkflowRunStatus::Cancelled => "cancelled",
@@ -514,6 +533,7 @@ fn status_as_str(status: WorkflowRunStatus) -> &'static str {
 fn parse_status(status: &str) -> Option<WorkflowRunStatus> {
   match status {
     "running" => Some(WorkflowRunStatus::Running),
+    "finalizing" => Some(WorkflowRunStatus::Finalizing),
     "completed" => Some(WorkflowRunStatus::Completed),
     "failed" => Some(WorkflowRunStatus::Failed),
     "cancelled" => Some(WorkflowRunStatus::Cancelled),

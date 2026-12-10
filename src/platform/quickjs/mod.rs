@@ -117,11 +117,11 @@ pub trait QuickjsBindings: Clone + Send + Sync + 'static {
   ) -> impl Future<Output = bool> + Send;
 
   /// Backs `spark.concurrency.claim`: makes the script's run the holder of `key`, server-wide,
-  /// and returns once the run that held it has stopped.
+  /// and returns once the run that held it has stopped. An error is thrown in the script.
   fn claim_concurrency_key(
     &self,
     key: String,
-  ) -> impl Future<Output = ()> + Send;
+  ) -> impl Future<Output = Result<(), String>> + Send;
 
   /// Backs `workflow.env.getString`, `getInt`, `getFloat` and `getJSON`, which convert the text in
   /// the script. `None` is returned to the script as `null`.

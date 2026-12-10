@@ -34,6 +34,8 @@ use crate::platform::workflow::Log;
 use crate::platform::workflow::ModelApiCall;
 use crate::platform::workflow::RunError;
 use crate::platform::workflow_files;
+use crate::platform::workflow_files::HOOK_ON_ERROR;
+use crate::platform::workflow_files::HOOK_ON_FINISH;
 use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowFilesError;
@@ -580,7 +582,8 @@ fn event(
 /// Waits for the run this one replaced to stop, then plans the workflow from `trigger`, checks every
 /// Agent Harness against the configured harnesses, and runs it until no node is running, a node
 /// fails, or the run is cancelled. Logs what goes wrong, cancels the prompt still going when the run is cancelled, and
-/// finishes the run.
+/// finishes the run. Once its nodes have run, the run gives up its concurrency keys and runs its
+/// hooks while `finalizing`, which a cancel then stops.
 async fn execute(
   ctx: HandlerContext,
   workflow: Workflow,
@@ -652,6 +655,7 @@ async fn execute(
     claims: Arc::default(),
   };
   let workflows = &ctx.config().config.workflows;
+  let session_storage = workflow::SessionStorage::default();
   let result = plan
     .run(
       event,
@@ -659,37 +663,165 @@ async fn execute(
       // Saturating, as a limit too large to count in bytes means no limit.
       workflows.heap_limit.saturating_mul(1024 * 1024),
       workflow::LocalStorage::new(ctx.db.clone(), workflow.id.clone()),
+      session_storage.clone(),
       host.clone(),
       cancel.clone(),
     )
     .await;
-  // Removing a workspace can take minutes, and the run replacing this one need not wait for it.
+  // Hooks and removing the workspace can take minutes, and the run replacing this one need not
+  // wait for them.
   drop(claim);
   host.claims.lock().clear();
-  remove_workspace(&host.workspace).await;
-  let Err(error) = result else {
-    finish(&ctx, &workflow_run_id, WorkflowRunStatus::Completed).await;
-    return;
-  };
-  if let RunError::CancelledByNode { silent: true, .. } = error {
+  let Some((status, hook_kind, hook_event)) =
+    outcome(&ctx, &workflow_run_id, result, &cancel).await
+  else {
+    remove_workspace(&host.workspace).await;
     delete_run(&ctx, &workflow_run_id).await;
     return;
-  }
-  let message = run_error_message(&error);
-  let (level, status) = if cancel.is_cancelled() {
-    (LogLevel::Info, WorkflowRunStatus::Cancelled)
-  } else {
-    (LogLevel::Error, WorkflowRunStatus::Failed)
   };
-  end(
+  run_hooks(
     &ctx,
-    &workflow_run_id,
-    Some(error.node()),
-    level,
-    &message,
-    status,
+    &workflow,
+    hook_kind,
+    &hook_event,
+    &session_storage,
+    &host,
   )
   .await;
+  remove_workspace(&host.workspace).await;
+  finish(&ctx, &workflow_run_id, status).await;
+}
+
+/// Logs how the run ended and returns its status, the kind of hook to run and the hook's event, or
+/// `None` when a node cancelled the run silently.
+async fn outcome(
+  ctx: &HandlerContext,
+  workflow_run_id: &str,
+  result: Result<(), RunError>,
+  cancel: &CancellationToken,
+) -> Option<(WorkflowRunStatus, &'static str, serde_json::Value)> {
+  let error = match result {
+    Ok(()) => {
+      return Some((
+        WorkflowRunStatus::Completed,
+        HOOK_ON_FINISH,
+        serde_json::json!({}),
+      ));
+    }
+    Err(RunError::CancelledByNode { silent: true, .. }) => return None,
+    Err(error) => error,
+  };
+  let message = run_error_message(&error);
+  let (level, status, hook_kind) = if cancel.is_cancelled() {
+    (LogLevel::Info, WorkflowRunStatus::Cancelled, HOOK_ON_FINISH)
+  } else {
+    (LogLevel::Error, WorkflowRunStatus::Failed, HOOK_ON_ERROR)
+  };
+  log(
+    ctx,
+    workflow_run_id,
+    Some(error.node()),
+    level,
+    &message.as_str().into(),
+  )
+  .await;
+  let event = serde_json::json!({ "message": message, "node_id": error.node() });
+  Some((status, hook_kind, event))
+}
+
+/// Runs each node of the workflow of `hook_kind` in turn for `event` while the run is
+/// `finalizing`, sharing the run's `session_storage`, until one is cancelled. A hook that cannot
+/// run or fails is logged and does not change how the run ended.
+async fn run_hooks(
+  ctx: &HandlerContext,
+  workflow: &Workflow,
+  hook_kind: &str,
+  event: &serde_json::Value,
+  session_storage: &workflow::SessionStorage,
+  host: &PromptHost,
+) {
+  let hooks: Vec<u64> = workflow
+    .nodes
+    .iter()
+    .filter(|node| node.kind == hook_kind)
+    .map(|node| node.id)
+    .collect();
+  if hooks.is_empty() {
+    return;
+  }
+  let workflow_run_id = &host.workflow_run_id;
+  if let Err(error) = repository::set_workflow_run_finalizing(&ctx.db, workflow_run_id).await {
+    eprintln!("workflow run {workflow_run_id}: unable to mark as finalizing: {error}");
+  }
+  let hook_cancel = CancellationToken::new();
+  ctx
+    .workflow_runs
+    .lock()
+    .insert(workflow_run_id.clone(), hook_cancel.clone());
+  let host = &PromptHost {
+    cancel: hook_cancel,
+    claims: Arc::default(),
+    ..host.clone()
+  };
+  for hook in &hooks {
+    if host.cancel.is_cancelled() {
+      return;
+    }
+    let plan = match workflow::plan(workflow, *hook) {
+      Ok(plan) => plan,
+      Err(error) => {
+        log(
+          ctx,
+          workflow_run_id,
+          Some(*hook),
+          LogLevel::Error,
+          &error.to_string().into(),
+        )
+        .await;
+        continue;
+      }
+    };
+    if let Some((node, error)) =
+      unsupported_node(ctx, &plan, workflow, workflow_run_id, &host.workspace)
+    {
+      log(
+        ctx,
+        workflow_run_id,
+        Some(node),
+        LogLevel::Error,
+        &error.into(),
+      )
+      .await;
+      continue;
+    }
+    let workflows = &ctx.config().config.workflows;
+    let result = plan
+      .run(
+        event.clone(),
+        Arc::clone(&workflows.env),
+        workflows.heap_limit.saturating_mul(1024 * 1024),
+        workflow::LocalStorage::new(ctx.db.clone(), workflow.id.clone()),
+        session_storage.clone(),
+        host.clone(),
+        host.cancel.clone(),
+      )
+      .await;
+    if let Err(error) = result {
+      let level = if host.cancel.is_cancelled() {
+        LogLevel::Info
+      } else {
+        LogLevel::Error
+      };
+      log(
+        ctx,
+        workflow_run_id,
+        Some(error.node()),
+        level,
+        &run_error_message(&error).into(),
+      )
+      .await;
+    }
+  }
 }
 
 /// Deletes a run a node cancelled silently, so it leaves no trace.

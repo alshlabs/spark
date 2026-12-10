@@ -8,8 +8,8 @@ use super::super::QuickjsBindings;
 use super::super::deadline::Deadline;
 use super::throw;
 
-pub(crate) fn storage(
-  js: &Ctx<'_>,
+pub(crate) fn storage<'js>(
+  js: &Ctx<'js>,
   bindings: &impl QuickjsBindings,
   deadline: Option<&Arc<Deadline>>,
 ) -> rquickjs::Result<()> {
@@ -45,12 +45,13 @@ pub(crate) fn storage(
     Function::new(js.clone(), {
       let bindings = bindings.clone();
       let deadline = deadline.cloned();
-      Async(move |key: String| {
+      Async(move |js: Ctx<'js>, key: String| {
         let bindings = bindings.clone();
         let pause = deadline.as_ref().map(Deadline::pause);
         async move {
-          bindings.claim_concurrency_key(key).await;
+          let claimed = bindings.claim_concurrency_key(key).await;
           drop(pause);
+          claimed.map_err(|message| rquickjs::Exception::throw_message(&js, &message))
         }
       })
     })?

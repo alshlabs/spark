@@ -42,7 +42,8 @@
     --dot: var(--muted);
   }
 
-  &.running {
+  &.running,
+  &.finalizing {
     --dot: var(--status-in-progress);
   }
 

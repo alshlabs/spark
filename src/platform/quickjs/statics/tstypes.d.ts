@@ -51,7 +51,7 @@ interface SparkNode {
 interface SparkSession {
   /** The id of this workflow run, e.g. for linking to it. */
   readonly workflow_run_id: string;
-  /** Ends the run as cancelled once this node stops, so no other node runs. Takes effect even if the throw is caught. */
+  /** Ends the run as cancelled once this node stops, so no other node runs. Takes effect even if the throw is caught. In a hook, fails the node instead. */
   cancel(options?: {
     /** Deletes the run and its logs once it ends, leaving no record of it. */
     silent?: boolean;
@@ -75,7 +75,7 @@ interface SparkConcurrency {
    * Makes this run the holder of `key`, which is shared by every workflow: prefix it, e.g. with
    * `workflow.workflow_id`, to keep it to one. The run that held it is cancelled, as
    * `cancelWorkflowRun` does, and the promise resolves once that run has stopped. The run keeps the
-   * key until it ends. Claiming a key the run already holds does nothing.
+   * key until it ends. Claiming a key the run already holds does nothing. Rejects in a hook.
    */
   claim(key: string): Promise<void>;
 }
