@@ -1,9 +1,16 @@
 import { h } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { listTasks, whenVisible } from "../api.ts";
+import {
+  cancelPrompt,
+  cancelWorkflowRun,
+  deletePrompt,
+  deleteWorkflowRun,
+  listTasks,
+  whenVisible,
+} from "../api.ts";
 import type { PromptFilter, TaskSummary } from "../api.ts";
 import { AppLayout, PageHeader } from "../components/app-layout.tsx";
-import { SearchIcon, TasksIcon } from "../components/icons.tsx";
+import { SearchIcon, TasksIcon, XIcon } from "../components/icons.tsx";
 import { TaskList } from "../components/task-list.tsx";
 import type { Task } from "../components/task-list.tsx";
 
@@ -92,6 +99,8 @@ export function DashboardPage() {
   const [list, setList] = useState<{ tasks: TaskSummary[]; total: number }>();
   const [error, setError] = useState<string>();
   const [search, setSearch] = useState(initialSearch);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
   const filter = parseSearch(search);
   const filterKey = JSON.stringify(filter);
 
@@ -141,6 +150,72 @@ export function DashboardPage() {
   }
 
   const tasks = filter && list ? list.tasks.map(toTask) : undefined;
+  const chosen =
+    filter && list ? list.tasks.filter((task) => selected.has(task.id)) : [];
+  const running = chosen.filter((task) => task.status === "running");
+
+  function select(id: string, checked: boolean) {
+    const next = new Set(selected);
+    if (checked) {
+      next.add(id);
+    } else {
+      next.delete(id);
+    }
+    setSelected(next);
+  }
+
+  /** Runs `action` on each of `targets`, then reports the ones that failed. Returns the ids that
+   * succeeded. */
+  async function runOnEach(
+    targets: TaskSummary[],
+    action: (task: TaskSummary) => Promise<void>,
+  ): Promise<Set<string>> {
+    setBusy(true);
+    const results = await Promise.allSettled(targets.map(action));
+    setBusy(false);
+    const done = new Set<string>();
+    const failures: string[] = [];
+    results.forEach((result, i) => {
+      if (result.status === "fulfilled") {
+        done.add(targets[i].id);
+      } else {
+        failures.push((result.reason as Error).message);
+      }
+    });
+    setError(
+      failures.length > 0
+        ? `${failures.length} of ${targets.length} failed: ${failures[0]}`
+        : undefined,
+    );
+    return done;
+  }
+
+  async function stopSelected() {
+    await runOnEach(running, (task) =>
+      task.kind === "workflow_run"
+        ? cancelWorkflowRun(task.id)
+        : cancelPrompt(task.id),
+    );
+  }
+
+  async function deleteSelected() {
+    const count = chosen.length;
+    if (!confirm(`Delete ${count} ${count === 1 ? "task" : "tasks"}?`)) {
+      return;
+    }
+    const deleted = await runOnEach(chosen, (task) =>
+      task.kind === "workflow_run"
+        ? deleteWorkflowRun(task.id)
+        : deletePrompt(task.id),
+    );
+    setSelected(new Set([...selected].filter((id) => !deleted.has(id))));
+    setList(
+      list && {
+        tasks: list.tasks.filter((task) => !deleted.has(task.id)),
+        total: list.total - deleted.size,
+      },
+    );
+  }
 
   return (
     <AppLayout>
@@ -169,7 +244,9 @@ export function DashboardPage() {
             status:aborted and meta:key=value, separated by spaces.
           </p>
         )}
-        {tasks && <TaskList tasks={tasks} />}
+        {tasks && (
+          <TaskList tasks={tasks} selected={selected} onSelect={select} />
+        )}
         {tasks && list && shown !== undefined && list.total > shown && (
           <button
             class="button dashboard-show-more"
@@ -179,6 +256,27 @@ export function DashboardPage() {
           >
             Show more
           </button>
+        )}
+        {chosen.length > 0 && (
+          <div class="bulk-actions write-only" role="toolbar">
+            <span class="bulk-actions-count">{chosen.length} selected</span>
+            <button
+              disabled={busy || running.length === 0}
+              onClick={stopSelected}
+            >
+              Stop{running.length > 0 && ` ${running.length}`}
+            </button>
+            <button class="danger" disabled={busy} onClick={deleteSelected}>
+              Delete
+            </button>
+            <button
+              aria-label="Clear selection"
+              title="Clear selection"
+              onClick={() => setSelected(new Set())}
+            >
+              <XIcon />
+            </button>
+          </div>
         )}
       </div>
     </AppLayout>

@@ -86,9 +86,42 @@
   display: flex;
   align-items: stretch;
 
+  &:hover {
+    background: var(--hover);
+  }
+
+  &.selected {
+    background: var(--selected);
+
+    > .task-row:hover,
+    > .task-toggle:hover {
+      background: none;
+    }
+  }
+
   > .task-row {
     flex: 1;
     min-width: 0;
+  }
+}
+
+.task-check {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding-left: 12px;
+  cursor: pointer;
+
+  input {
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  + .task-row {
+    padding-left: 10px;
   }
 }
 

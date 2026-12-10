@@ -108,9 +108,10 @@ function WorkflowForm({
   const titles = useRef<(id: number) => string | undefined>(undefined);
   const [webhookTriggers, setWebhookTriggers] = useState<WebhookTrigger[]>([]);
   const [cronTriggers, setCronTriggers] = useState<CronTrigger[]>([]);
-  const triggerField = useRef<
-    (id: number, field: { schedule?: string; enabled?: boolean }) => void
-  >(undefined);
+  const triggerField =
+    useRef<
+      (id: number, field: { schedule?: string; enabled?: boolean }) => void
+    >(undefined);
   const [webhookBodies, setWebhookBodies] = useState<Record<number, string>>(
     {},
   );
@@ -416,7 +417,10 @@ function WorkflowForm({
                   />
                   <span>Enabled</span>
                 </label>
-                <label class="workflow-sidebar-label" for={`workflow-cron-${id}`}>
+                <label
+                  class="workflow-sidebar-label"
+                  for={`workflow-cron-${id}`}
+                >
                   Schedule (UTC)
                 </label>
                 <input
@@ -426,7 +430,9 @@ function WorkflowForm({
                   placeholder="*/5 * * * *"
                   value={schedule}
                   onInput={(e) =>
-                    triggerField.current?.(id, { schedule: e.currentTarget.value })
+                    triggerField.current?.(id, {
+                      schedule: e.currentTarget.value,
+                    })
                   }
                 />
                 <button
