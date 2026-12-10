@@ -1125,6 +1125,44 @@ async fn typescript_shares_the_workflow_and_session_storage() {
 }
 
 #[tokio::test]
+async fn typescript_sets_the_title_of_its_run() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      typescript(
+        2,
+        "export default async function() { await session.setTitle('Issue #42') }",
+      ),
+    ]),
+    serde_json::json!([value_link(1, 2, "input")]),
+  );
+  let db = TempDb::open().await;
+  repository::insert_workflow_run(&db.pool, "run-1", &workflow)
+    .await
+    .unwrap();
+  assert!(
+    plan(&workflow, 1)
+      .unwrap()
+      .run(
+        event(),
+        Arc::default(),
+        HEAP_LIMIT,
+        db.local(),
+        FakeHost::default(),
+        CancellationToken::new()
+      )
+      .await
+      .is_ok()
+  );
+  let (run, _, _) = repository::get_workflow_run(&db.pool, "run-1", 0)
+    .await
+    .unwrap()
+    .unwrap();
+  assert_eq!(run.title.as_deref(), Some("Issue #42"));
+  db.remove().await;
+}
+
+#[tokio::test]
 async fn typescript_reads_the_env() {
   let workflow = workflow(
     serde_json::json!([

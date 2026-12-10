@@ -22,6 +22,7 @@ struct Recorder {
   workflow_storage: Arc<Mutex<HashMap<String, String>>>,
   session_storage: Arc<Mutex<HashMap<String, String>>>,
   claims: Arc<Mutex<Vec<String>>>,
+  titles: Arc<Mutex<Vec<String>>>,
   /// The directory relative imports resolve against, and the root they must stay inside.
   imports: Option<(PathBuf, PathBuf)>,
 }
@@ -101,6 +102,14 @@ impl QuickjsBindings for Recorder {
 
   fn storage_session_clear(&self) -> impl Future<Output = Result<(), io::Error>> + Send {
     self.session_storage.lock().clear();
+    ready(Ok(()))
+  }
+
+  fn set_session_title(
+    &self,
+    title: String,
+  ) -> impl Future<Output = Result<(), io::Error>> + Send {
+    self.titles.lock().push(title);
     ready(Ok(()))
   }
 
@@ -516,6 +525,30 @@ async fn sends_storage_session_calls_to_the_bindings() {
     output.ok(),
     Some(json!({ "read": ["1", null], "removed": null, "cleared": null }))
   );
+}
+
+#[tokio::test]
+async fn sends_a_trimmed_session_title_to_the_bindings() {
+  let code = "export default async () => { await session.setTitle('  Issue #42 '); return 1; }";
+  let bindings = Recorder::default();
+  let output = execute(code, "test", &bindings, &json!(null), None, HEAP_LIMIT).await;
+  assert_eq!(output.ok(), Some(json!(1)));
+  assert_eq!(*bindings.titles.lock(), ["Issue #42"]);
+}
+
+#[tokio::test]
+async fn rejects_an_empty_session_title() {
+  let code = r"export default async () => {
+    try {
+      await session.setTitle('   ');
+    } catch (error) {
+      return error instanceof TypeError;
+    }
+  }";
+  let bindings = Recorder::default();
+  let output = execute(code, "test", &bindings, &json!(null), None, HEAP_LIMIT).await;
+  assert_eq!(output.ok(), Some(json!(true)));
+  assert!(bindings.titles.lock().is_empty());
 }
 
 #[tokio::test]

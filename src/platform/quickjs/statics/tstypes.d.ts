@@ -56,6 +56,8 @@ interface SparkSession {
     /** Deletes the run and its logs once it ends, leaving no record of it. */
     silent?: boolean;
   }): never;
+  /** Renames this run where it is listed and shown, in place of the workflow's name. Rejects an empty title. */
+  setTitle(title: string): Promise<void>;
   /** Kept for the duration of one workflow run. */
   storage: SparkStore;
 }

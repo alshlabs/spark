@@ -83,6 +83,7 @@ cloned into each function bound into the script's globals, so it must be
 | `storage_session_set_item` | `await session.storage.setString(key, value)`, `setInt`, `setFloat` and `setJSON`, with the value as text. |
 | `storage_session_remove_item` | `await session.storage.removeItem(key)`. |
 | `storage_session_clear` | `await session.storage.clear()`. |
+| `set_session_title` | `await session.setTitle(title)`, with the title trimmed and not empty. |
 | `workflow_run_id` | `session.workflow_run_id`, read once when the script starts. |
 | `workflow_id` | `workflow.workflow_id`, read once when the script starts. |
 | `public_url` | `spark.public_url`, read once when the script starts; `None` becomes `null`. |
@@ -176,6 +177,7 @@ QuickJS provides the ECMAScript standard library. On top of it, scripts get:
 | `console.error`, `console.warn`   | Same, sent to `QuickjsBindings::stderr`.                                         |
 | `workflow.storage.getString`, `getInt`, `getFloat`, `getJSON`, `setString`, `setInt`, `setFloat`, `setJSON`, `removeItem`, `clear` | Async: each returns a promise. Sent to the `QuickjsBindings::storage_workflow_*` methods. |
 | `session.workflow_run_id`        | The id of the workflow run the script runs in, from `QuickjsBindings::workflow_run_id`. |
+| `session.setTitle(title)`         | Async. Trims `title`, rejects an empty one with a `TypeError`, and sends the rest to `QuickjsBindings::set_session_title`. |
 | `workflow.workflow_id`            | From `QuickjsBindings::workflow_id`. |
 | `spark.public_url`                | Frozen. From `QuickjsBindings::public_url`. |
 | `spark.concurrency.claim(key)`    | Async. Sent to `QuickjsBindings::claim_concurrency_key`. |

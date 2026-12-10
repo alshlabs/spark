@@ -71,9 +71,10 @@ function WorkflowRunView({ id }: { id: string }) {
       setActive(
         polled.status === "running" ? new Set(polled.running_nodes) : undefined,
       );
+      const name = polled.title ?? polled.workflow_name;
+      if (name !== null) setName(name);
       if (first) {
         first = false;
-        if (polled.workflow_name !== null) setName(polled.workflow_name);
         if (polled.nodes !== null && polled.links !== null) {
           setGraph({ nodes: polled.nodes, links: polled.links });
         } else {
@@ -81,7 +82,7 @@ function WorkflowRunView({ id }: { id: string }) {
             const workflow = await getWorkflow(polled.workflow_id);
             if (stopped) return;
             setGraph({ nodes: workflow.nodes, links: workflow.links });
-            if (polled.workflow_name === null) setName(workflow.name);
+            if (name === null) setName(workflow.name);
           } catch (e) {
             if (stopped) return;
             if (e instanceof NotFoundError) {

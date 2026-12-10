@@ -91,6 +91,12 @@ pub trait QuickjsBindings: Clone + Send + Sync + 'static {
   /// Backs `session.storage.clear`.
   fn storage_session_clear(&self) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
+  /// Backs `session.setTitle`: renames the script's run. The title is trimmed and not empty.
+  fn set_session_title(
+    &self,
+    title: String,
+  ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
   /// Backs `session.workflow_run_id`: the id of the workflow run the script runs in.
   fn workflow_run_id(&self) -> &str;
 

@@ -32,8 +32,8 @@ pub enum TaskKind {
 pub struct Task {
   pub id: String,
   pub kind: TaskKind,
-  /// The workflow's name for a workflow run, if recorded; the title, or else the prompt, for a
-  /// prompt.
+  /// For a workflow run, its title if set, else the workflow's name if recorded; for a prompt, the
+  /// title, or else the prompt.
   pub title: Option<String>,
   pub status: TaskStatus,
   pub started_at: i64,
@@ -60,7 +60,7 @@ pub struct TaskPage {
 
 /// Workflow runs, and prompts whose `workflow_run_id` metadata names no saved workflow run.
 const TOP_LEVEL: &str = "WITH top AS (
-    SELECT id, 1 AS workflow_run, workflow_name AS title,
+    SELECT id, 1 AS workflow_run, COALESCE(title, workflow_name) AS title,
       CASE status WHEN 'cancelled' THEN 'aborted' ELSE status END AS status,
       started_at, finished_at, NULL AS metadata
     FROM workflow_runs

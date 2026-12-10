@@ -598,6 +598,7 @@ Only the ECMAScript standard library and the globals below exist. There is no `p
 | `session.workflow_run_id` | The id of this run. |
 | `session.storage` | Key/value store shared by all nodes of **this run**, which ends with the run. |
 | `session.cancel({ silent? })` | Ends the run as cancelled. With `silent: true`, also deletes the run. Throws, and takes effect even if caught. |
+| `session.setTitle(title)` | Async. Renames this run in the Tasks list and on its page, in place of the workflow's name. Rejects an empty title with a `TypeError`. A later call replaces the title. |
 | `workflow.storage` | Key/value store for **this workflow**, kept across runs in `data.db` (not in git). |
 | `workflow.env` | Read-only `workflows.env` from `config.yml`. |
 | `workflow.workflow_id` | This workflow's id. |

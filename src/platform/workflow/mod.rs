@@ -1005,6 +1005,13 @@ impl<H: Host> QuickjsBindings for Console<H> {
     ready(Ok(()))
   }
 
+  async fn set_session_title(
+    &self,
+    title: String,
+  ) -> Result<(), RepositoryError> {
+    repository::set_workflow_run_title(&self.local.db, self.host.workflow_run_id(), &title).await
+  }
+
   fn workflow_run_id(&self) -> &str {
     self.host.workflow_run_id()
   }

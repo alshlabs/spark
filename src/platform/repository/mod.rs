@@ -69,6 +69,7 @@ pub use workflow_runs::insert_workflow_run;
 pub use workflow_runs::list_workflow_run_nodes;
 pub use workflow_runs::list_workflow_runs;
 pub use workflow_runs::set_workflow_run_node_prompt;
+pub use workflow_runs::set_workflow_run_title;
 pub use workflow_storage::clear_workflow_storage;
 pub use workflow_storage::get_workflow_storage_item;
 pub use workflow_storage::remove_workflow_storage_item;
@@ -140,6 +141,8 @@ pub enum RepositoryError {
   ListWorkflowRunNodes(#[source] sqlx::Error),
   #[error("unable to finish workflow run")]
   FinishWorkflowRun(#[source] sqlx::Error),
+  #[error("unable to set the title of workflow run")]
+  SetWorkflowRunTitle(#[source] sqlx::Error),
   #[error("unable to delete workflow run")]
   DeleteWorkflowRun(#[source] sqlx::Error),
   #[error("unable to delete expired workflow runs")]

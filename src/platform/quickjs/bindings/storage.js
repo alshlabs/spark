@@ -66,6 +66,13 @@
   globalThis.session = {
     workflow_run_id: __session_workflow_run_id__,
     cancel: __session_cancel__,
+    async setTitle(title) {
+      const text = String(title).trim();
+      if (text === "") {
+        throw new TypeError("session.setTitle needs a title that is not empty");
+      }
+      await __session_set_title__(text);
+    },
     storage: store(
       __storage_session_get_item__,
       __storage_session_set_item__,

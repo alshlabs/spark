@@ -38,7 +38,7 @@ pub async fn api_embed_workflow_runs_id_get(
   };
   res.status(200).json(serde_json::json!({
     "status": run.status,
-    "title": run.workflow_name.unwrap_or_else(|| "Workflow".to_owned()),
+    "title": run.title.or(run.workflow_name).unwrap_or_else(|| "Workflow".to_owned()),
     "meta": meta,
     "started_at": run.started_at,
     "finished_at": run.finished_at,

@@ -526,6 +526,7 @@ Response `200`, newest first:
       "id": "b1e0...",
       "workflow_id": "issue-mention-bot",
       "workflow_name": "Issue mention bot",
+      "title": null,
       "status": "completed",
       "started_at": 1764460800000,
       "finished_at": 1764460842000
@@ -534,7 +535,7 @@ Response `200`, newest first:
 }
 ```
 
-`workflow_name` may be `null` on old runs, and `finished_at` is `null` while a run is going. The endpoint takes no query parameters.
+`workflow_name` may be `null` on old runs. `title` is what the run's `session.setTitle` last set, or `null`; the web UI shows it in place of `workflow_name`. and `finished_at` is `null` while a run is going. The endpoint takes no query parameters.
 
 ### `GET /api/workflow-runs/:id`
 
@@ -547,6 +548,7 @@ Query: `after=<seq>` returns only log lines with a higher `seq`. Poll with the l
   "id": "b1e0...",
   "workflow_id": "issue-mention-bot",
   "workflow_name": "Issue mention bot",
+  "title": "Issue #42",
   "status": "running",
   "started_at": 1764460800000,
   "finished_at": null,
@@ -590,7 +592,7 @@ Errors: `404` for an unknown run, `409` if it is still running.
 
 ### `GET /api/tasks`
 
-Lists top-level tasks, newest first, a page at a time. A top-level task is a workflow run, with the prompts it started as its `children`, or a prompt whose `workflow_run_id` metadata names no saved workflow run. This is the list the web UI's Tasks page shows.
+Lists top-level tasks, newest first, a page at a time. A top-level task is a workflow run, with the prompts it started as its `children`, or a prompt whose `workflow_run_id` metadata names no saved workflow run. This is the list the web UI's Tasks page shows. A workflow run's `title` is the title its `session.setTitle` set, or else the workflow's name.
 
 Query parameters, all optional:
 

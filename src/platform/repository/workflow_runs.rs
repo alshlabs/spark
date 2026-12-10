@@ -15,6 +15,8 @@ pub struct WorkflowRun {
   pub workflow_id: String,
   /// `None` for runs saved before the name was recorded.
   pub workflow_name: Option<String>,
+  /// Set by the run's `session.setTitle`; `None` until then.
+  pub title: Option<String>,
   pub status: WorkflowRunStatus,
   pub started_at: i64,
   pub finished_at: Option<i64>,
@@ -77,7 +79,8 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
       finished_at INTEGER,
       workflow_name TEXT,
       nodes TEXT,
-      links TEXT
+      links TEXT,
+      title TEXT
     )",
   )
   .execute(pool)
@@ -252,6 +255,21 @@ pub async fn finish_workflow_run(
   Ok(())
 }
 
+/// Sets run `id`'s title, which replaces the workflow's name where the run is listed.
+pub async fn set_workflow_run_title(
+  pool: &SqlitePool,
+  id: &str,
+  title: &str,
+) -> Result<(), RepositoryError> {
+  sqlx::query("UPDATE workflow_runs SET title = ? WHERE id = ?")
+    .bind(title)
+    .bind(id)
+    .execute(pool)
+    .await
+    .map_err(RepositoryError::SetWorkflowRunTitle)?;
+  Ok(())
+}
+
 /// Deletes run `id`, its log, its nodes and the saved prompt runs whose `workflow_run_id` metadata
 /// names it. Returns the ids of those prompt runs, or `None` if the run was not saved.
 pub async fn delete_workflow_run(
@@ -333,7 +351,7 @@ pub async fn get_workflow_run(
   after_seq: i64,
 ) -> Result<Option<(WorkflowRun, Option<WorkflowRunGraph>, Vec<WorkflowRunLog>)>, RepositoryError> {
   let Some(row) = sqlx::query(
-    "SELECT id, workflow_id, workflow_name, nodes, links, status, started_at, finished_at
+    "SELECT id, workflow_id, workflow_name, title, nodes, links, status, started_at, finished_at
     FROM workflow_runs WHERE id = ?",
   )
   .bind(id)
@@ -377,7 +395,7 @@ pub async fn get_workflow_run(
 /// Every saved workflow run, most recently started first.
 pub async fn list_workflow_runs(pool: &SqlitePool) -> Result<Vec<WorkflowRun>, RepositoryError> {
   let rows = sqlx::query(
-    "SELECT id, workflow_id, workflow_name, status, started_at, finished_at FROM workflow_runs
+    "SELECT id, workflow_id, workflow_name, title, status, started_at, finished_at FROM workflow_runs
     ORDER BY started_at DESC, id",
   )
   .fetch_all(pool)
@@ -435,6 +453,7 @@ fn run_from_row(
     id,
     workflow_id: row.try_get("workflow_id").map_err(query_error)?,
     workflow_name: row.try_get("workflow_name").map_err(query_error)?,
+    title: row.try_get("title").map_err(query_error)?,
     status,
     started_at: row.try_get("started_at").map_err(query_error)?,
     finished_at: row.try_get("finished_at").map_err(query_error)?,

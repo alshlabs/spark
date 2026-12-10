@@ -61,6 +61,7 @@ use super::migrate_all;
 use super::open;
 use super::remove_workflow_storage_item;
 use super::set_workflow_run_node_prompt;
+use super::set_workflow_run_title;
 use super::set_workflow_storage_item;
 use super::update_user;
 use super::verify_password;
@@ -502,6 +503,7 @@ async fn lists_workflow_runs_most_recently_started_first() {
         id: "c".to_owned(),
         workflow_id: "a".to_owned(),
         workflow_name: Some("triage".to_owned()),
+        title: None,
         status: WorkflowRunStatus::Running,
         started_at: 3,
         finished_at: None,
@@ -510,6 +512,7 @@ async fn lists_workflow_runs_most_recently_started_first() {
         id: "a".to_owned(),
         workflow_id: "a".to_owned(),
         workflow_name: Some("triage".to_owned()),
+        title: None,
         status: WorkflowRunStatus::Running,
         started_at: 1,
         finished_at: None,
@@ -1117,6 +1120,31 @@ async fn lists_a_prompt_both_saved_and_running_once() {
   assert_eq!(page.tasks.len(), 1);
   assert_eq!(page.tasks[0].status, TaskStatus::Completed);
   assert_eq!(page.total, 1);
+  db.remove().await;
+}
+
+#[tokio::test]
+async fn titles_a_workflow_run_with_its_title_over_the_workflow_name() {
+  let db = TempDb::open().await;
+  insert_workflow_run(&db.pool, "run", &workflow("a", "triage"))
+    .await
+    .unwrap();
+  let page = list_tasks(&db.pool, &ANY, Vec::new(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(page.tasks[0].title.as_deref(), Some("triage"));
+
+  set_workflow_run_title(&db.pool, "run", "Issue #42")
+    .await
+    .unwrap();
+
+  let page = list_tasks(&db.pool, &ANY, Vec::new(), None, 0)
+    .await
+    .unwrap();
+  assert_eq!(page.tasks[0].title.as_deref(), Some("Issue #42"));
+  let (run, _, _) = get_workflow_run(&db.pool, "run", 0).await.unwrap().unwrap();
+  assert_eq!(run.title.as_deref(), Some("Issue #42"));
+  assert_eq!(run.workflow_name.as_deref(), Some("triage"));
   db.remove().await;
 }
 

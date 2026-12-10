@@ -452,6 +452,8 @@ export type WorkflowRun = {
   id: string;
   workflow_id: string;
   workflow_name: string | null;
+  /** Set by the run's `session.setTitle`; shown in place of `workflow_name`. */
+  title: string | null;
   status: "running" | "completed" | "failed" | "cancelled";
   started_at: number;
   finished_at: number | null;

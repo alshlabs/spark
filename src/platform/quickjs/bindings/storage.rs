@@ -108,6 +108,23 @@ fn storage_session<'js>(
   )?;
 
   globals.set(
+    "__session_set_title__",
+    Function::new(js.clone(), {
+      let bindings = bindings.clone();
+      Async(move |js: Ctx<'js>, title: String| {
+        let bindings = bindings.clone();
+        async move {
+          bindings
+            .set_session_title(title)
+            .await
+            .map_err(|error| throw(&js, &error))
+        }
+      })
+    })?
+    .with_name("__session_set_title__")?,
+  )?;
+
+  globals.set(
     "__storage_session_clear__",
     Function::new(js.clone(), {
       let bindings = bindings.clone();
