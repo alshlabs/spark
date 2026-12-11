@@ -375,7 +375,6 @@ fn needed(
   }
 
   let mut edges_out = BTreeMap::<u64, Vec<u64>>::new();
-  let mut edges_in = BTreeMap::<u64, Vec<u64>>::new();
   for link in &workflow.links {
     for id in [link.from_node, link.to_node] {
       if !nodes.contains_key(&id) {
@@ -386,12 +385,22 @@ fn needed(
       .entry(link.from_node)
       .or_default()
       .push(link.to_node);
-    // Another trigger only fires on its own webhook or schedule
-    if link.from_node != trigger
-      && nodes
-        .get(&link.from_node)
-        .is_some_and(|node| is_trigger(&node.kind))
-    {
+  }
+
+  let started = reachable([trigger], &edges_out);
+  // Another trigger only fires on its own webhook or schedule, so the nodes it alone leads to
+  // never receive their inputs in this run and must not start without them
+  let others = reachable(
+    workflow
+      .nodes
+      .iter()
+      .filter(|node| node.id != trigger && is_trigger(&node.kind))
+      .map(|node| node.id),
+    &edges_out,
+  );
+  let mut edges_in = BTreeMap::<u64, Vec<u64>>::new();
+  for link in &workflow.links {
+    if others.contains(&link.from_node) && !started.contains(&link.from_node) {
       continue;
     }
     edges_in
@@ -399,8 +408,6 @@ fn needed(
       .or_default()
       .push(link.from_node);
   }
-
-  let started = reachable([trigger], &edges_out);
   let needed = reachable(started, &edges_in);
   Ok((nodes, needed))
 }

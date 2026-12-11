@@ -156,9 +156,9 @@ An editor tab that was opened before you changed the files overwrites your chang
 A run starts from one trigger node. Only these nodes take part:
 
 - every node reachable downstream from that trigger;
-- every node that feeds into one of those.
+- every node that feeds into one of those, unless it is downstream of another trigger.
 
-Links leaving *other* trigger nodes, and links leaving hook nodes, are ignored, so one workflow can hold several triggers that share nodes. Nodes connected to neither are not part of the run.
+Links leaving *other* trigger nodes, and links leaving hook nodes, are ignored, so one workflow can hold several triggers that share nodes. For example, with two triggers merged into one Merge node, a filter node between the other trigger and the Merge does not run. Nodes connected to neither are not part of the run.
 
 ### Planning
 
