@@ -9,12 +9,14 @@ use super::RunningPrompt;
 use crate::platform::harness_event::HarnessEvent;
 use crate::platform::harness_event::RecordedEvent;
 
-fn open() -> PromptStream {
+async fn open() -> PromptStream {
   static COUNTER: AtomicU64 = AtomicU64::new(0);
   PromptStream::open(format!(
     "test:prompt_stream:{}",
     COUNTER.fetch_add(1, Ordering::Relaxed)
   ))
+  .await
+  .expect("open")
 }
 
 fn prompt(
@@ -47,7 +49,7 @@ fn event(message: &str) -> RecordedEvent {
 
 #[tokio::test]
 async fn replays_history_then_follows_live_events_until_finished() {
-  let prompts = open();
+  let prompts = open().await;
   prompts.create(&prompt("p", 1)).await.unwrap();
   prompts.append("p", event("a")).await.unwrap();
 
@@ -65,7 +67,7 @@ async fn replays_history_then_follows_live_events_until_finished() {
 
 #[tokio::test]
 async fn a_finished_prompt_is_only_history() {
-  let prompts = open();
+  let prompts = open().await;
   prompts.create(&prompt("p", 1)).await.unwrap();
   prompts.append("p", event("a")).await.unwrap();
   prompts.finish("p").await.unwrap();
@@ -78,12 +80,12 @@ async fn a_finished_prompt_is_only_history() {
 
 #[tokio::test]
 async fn an_unknown_prompt_has_no_subscription() {
-  assert!(open().subscribe("missing").await.unwrap().is_none());
+  assert!(open().await.subscribe("missing").await.unwrap().is_none());
 }
 
 #[tokio::test]
 async fn cancelling_a_running_prompt_signals_its_cancellation() {
-  let prompts = open();
+  let prompts = open().await;
   let mut cancellation = prompts.cancellation("p").await.unwrap();
   prompts.create(&prompt("p", 1)).await.unwrap();
 
@@ -95,7 +97,7 @@ async fn cancelling_a_running_prompt_signals_its_cancellation() {
 
 #[tokio::test]
 async fn only_running_prompts_can_be_cancelled() {
-  let prompts = open();
+  let prompts = open().await;
   assert_eq!(
     prompts.cancel("missing").await.unwrap(),
     CancelOutcome::NotFound
@@ -108,7 +110,7 @@ async fn only_running_prompts_can_be_cancelled() {
 
 #[tokio::test]
 async fn only_finished_prompts_can_be_removed() {
-  let prompts = open();
+  let prompts = open().await;
   assert_eq!(
     prompts.remove("missing").await.unwrap(),
     RemoveOutcome::NotFound
@@ -125,7 +127,7 @@ async fn only_finished_prompts_can_be_removed() {
 
 #[tokio::test]
 async fn lists_prompts_until_they_finish_most_recent_first() {
-  let prompts = open();
+  let prompts = open().await;
   prompts.create(&prompt("a", 1)).await.unwrap();
   prompts.create(&prompt("b", 2)).await.unwrap();
   assert_eq!(
@@ -139,7 +141,7 @@ async fn lists_prompts_until_they_finish_most_recent_first() {
 
 #[tokio::test]
 async fn creating_a_prompt_returns_the_running_prompts_with_its_concurrency_key() {
-  let prompts = open();
+  let prompts = open().await;
   let keyed = |id: &str, key: &str| RunningPrompt {
     concurrency_key: Some(key.to_owned()),
     ..prompt(id, 1)

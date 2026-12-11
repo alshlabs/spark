@@ -11,6 +11,8 @@ use crate::platform::shared_map::SharedMap;
 /// Failure to store or read a prompt's events.
 #[derive(Debug, thiserror::Error)]
 pub enum PromptStreamError {
+  #[error("unable to open the prompt store")]
+  Open(#[source] anyhow::Error),
   #[error("unable to write to the prompt store")]
   Write(#[source] anyhow::Error),
   #[error("unable to read from the prompt store")]
@@ -49,12 +51,16 @@ pub struct PromptStream {
 
 impl PromptStream {
   /// Opens the prompt store called `name` in this process. Handles with the same name share it.
-  pub fn open(name: impl Into<String>) -> Self {
+  pub async fn open(name: impl Into<String>) -> Result<Self, PromptStreamError> {
     let name = name.into();
-    Self {
-      running: SharedMap::open(format!("{name}:running")),
-      map: SharedMap::open(name),
-    }
+    Ok(Self {
+      running: SharedMap::open(format!("{name}:running"))
+        .await
+        .map_err(PromptStreamError::Open)?,
+      map: SharedMap::open(name)
+        .await
+        .map_err(PromptStreamError::Open)?,
+    })
   }
 
   /// Starts `prompt` with no events, replacing any prompt with its id. It is listed by

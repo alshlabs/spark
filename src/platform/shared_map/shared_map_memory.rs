@@ -90,12 +90,12 @@ impl SharedMap {
   /// creates an empty map, and opening one that is already open joins it.
   /// A map lives as long as the handles to it: once the last one is dropped
   /// the entries are gone, and opening the name again starts over.
-  pub fn open(name: impl Into<String>) -> Self {
+  pub async fn open(name: impl Into<String>) -> Result<Self> {
     let name = name.into();
     let mut maps = MAPS.lock();
 
     if let Some(state) = maps.get(&name).and_then(Weak::upgrade) {
-      return Self { state };
+      return Ok(Self { state });
     }
 
     let state = Arc::new(MapState {
@@ -106,7 +106,7 @@ impl SharedMap {
     });
 
     maps.insert(name, Arc::downgrade(&state));
-    Self { state }
+    Ok(Self { state })
   }
 
   /// The name this map is stored under.

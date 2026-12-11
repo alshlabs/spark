@@ -23,8 +23,8 @@ fn unique_name(prefix: &str) -> String {
   format!("test:{prefix}:{n}")
 }
 
-pub(super) fn open(prefix: &str) -> SharedMap {
-  SharedMap::open(unique_name(prefix))
+pub(super) async fn open(prefix: &str) -> SharedMap {
+  SharedMap::open(unique_name(prefix)).await.expect("open")
 }
 
 /// The next message, failing the test rather than hanging if none arrives.
@@ -51,7 +51,7 @@ fn event(seq: u64) -> Event {
 
 #[tokio::test]
 async fn publishes_and_receives() {
-  let map = open("round-trip");
+  let map = open("round-trip").await;
   let mut sub = map.subscribe::<Event>("topic").await.expect("subscribe");
 
   assert_eq!(sub.topic(), "topic");
@@ -64,7 +64,7 @@ async fn publishes_and_receives() {
 
 #[tokio::test]
 async fn fans_out_to_every_subscriber_on_the_topic() {
-  let map = open("fan-out");
+  let map = open("fan-out").await;
 
   let mut one = map.subscribe::<Event>("topic").await.expect("subscribe");
   let mut two = map.subscribe::<Event>("topic").await.expect("subscribe");
@@ -83,8 +83,8 @@ async fn fans_out_to_every_subscriber_on_the_topic() {
 
 #[tokio::test]
 async fn maps_with_different_names_do_not_cross_talk() {
-  let mine = open("namespace-a");
-  let theirs = open("namespace-b");
+  let mine = open("namespace-a").await;
+  let theirs = open("namespace-b").await;
 
   let mut sub = mine.subscribe::<Event>("topic").await.expect("subscribe");
 
@@ -102,8 +102,8 @@ async fn maps_with_different_names_do_not_cross_talk() {
 async fn reaches_subscribers_on_another_handle() {
   // Two handles on one name: the same thing two parts of a service have,
   // standing in for the Redis backend's two connections.
-  let handle_a = open("cross-handle");
-  let handle_b = SharedMap::open(handle_a.name());
+  let handle_a = open("cross-handle").await;
+  let handle_b = SharedMap::open(handle_a.name()).await.expect("open");
 
   let mut sub = handle_b
     .subscribe::<Event>("topic")
@@ -116,7 +116,7 @@ async fn reaches_subscribers_on_another_handle() {
 
 #[tokio::test]
 async fn dropping_the_last_subscriber_unsubscribes() {
-  let map = open("drop");
+  let map = open("drop").await;
 
   let sub = map.subscribe::<Event>("topic").await.expect("subscribe");
   drop(sub);
@@ -135,7 +135,7 @@ async fn dropping_the_last_subscriber_unsubscribes() {
 
 #[tokio::test]
 async fn one_subscriber_dropping_leaves_the_others_listening() {
-  let map = open("drop-one");
+  let map = open("drop-one").await;
 
   let one = map.subscribe::<Event>("topic").await.expect("subscribe");
   let mut two = map.subscribe::<Event>("topic").await.expect("subscribe");
@@ -147,7 +147,7 @@ async fn one_subscriber_dropping_leaves_the_others_listening() {
 
 #[tokio::test]
 async fn a_payload_of_the_wrong_shape_does_not_end_the_feed() {
-  let map = open("bad-payload");
+  let map = open("bad-payload").await;
   let mut sub = map.subscribe::<Event>("topic").await.expect("subscribe");
 
   map.publish("topic", "not an event").await.expect("publish");
@@ -164,7 +164,7 @@ async fn a_payload_of_the_wrong_shape_does_not_end_the_feed() {
 
 #[tokio::test]
 async fn a_publish_after_subscribe_returns_is_always_delivered() {
-  let map = open("ordering");
+  let map = open("ordering").await;
 
   for seq in 0..50 {
     let mut sub = map.subscribe::<Event>("topic").await.expect("subscribe");
@@ -178,7 +178,7 @@ async fn a_publish_after_subscribe_returns_is_always_delivered() {
 
 #[tokio::test]
 async fn the_feed_ends_when_the_map_is_dropped() {
-  let map = open("closed");
+  let map = open("closed").await;
   let mut sub = map.subscribe::<Event>("topic").await.expect("subscribe");
 
   drop(map);
