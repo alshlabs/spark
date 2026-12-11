@@ -2,7 +2,6 @@ use std::collections::VecDeque;
 
 use super::types::ClaudeOutput;
 use super::types::Content;
-use super::types::Delta;
 use super::types::StreamEvent;
 use super::types::ToolResultContent;
 use super::types::UserBlock;
@@ -72,7 +71,7 @@ impl ClaudeEvents {
       ClaudeOutput::StreamEvent {
         event,
         parent_tool_use_id: None,
-      } => self.translate_stream_event(event),
+      } => self.translate_stream_event(&event),
       ClaudeOutput::Assistant {
         message,
         parent_tool_use_id: None,
@@ -140,26 +139,15 @@ impl ClaudeEvents {
 
   fn translate_stream_event(
     &mut self,
-    event: StreamEvent,
+    event: &StreamEvent,
   ) {
     match event {
       StreamEvent::MessageStart => self.pending.push_back(HarnessEvent::MessageStart),
-      StreamEvent::ContentBlockDelta {
-        delta: Delta::Text { text },
-      } => self.pending.push_back(HarnessEvent::TextDelta { text }),
-      StreamEvent::ContentBlockDelta {
-        delta: Delta::Thinking { thinking },
-      } => self
-        .pending
-        .push_back(HarnessEvent::ThinkingDelta { text: thinking }),
       StreamEvent::MessageStop => self.pending.push_back(HarnessEvent::MessageEnd {
         model: self.model.take(),
         content: std::mem::take(&mut self.content),
       }),
-      StreamEvent::ContentBlockDelta {
-        delta: Delta::Other,
-      }
-      | StreamEvent::Other => {}
+      StreamEvent::Other => {}
     }
   }
 }

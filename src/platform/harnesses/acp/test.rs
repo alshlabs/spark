@@ -30,12 +30,6 @@ async fn run(text: &str) -> Vec<HarnessEvent> {
   received
 }
 
-fn text(text: &str) -> HarnessEvent {
-  HarnessEvent::TextDelta {
-    text: text.to_owned(),
-  }
-}
-
 #[tokio::test]
 async fn prompt_translates_session_updates_into_harness_events() {
   assert_eq!(
@@ -43,11 +37,6 @@ async fn prompt_translates_session_updates_into_harness_events() {
     [
       HarnessEvent::RunStart,
       HarnessEvent::MessageStart,
-      HarnessEvent::ThinkingDelta {
-        text: "hmm".to_owned()
-      },
-      text("let me "),
-      text("look"),
       HarnessEvent::MessageEnd {
         model: None,
         content: vec![
@@ -70,7 +59,6 @@ async fn prompt_translates_session_updates_into_harness_events() {
         is_error: false,
       },
       HarnessEvent::MessageStart,
-      text("done"),
       HarnessEvent::MessageEnd {
         model: None,
         content: vec![ContentBlock::Text {

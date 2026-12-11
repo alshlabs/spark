@@ -18,11 +18,11 @@ fn a_recorded_event_is_the_event_with_its_time() {
 #[test]
 fn an_event_saved_without_a_time_has_none() {
   assert_eq!(
-    serde_json::from_str::<RecordedEvent>(r#"{"type":"text_delta","text":"a"}"#).unwrap(),
+    serde_json::from_str::<RecordedEvent>(r#"{"type":"error","message":"a"}"#).unwrap(),
     RecordedEvent {
       at: None,
-      event: HarnessEvent::TextDelta {
-        text: "a".to_owned()
+      event: HarnessEvent::Error {
+        message: "a".to_owned()
       },
     }
   );

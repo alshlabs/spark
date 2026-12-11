@@ -331,8 +331,6 @@ curl -sN http://localhost:8088/api/prompts/$ID
 {"at":1764460800012,"type":"run_start"}
 {"at":1764460800950,"type":"message_start"}
 {"type":"history_live_stream_start"}
-{"at":1764460801010,"type":"text_delta","text":"Here is"}
-{"at":1764460801090,"type":"text_delta","text":" the summary."}
 {"at":1764460801200,"type":"message_end","model":"claude-sonnet-5-5","content":[{"type":"text","text":"Here is the summary."}]}
 {"at":1764460801210,"type":"run_end","status":"completed"}
 ```
@@ -374,7 +372,7 @@ A run always has this shape:
 
 ```
 run_start
-( message_start  (text_delta | thinking_delta)*  message_end
+( message_start  message_end
 | tool_result
 | error )*
 run_end
@@ -392,31 +390,15 @@ The harness started working on the prompt.
 
 ### `message_start`
 
-An assistant message started. The deltas that follow, up to the next `message_end`, belong to it.
+An assistant message started.
 
 ```json
 { "type": "message_start" }
 ```
 
-### `text_delta`
-
-More text of the current message. Append to what you have to show the reply as it is written.
-
-```json
-{ "type": "text_delta", "text": " the summary." }
-```
-
-### `thinking_delta`
-
-More reasoning of the current message.
-
-```json
-{ "type": "thinking_delta", "text": "The user wants…" }
-```
-
 ### `message_end`
 
-The current message is complete. Its `content` is authoritative: replace whatever you built from the deltas with it. Harnesses that do not stream may send `message_end` with no deltas before it.
+The current message is complete, with its whole `content`.
 
 ```json
 {

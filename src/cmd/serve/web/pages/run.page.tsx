@@ -37,17 +37,6 @@ export function RunPage() {
   );
 }
 
-function addEvent(
-  events: RecordedEvent[],
-  event: RecordedEvent,
-): RecordedEvent[] {
-  const last = events.at(-1);
-  if (event.type === "thinking_delta" && last?.type === "thinking_delta") {
-    return [...events.slice(0, -1), { ...last, text: last.text + event.text }];
-  }
-  return [...events, event];
-}
-
 function toolSummary(input: unknown): string {
   const fields =
     input !== null && typeof input === "object"
@@ -97,7 +86,6 @@ function buildRun(events: RecordedEvent[]) {
   let waitStart: number | undefined;
   let waiting: Span | undefined;
   let turnSpan: Span | undefined;
-  let thinking: Step | undefined;
   let status: RunStatus | undefined;
   for (const [index, event] of events.entries()) {
     const at =
@@ -131,18 +119,7 @@ function buildRun(events: RecordedEvent[]) {
         waitStart = undefined;
         messageStart = at;
         break;
-      case "thinking_delta":
-        thinking ??= {
-          key: "live-thinking",
-          at,
-          kind: "thinking",
-          label: "Thinking",
-          summary: "",
-        };
-        thinking.summary += event.text;
-        break;
       case "message_end": {
-        thinking = undefined;
         const kind = event.content.some((block) => block.type === "text")
           ? "text"
           : "tool";
@@ -244,16 +221,12 @@ function buildRun(events: RecordedEvent[]) {
       case "run_end":
         status = event.status;
         break;
-      case "text_delta":
       case "history_live_stream_start":
         break;
     }
     if (turnSpan && at !== undefined) {
       turnSpan.end = at;
     }
-  }
-  if (thinking) {
-    steps.push(thinking);
   }
   return {
     steps,
@@ -292,11 +265,8 @@ function RunView({ id }: { id: string }) {
     streamPromptEvents(
       id,
       (event) => {
-        if (
-          event.type !== "text_delta" &&
-          event.type !== "history_live_stream_start"
-        ) {
-          setEvents((current) => addEvent(current, event));
+        if (event.type !== "history_live_stream_start") {
+          setEvents((current) => [...current, event]);
         }
       },
       controller.signal,

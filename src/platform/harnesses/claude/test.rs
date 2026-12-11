@@ -44,15 +44,6 @@ async fn prompt_translates_claude_output_into_harness_events() {
     [
       HarnessEvent::RunStart,
       HarnessEvent::MessageStart,
-      HarnessEvent::TextDelta {
-        text: "-p --input-format stream-json --output-format stream-json --verbose \
-               --include-partial-messages --model sonnet --effort high --system-prompt be brief \
-               --append-system-prompt and kind --dangerously-skip-permissions|/|/tmp/spark"
-          .to_owned(),
-      },
-      HarnessEvent::ThinkingDelta {
-        text: "hmm".to_owned()
-      },
       HarnessEvent::MessageEnd {
         model: Some("m".to_owned()),
         content: vec![
@@ -60,7 +51,10 @@ async fn prompt_translates_claude_output_into_harness_events() {
             text: "hmm".to_owned()
           },
           ContentBlock::Text {
-            text: "done".to_owned()
+            text: "-p --input-format stream-json --output-format stream-json --verbose \
+               --include-partial-messages --model sonnet --effort high --system-prompt be brief \
+               --append-system-prompt and kind --dangerously-skip-permissions|/|/tmp/spark"
+              .to_owned()
           },
           ContentBlock::ToolCall {
             id: "t1".to_owned(),

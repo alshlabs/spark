@@ -36,11 +36,11 @@ fn prompt(
   }
 }
 
-fn text(text: &str) -> RecordedEvent {
+fn event(message: &str) -> RecordedEvent {
   RecordedEvent {
     at: Some(1),
-    event: HarnessEvent::TextDelta {
-      text: text.to_owned(),
+    event: HarnessEvent::Error {
+      message: message.to_owned(),
     },
   }
 }
@@ -49,16 +49,16 @@ fn text(text: &str) -> RecordedEvent {
 async fn replays_history_then_follows_live_events_until_finished() {
   let prompts = open();
   prompts.create(&prompt("p", 1)).await.unwrap();
-  prompts.append("p", text("a")).await.unwrap();
+  prompts.append("p", event("a")).await.unwrap();
 
   let mut subscription = prompts.subscribe("p").await.unwrap().unwrap();
-  assert_eq!(subscription.history(), [text("a")]);
+  assert_eq!(subscription.history(), [event("a")]);
   assert!(!subscription.is_finished());
 
-  prompts.append("p", text("b")).await.unwrap();
+  prompts.append("p", event("b")).await.unwrap();
   prompts.finish("p").await.unwrap();
 
-  assert_eq!(subscription.next_live().await.unwrap().unwrap(), text("b"));
+  assert_eq!(subscription.next_live().await.unwrap().unwrap(), event("b"));
   assert!(subscription.next_live().await.is_none());
   assert!(subscription.is_finished());
 }
@@ -67,11 +67,11 @@ async fn replays_history_then_follows_live_events_until_finished() {
 async fn a_finished_prompt_is_only_history() {
   let prompts = open();
   prompts.create(&prompt("p", 1)).await.unwrap();
-  prompts.append("p", text("a")).await.unwrap();
+  prompts.append("p", event("a")).await.unwrap();
   prompts.finish("p").await.unwrap();
 
   let mut subscription = prompts.subscribe("p").await.unwrap().unwrap();
-  assert_eq!(subscription.history(), [text("a")]);
+  assert_eq!(subscription.history(), [event("a")]);
   assert!(subscription.is_finished());
   assert!(subscription.next_live().await.is_none());
 }

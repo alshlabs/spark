@@ -1,5 +1,4 @@
 use super::AgentMessage;
-use super::AssistantMessageEvent;
 
 /// A record `pi` writes to stdout. Records nothing in spark reads are `Other`.
 #[derive(serde::Deserialize)]
@@ -15,10 +14,6 @@ pub(crate) enum RpcOutput {
   AgentStart,
   MessageStart {
     message: AgentMessage,
-  },
-  MessageUpdate {
-    #[serde(rename = "assistantMessageEvent")]
-    assistant_message_event: AssistantMessageEvent,
   },
   MessageEnd {
     message: AgentMessage,

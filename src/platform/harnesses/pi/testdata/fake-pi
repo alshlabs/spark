@@ -10,9 +10,9 @@ while read -r line; do
       echo '{"type":"message_start","message":{"role":"user","content":"hi"}}'
       echo '{"type":"message_start","message":{"role":"assistant","content":[]}}'
       echo "not json"
-      printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"%s|%s|%s"}}\n' "$*" "$PWD" "$TMPDIR"
+      echo '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"done"}}'
       echo '{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":"hmm"}}'
-      echo '{"type":"message_end","message":{"role":"assistant","model":"m","stopReason":"toolUse","content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"done"},{"type":"toolCall","id":"t1","name":"bash","arguments":{"command":"ls"}}]}}'
+      printf '{"type":"message_end","message":{"role":"assistant","model":"m","stopReason":"toolUse","content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"%s|%s|%s"},{"type":"toolCall","id":"t1","name":"bash","arguments":{"command":"ls"}}]}}\n' "$*" "$PWD" "$TMPDIR"
       echo '{"type":"tool_execution_start","toolCallId":"t1","toolName":"bash","args":{}}'
       echo '{"type":"message_end","message":{"role":"toolResult","toolCallId":"t1","toolName":"bash","content":[{"type":"text","text":"a.txt"},{"type":"image","data":"","mimeType":"image/png"},{"type":"text","text":"b.txt"}],"isError":false}}'
       echo '{"type":"message_end","message":{"role":"assistant","model":"m","stopReason":"error","errorMessage":"boom","content":[]}}'

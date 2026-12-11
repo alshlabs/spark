@@ -9,13 +9,9 @@ use super::RunStatus;
 pub enum HarnessEvent {
   /// The harness started working on the prompt.
   RunStart,
-  /// An assistant message started. Deltas until the next `message_end` belong to it.
+  /// An assistant message started.
   MessageStart,
-  /// More text of the current assistant message.
-  TextDelta { text: String },
-  /// More reasoning of the current assistant message.
-  ThinkingDelta { text: String },
-  /// The current assistant message is complete. Its content supersedes the deltas.
+  /// The current assistant message is complete.
   MessageEnd {
     model: Option<String>,
     content: Vec<ContentBlock>,

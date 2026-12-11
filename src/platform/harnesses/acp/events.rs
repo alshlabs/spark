@@ -146,14 +146,9 @@ impl AcpEvents {
     match (blocks.last_mut(), thinking) {
       (Some(ContentBlock::Text { text: last }), false)
       | (Some(ContentBlock::Thinking { text: last }), true) => last.push_str(&text),
-      _ if thinking => blocks.push(ContentBlock::Thinking { text: text.clone() }),
-      _ => blocks.push(ContentBlock::Text { text: text.clone() }),
+      _ if thinking => blocks.push(ContentBlock::Thinking { text }),
+      _ => blocks.push(ContentBlock::Text { text }),
     }
-    self.pending.push_back(if thinking {
-      HarnessEvent::ThinkingDelta { text }
-    } else {
-      HarnessEvent::TextDelta { text }
-    });
   }
 
   /// Only finished tool calls produce a result.

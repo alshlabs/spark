@@ -2,7 +2,6 @@ use std::collections::VecDeque;
 
 use super::types::AgentMessage;
 use super::types::AssistantContent;
-use super::types::AssistantMessageEvent;
 use super::types::RpcOutput;
 use super::types::ToolResultContent;
 use crate::platform::harness_event::ContentBlock;
@@ -54,21 +53,6 @@ impl PiEvents {
       RpcOutput::MessageStart {
         message: AgentMessage::Assistant { .. },
       } => self.pending.push_back(HarnessEvent::MessageStart),
-      RpcOutput::MessageUpdate {
-        assistant_message_event,
-      } => match assistant_message_event {
-        AssistantMessageEvent::TextDelta { delta } => {
-          self
-            .pending
-            .push_back(HarnessEvent::TextDelta { text: delta });
-        }
-        AssistantMessageEvent::ThinkingDelta { delta } => {
-          self
-            .pending
-            .push_back(HarnessEvent::ThinkingDelta { text: delta });
-        }
-        AssistantMessageEvent::Other => {}
-      },
       RpcOutput::MessageEnd {
         message:
           AgentMessage::Assistant {

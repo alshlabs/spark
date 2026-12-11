@@ -139,8 +139,6 @@ export type ContentBlock =
 export type HarnessEvent =
   | { type: "run_start" }
   | { type: "message_start" }
-  | { type: "text_delta"; text: string }
-  | { type: "thinking_delta"; text: string }
   | { type: "message_end"; model: string | null; content: ContentBlock[] }
   | {
       type: "tool_result";

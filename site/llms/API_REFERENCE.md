@@ -336,7 +336,7 @@ Every harness's output is translated into these events. Each event has a `type`,
 
 ```
 run_start
-( message_start (text_delta | thinking_delta)* message_end
+( message_start message_end
 | tool_result
 | error )*
 run_end
@@ -347,10 +347,8 @@ Ignore unknown `type` values; new types may be added.
 | `type` | Fields | Meaning |
 | --- | --- | --- |
 | `run_start` | | The harness started working. |
-| `message_start` | | An assistant message started. Deltas up to the next `message_end` belong to it. |
-| `text_delta` | `text` | More reply text. Append it. |
-| `thinking_delta` | `text` | More reasoning. |
-| `message_end` | `model` (string or null), `content` | The message is complete. `content` is authoritative: replace what you built from the deltas. A harness that doesn't stream sends no deltas before it. |
+| `message_start` | | An assistant message started. |
+| `message_end` | `model` (string or null), `content` | The message is complete, with its whole `content`. |
 | `tool_result` | `tool_call_id`, `output` (string), `is_error` (bool) | The output of an earlier `tool_call` with that `id`. |
 | `error` | `message` | The harness reported an error. The run may go on; only `run_end` ends it. |
 | `run_end` | `status` | The run is over: `completed`, `failed` or `aborted`. Always the last event. |
@@ -368,7 +366,6 @@ Ignore unknown `type` values; new types may be added.
 {"at":1764460800012,"type":"run_start"}
 {"at":1764460800950,"type":"message_start"}
 {"type":"history_live_stream_start"}
-{"at":1764460801010,"type":"text_delta","text":"Here is"}
 {"at":1764460801200,"type":"message_end","model":"opus","content":[{"type":"text","text":"Here is the summary."}]}
 {"at":1764460801210,"type":"run_end","status":"completed"}
 ```

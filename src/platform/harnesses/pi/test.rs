@@ -62,14 +62,6 @@ async fn prompt_translates_pi_output_into_harness_events() {
     [
       HarnessEvent::RunStart,
       HarnessEvent::MessageStart,
-      HarnessEvent::TextDelta {
-        text: "--mode rpc --model p/m --thinking high --system-prompt be brief \
-               --append-system-prompt and kind --skill /s/a --skill /s/b --approve|/|/tmp/spark"
-          .to_owned(),
-      },
-      HarnessEvent::ThinkingDelta {
-        text: "hmm".to_owned()
-      },
       HarnessEvent::MessageEnd {
         model: Some("m".to_owned()),
         content: vec![
@@ -77,7 +69,9 @@ async fn prompt_translates_pi_output_into_harness_events() {
             text: "hmm".to_owned()
           },
           ContentBlock::Text {
-            text: "done".to_owned()
+            text: "--mode rpc --model p/m --thinking high --system-prompt be brief \
+               --append-system-prompt and kind --skill /s/a --skill /s/b --approve|/|/tmp/spark"
+              .to_owned()
           },
           ContentBlock::ToolCall {
             id: "t1".to_owned(),
