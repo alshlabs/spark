@@ -1746,7 +1746,7 @@ async fn nodes_another_trigger_leads_into_a_merge_do_not_fire() {
   let host = FakeHost::default();
 
   assert!(run(&workflow, host.clone()).await.is_ok());
-  assert!(logged(&host, 3).is_empty());
+  assert_eq!(logged(&host, 3), Vec::<serde_json::Value>::new());
   assert_eq!(logged(&host, 5), vec![event()]);
 }
 
