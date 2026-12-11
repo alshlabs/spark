@@ -943,6 +943,7 @@ function load(graph: LGraph, content: WorkflowGraphContent) {
     if (saved.name) node.title = saved.name;
     if (saved.color) node.color = saved.color;
     if (saved.bgcolor) node.bgcolor = saved.bgcolor;
+    if (saved.collapsed) node.flags.collapsed = true;
     // Removing a slot reaches for the node's graph, so slots are set once it has one
     graph.add(node);
     if (node instanceof TypeScriptNode) {
@@ -1022,6 +1023,7 @@ function read(graph: LGraph): WorkflowGraphContent {
       size: [node.size[0], node.size[1]],
       color: node.color,
       bgcolor: node.bgcolor,
+      collapsed: node.flags.collapsed || undefined,
       fields,
     });
   }

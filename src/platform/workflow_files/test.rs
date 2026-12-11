@@ -35,6 +35,7 @@ fn node(
     size: None,
     color: None,
     bgcolor: None,
+    collapsed: false,
     fields: serde_json::from_value(fields).unwrap(),
   }
 }
@@ -414,6 +415,7 @@ async fn a_workflow_without_a_meta_file_opens_with_nodes_at_the_origin() {
           size: None,
           color: None,
           bgcolor: None,
+          collapsed: false,
           fields: serde_json::Map::new(),
         },
         WorkflowNode {
@@ -424,6 +426,7 @@ async fn a_workflow_without_a_meta_file_opens_with_nodes_at_the_origin() {
           size: None,
           color: None,
           bgcolor: None,
+          collapsed: false,
           fields: serde_json::from_value(serde_json::json!({ "harness": "claude" })).unwrap(),
         },
       ],
@@ -462,7 +465,7 @@ async fn an_invalid_meta_file_makes_the_workflow_broken() {
 }
 
 #[tokio::test]
-async fn multi_line_fields_sizes_and_colors_round_trip() {
+async fn multi_line_fields_sizes_colors_and_collapsed_round_trip() {
   let dir = temp_dir();
   let id = uuid::Uuid::new_v4().to_string();
   let mut harness = node(
@@ -473,6 +476,7 @@ async fn multi_line_fields_sizes_and_colors_round_trip() {
   harness.size = Some([200.0, 60.0]);
   harness.color = Some("#232".to_owned());
   harness.bgcolor = Some("#353".to_owned());
+  harness.collapsed = true;
   let saved = Workflow {
     id: id.clone(),
     name: "Triage".to_owned(),

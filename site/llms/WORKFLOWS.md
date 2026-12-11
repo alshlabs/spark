@@ -136,6 +136,7 @@ nodes:
 - Each entry needs `x` and `y`.
 - `width` and `height` are optional and must be given together. Without them a node takes its default size.
 - `color` (the title bar) and `bgcolor` (the body) are optional CSS color strings.
+- `collapsed: true` draws the node collapsed to its title. It defaults to `false`.
 - Lay nodes out left to right in the order data flows, about 300–500 px apart.
 
 ### Editor round-trips

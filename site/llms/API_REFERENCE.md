@@ -451,7 +451,7 @@ A workflow is stored as a folder in `$SPARK_HOME/workflows/<id>/`. [WORKFLOWS.md
 How this maps onto the files:
 
 - **Text files:** the code or text of `typescript_simple`, `typescript`, `text_handlebars` and `text` nodes is in `fields.text`. On save it's written to the node's text file.
-- **Layout:** `position`, `size`, `color` and `bgcolor` come from `workflow.meta.yaml`. `position` is required; the others are optional.
+- **Layout:** `position`, `size`, `color`, `bgcolor` and `collapsed` come from `workflow.meta.yaml`. `position` is required; the others are optional.
 - **Unknown keys** in a node or link return `400`. Inside `fields`, anything is accepted.
 - **Responses only:** `webhook_tokens` maps each `trigger_webhook` node id to its token. A token is created the first time it is read. The webhook URL is `<server>/api/webhooks/<token>`.
 

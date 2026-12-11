@@ -68,6 +68,9 @@ pub struct WorkflowNode {
   /// Body color as chosen in the editor.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub bgcolor: Option<String>,
+  /// Whether the node is drawn collapsed to its title.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub collapsed: bool,
   #[serde(default)]
   pub fields: serde_json::Map<String, serde_json::Value>,
 }
@@ -340,6 +343,8 @@ struct NodeLayout {
   color: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   bgcolor: Option<String>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  collapsed: bool,
 }
 
 /// Whether `id` can name a workflow folder: 1 to 64 lowercase ASCII letters, digits or `-`, not
@@ -415,7 +420,7 @@ async fn read(
   };
   let mut nodes = Vec::with_capacity(decoded.nodes.len());
   for node in decoded.nodes {
-    let (position, size, color, bgcolor) = match meta.nodes.remove(&node.id) {
+    let (position, size, color, bgcolor, collapsed) = match meta.nodes.remove(&node.id) {
       Some(layout) => (
         [layout.x, layout.y],
         layout
@@ -424,8 +429,9 @@ async fn read(
           .map(|(width, height)| [width, height]),
         layout.color,
         layout.bgcolor,
+        layout.collapsed,
       ),
-      None => ([0.0, 0.0], None, None, None),
+      None => ([0.0, 0.0], None, None, None, false),
     };
     let mut fields = node.fields;
     if let Some((folder, extension)) = text_file(&node.kind) {
@@ -453,6 +459,7 @@ async fn read(
       size,
       color,
       bgcolor,
+      collapsed,
       fields,
     });
   }
@@ -501,6 +508,7 @@ async fn write(
         height,
         color: node.color.clone(),
         bgcolor: node.bgcolor.clone(),
+        collapsed: node.collapsed,
       },
     );
   }

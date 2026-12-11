@@ -106,6 +106,8 @@ export type WorkflowNode = {
   color?: string;
   /** Body color as chosen in the editor. */
   bgcolor?: string;
+  /** Whether the node is drawn collapsed to its title. */
+  collapsed?: boolean;
   fields: Record<string, unknown>;
 };
 
