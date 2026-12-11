@@ -183,13 +183,13 @@ impl SharedMap {
   /// that gap is what can fail; here they are one critical section.
   ///
   /// ```ignore
-  /// let total: u64 = map.update("hits", |current| current.unwrap_or(0) + 1).await?;
+  /// map.update("hits", |current: Option<u64>| current.unwrap_or(0) + 1).await?;
   /// ```
   pub async fn update<V, F>(
     &self,
     key: &str,
     mut f: F,
-  ) -> Result<V>
+  ) -> Result<()>
   where
     V: Serialize + DeserializeOwned,
     F: FnMut(Option<V>) -> V,
@@ -208,7 +208,7 @@ impl SharedMap {
     let payload = encode(key, &next)?;
     entries.insert(key.to_owned(), payload);
 
-    Ok(next)
+    Ok(())
   }
 
   /// Remove `key`. Returns whether it was there.

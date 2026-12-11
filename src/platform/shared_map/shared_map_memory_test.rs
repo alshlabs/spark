@@ -44,17 +44,20 @@ async fn claims_a_key_for_exactly_one_writer() {
 async fn updates_an_entry_in_place() {
   let map = open("update");
 
-  let first: u64 = map
-    .update("hits", |current| current.unwrap_or(0) + 1)
+  map
+    .update("hits", |current: Option<u64>| current.unwrap_or(0) + 1)
     .await
     .expect("update");
-  assert_eq!(first, 1, "an absent key starts the counter");
+  assert_eq!(
+    map.get::<u64>("hits").await.expect("get"),
+    Some(1),
+    "an absent key starts the counter"
+  );
 
-  let second: u64 = map
-    .update("hits", |current| current.unwrap_or(0) + 1)
+  map
+    .update("hits", |current: Option<u64>| current.unwrap_or(0) + 1)
     .await
     .expect("update");
-  assert_eq!(second, 2);
   assert_eq!(map.get::<u64>("hits").await.expect("get"), Some(2));
 
   map.clear().await.expect("clear");
