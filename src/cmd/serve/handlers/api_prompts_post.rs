@@ -267,11 +267,7 @@ pub(super) async fn start(
   // Created before the harness starts, which can take minutes, so the concurrency key goes to the
   // latest request rather than to whichever harness happens to start last. A cancel sent while the
   // harness starts waits in `cancellation` until recording begins.
-  let cancellation = prompts
-    .cancellation(&id)
-    .await
-    .context("watching for prompt cancellation")?;
-  register_prompt(&prompts, &id, &request, started_at).await?;
+  let cancellation = register_prompt(&prompts, &id, &request, started_at);
 
   let mut skill_dirs = Vec::new();
   let started = async {
@@ -295,12 +291,8 @@ pub(super) async fn start(
     Ok(run) => run,
     Err(error) => {
       cleanup(&workspace, shared, &skill_dirs).await;
-      if let Err(error) = prompts.finish(&id).await {
-        eprintln!("unable to finish prompt {id}: {error:#}");
-      }
-      if let Err(error) = prompts.remove(&id).await {
-        eprintln!("unable to remove prompt {id}: {error:#}");
-      }
+      prompts.finish(&id);
+      prompts.remove(&id);
       return Err(error);
     }
   };
@@ -320,9 +312,7 @@ pub(super) async fn start(
           None
         }
       };
-      if let Err(error) = prompts.finish(&id).await {
-        eprintln!("unable to finish prompt {id}: {error:#}");
-      }
+      prompts.finish(&id);
       cleanup(&workspace, shared, &skill_dirs).await;
       status
     }
@@ -344,13 +334,13 @@ fn prompt_workspace(
 }
 
 /// Stores prompt `id` as running and cancels the running prompts it replaces through its
-/// concurrency key.
-async fn register_prompt(
+/// concurrency key. Returns the cancellation of prompt `id`.
+fn register_prompt(
   prompts: &PromptStream,
   id: &str,
   request: &PromptRequest,
   started_at: i64,
-) -> anyhow::Result<()> {
+) -> PromptCancellation {
   let running = RunningPrompt {
     id: id.to_owned(),
     title: request.title.clone(),
@@ -366,13 +356,11 @@ async fn register_prompt(
     concurrency_key: request.concurrency_key.clone(),
     started_at,
   };
-  let replaced = prompts.create(&running).await.context("storing prompt")?;
+  let (replaced, cancellation) = prompts.create(&running);
   for replaced_id in replaced {
-    if let Err(error) = prompts.cancel(&replaced_id).await {
-      eprintln!("unable to cancel prompt {replaced_id}, replaced by {id}: {error:#}");
-    }
+    prompts.cancel(&replaced_id);
   }
-  Ok(())
+  cancellation
 }
 
 /// Fills the request's system prompt and skill contents, looking up saved ones, then validates the
@@ -630,7 +618,7 @@ async fn record_events(
   prompts: &PromptStream,
   id: &str,
   mut run: HarnessRun,
-  mut cancellation: PromptCancellation,
+  cancellation: PromptCancellation,
 ) -> anyhow::Result<RunStatus> {
   let mut cancel_deadline = None;
   let mut end_status = None;
@@ -663,7 +651,7 @@ async fn record_events(
       HarnessEvent::RunEnd { status } => Some(*status),
       _ => None,
     };
-    record(prompts, id, event).await?;
+    record(prompts, id, event)?;
   }
 
   if let Some(status) = end_status {
@@ -671,24 +659,24 @@ async fn record_events(
   }
   if cancel_deadline.is_none() {
     let message = "harness stopped before finishing the run".to_owned();
-    record(prompts, id, HarnessEvent::Error { message }).await?;
+    record(prompts, id, HarnessEvent::Error { message })?;
   }
   let status = if cancel_deadline.is_some() {
     RunStatus::Aborted
   } else {
     RunStatus::Failed
   };
-  record(prompts, id, HarnessEvent::RunEnd { status }).await?;
+  record(prompts, id, HarnessEvent::RunEnd { status })?;
   Ok(status)
 }
 
-async fn record(
+fn record(
   prompts: &PromptStream,
   id: &str,
   event: HarnessEvent,
 ) -> anyhow::Result<()> {
   let at = Some(unix_millis()?);
-  prompts.append(id, RecordedEvent { at, event }).await?;
+  prompts.append(id, RecordedEvent { at, event });
   Ok(())
 }
 
@@ -704,7 +692,6 @@ async fn save_run(
 ) -> anyhow::Result<()> {
   let subscription = prompts
     .subscribe(id)
-    .await?
     .context("prompt is no longer stored")?;
   repository::insert_prompt_run(
     db,

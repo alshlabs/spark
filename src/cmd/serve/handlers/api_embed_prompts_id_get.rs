@@ -29,7 +29,6 @@ pub async fn api_embed_prompts_id_get(
   }
   if let Some(prompt) = prompts
     .running()
-    .await?
     .into_iter()
     .find(|prompt| prompt.id == *id)
   {

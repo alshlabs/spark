@@ -84,9 +84,7 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     home_dir: Arc::new(home_dir),
     workflows_dir: Arc::new(workflows_dir),
     config: Arc::new(parking_lot::RwLock::new(Arc::new(config))),
-    prompts: PromptStream::open("prompts")
-      .await
-      .context("opening the prompt store")?,
+    prompts: PromptStream::default(),
     db,
     runs: runs.clone(),
     concurrency_keys: ConcurrencyKeys::default(),

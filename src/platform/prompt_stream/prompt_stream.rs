@@ -1,23 +1,15 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::unbounded_channel;
+use tokio_util::sync::CancellationToken;
 
 use super::PromptCancellation;
 use super::PromptSubscription;
 use super::RunningPrompt;
-use super::prompt_record::PromptRecord;
-use super::prompt_record::PromptUpdate;
 use crate::platform::harness_event::RecordedEvent;
-use crate::platform::shared_map::SharedMap;
-
-/// Failure to store or read a prompt's events.
-#[derive(Debug, thiserror::Error)]
-pub enum PromptStreamError {
-  #[error("unable to open the prompt store")]
-  Open(#[source] anyhow::Error),
-  #[error("unable to write to the prompt store")]
-  Write(#[source] anyhow::Error),
-  #[error("unable to read from the prompt store")]
-  Read(#[source] anyhow::Error),
-}
 
 /// What [`PromptStream::cancel`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,224 +30,146 @@ pub enum RemoveOutcome {
   Running,
 }
 
-const RUNNING_KEY: &str = "running";
+struct Prompt {
+  info: RunningPrompt,
+  events: Vec<RecordedEvent>,
+  /// Set once no more events will be added.
+  done: bool,
+  listeners: Vec<UnboundedSender<RecordedEvent>>,
+  cancel: CancellationToken,
+}
 
 /// The events of prompt runs by prompt id, kept so any number of readers can replay a run and then
 /// follow it live. Clones share the same prompts.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct PromptStream {
-  map: SharedMap,
-  /// Holds the [`RunningPrompt`]s by id under [`RUNNING_KEY`], as `map` cannot list its keys.
-  running: SharedMap,
+  prompts: Arc<Mutex<BTreeMap<String, Prompt>>>,
 }
 
 impl PromptStream {
-  /// Opens the prompt store called `name` in this process. Handles with the same name share it.
-  pub async fn open(name: impl Into<String>) -> Result<Self, PromptStreamError> {
-    let name = name.into();
-    Ok(Self {
-      running: SharedMap::open(format!("{name}:running"))
-        .await
-        .map_err(PromptStreamError::Open)?,
-      map: SharedMap::open(name)
-        .await
-        .map_err(PromptStreamError::Open)?,
-    })
-  }
-
   /// Starts `prompt` with no events, replacing any prompt with its id. It is listed by
   /// [`running`](Self::running) until [`finish`](Self::finish).
   ///
   /// Returns the ids of the other running prompts with its concurrency key, for the caller to
-  /// cancel. Claiming the key happens in one update, so of two prompts created with the same key,
-  /// the later one always sees the earlier.
-  pub async fn create(
+  /// cancel, and the cancellation of the new prompt. Claiming the key happens under one lock, so of
+  /// two prompts created with the same key, the later one always sees the earlier.
+  pub fn create(
     &self,
     prompt: &RunningPrompt,
-  ) -> Result<Vec<String>, PromptStreamError> {
-    self
-      .map
-      .insert(&prompt.id, &PromptRecord::default())
-      .await
-      .map_err(PromptStreamError::Write)?;
+  ) -> (Vec<String>, PromptCancellation) {
+    let cancel = CancellationToken::new();
     let mut replaced = Vec::new();
-    self
-      .running
-      .update(
-        RUNNING_KEY,
-        |running: Option<BTreeMap<String, RunningPrompt>>| {
-          let mut running = running.unwrap_or_default();
-          replaced.clear();
-          if let Some(key) = &prompt.concurrency_key {
-            for other in running.values() {
-              if other.id != prompt.id && other.concurrency_key.as_ref() == Some(key) {
-                replaced.push(other.id.clone());
-              }
-            }
-          }
-          running.insert(prompt.id.clone(), prompt.clone());
-          running
-        },
-      )
-      .await
-      .map_err(PromptStreamError::Write)?;
-    Ok(replaced)
+    let mut prompts = self.prompts.lock();
+    if let Some(key) = &prompt.concurrency_key {
+      for (id, other) in prompts.iter() {
+        if !other.done && *id != prompt.id && other.info.concurrency_key.as_ref() == Some(key) {
+          replaced.push(id.clone());
+        }
+      }
+    }
+    prompts.insert(
+      prompt.id.clone(),
+      Prompt {
+        info: prompt.clone(),
+        events: Vec::new(),
+        done: false,
+        listeners: Vec::new(),
+        cancel: cancel.clone(),
+      },
+    );
+    (replaced, PromptCancellation::new(cancel))
   }
 
   /// The prompts created and not yet finished, most recently started first.
-  pub async fn running(&self) -> Result<Vec<RunningPrompt>, PromptStreamError> {
-    let running: Option<BTreeMap<String, RunningPrompt>> = self
-      .running
-      .get(RUNNING_KEY)
-      .await
-      .map_err(PromptStreamError::Read)?;
-    let mut prompts: Vec<RunningPrompt> = running.unwrap_or_default().into_values().collect();
-    prompts.sort_by_key(|p| std::cmp::Reverse(p.started_at));
-    Ok(prompts)
+  pub fn running(&self) -> Vec<RunningPrompt> {
+    let mut running: Vec<RunningPrompt> = self
+      .prompts
+      .lock()
+      .values()
+      .filter(|prompt| !prompt.done)
+      .map(|prompt| prompt.info.clone())
+      .collect();
+    running.sort_by_key(|prompt| std::cmp::Reverse(prompt.started_at));
+    running
   }
 
-  /// Adds `event` to prompt `id` and sends it to its live subscribers.
-  pub async fn append(
+  /// Adds `event` to prompt `id` and sends it to its live subscribers. Does nothing if there is no
+  /// such prompt.
+  pub fn append(
     &self,
     id: &str,
     event: RecordedEvent,
-  ) -> Result<(), PromptStreamError> {
-    let mut seq = 0;
-    self
-      .map
-      .update(id, |record: Option<PromptRecord>| {
-        let mut record = record.unwrap_or_default();
-        seq = record.events.len();
-        record.events.push(event.clone());
-        record
-      })
-      .await
-      .map_err(PromptStreamError::Write)?;
-    self
-      .map
-      .publish(id, &PromptUpdate::Event { seq, event })
-      .await
-      .map_err(PromptStreamError::Write)?;
-    Ok(())
+  ) {
+    let mut prompts = self.prompts.lock();
+    let Some(prompt) = prompts.get_mut(id) else {
+      return;
+    };
+    // A failed send means that subscriber has gone, so it is dropped rather than reported.
+    prompt
+      .listeners
+      .retain(|listener| listener.send(event.clone()).is_ok());
+    prompt.events.push(event);
   }
 
   /// Marks prompt `id` as complete, ending its subscriptions once they have caught up.
-  pub async fn finish(
+  pub fn finish(
     &self,
     id: &str,
-  ) -> Result<(), PromptStreamError> {
-    self
-      .map
-      .update(id, |record: Option<PromptRecord>| {
-        let mut record = record.unwrap_or_default();
-        record.done = true;
-        record
-      })
-      .await
-      .map_err(PromptStreamError::Write)?;
-    self
-      .map
-      .publish(id, &PromptUpdate::Done)
-      .await
-      .map_err(PromptStreamError::Write)?;
-    self
-      .running
-      .update(
-        RUNNING_KEY,
-        |running: Option<BTreeMap<String, RunningPrompt>>| {
-          let mut running = running.unwrap_or_default();
-          running.remove(id);
-          running
-        },
-      )
-      .await
-      .map_err(PromptStreamError::Write)?;
-    Ok(())
+  ) {
+    if let Some(prompt) = self.prompts.lock().get_mut(id) {
+      prompt.done = true;
+      prompt.listeners.clear();
+    }
   }
 
   /// Asks whoever is running prompt `id` to stop it, through its [`PromptCancellation`].
-  pub async fn cancel(
+  pub fn cancel(
     &self,
     id: &str,
-  ) -> Result<CancelOutcome, PromptStreamError> {
-    let record = self
-      .map
-      .get::<PromptRecord>(id)
-      .await
-      .map_err(PromptStreamError::Read)?;
-    match record {
-      None => Ok(CancelOutcome::NotFound),
-      Some(record) if record.done => Ok(CancelOutcome::Finished),
-      Some(_) => {
-        self
-          .map
-          .publish(&cancel_topic(id), &())
-          .await
-          .map_err(PromptStreamError::Write)?;
-        Ok(CancelOutcome::Requested)
+  ) -> CancelOutcome {
+    match self.prompts.lock().get(id) {
+      None => CancelOutcome::NotFound,
+      Some(prompt) if prompt.done => CancelOutcome::Finished,
+      Some(prompt) => {
+        prompt.cancel.cancel();
+        CancelOutcome::Requested
       }
     }
   }
 
   /// Forgets finished prompt `id`. A running prompt is left alone.
-  pub async fn remove(
+  pub fn remove(
     &self,
     id: &str,
-  ) -> Result<RemoveOutcome, PromptStreamError> {
-    let record = self
-      .map
-      .get::<PromptRecord>(id)
-      .await
-      .map_err(PromptStreamError::Read)?;
-    match record {
-      None => Ok(RemoveOutcome::NotFound),
-      Some(record) if !record.done => Ok(RemoveOutcome::Running),
+  ) -> RemoveOutcome {
+    let mut prompts = self.prompts.lock();
+    match prompts.get(id) {
+      None => RemoveOutcome::NotFound,
+      Some(prompt) if !prompt.done => RemoveOutcome::Running,
       Some(_) => {
-        self
-          .map
-          .remove(id)
-          .await
-          .map_err(PromptStreamError::Write)?;
-        Ok(RemoveOutcome::Removed)
+        prompts.remove(id);
+        RemoveOutcome::Removed
       }
     }
   }
 
-  /// Signals when prompt `id` is cancelled. Take it before [`create`](Self::create) so no cancel
-  /// is missed.
-  pub async fn cancellation(
-    &self,
-    id: &str,
-  ) -> Result<PromptCancellation, PromptStreamError> {
-    let requests = self
-      .map
-      .subscribe::<()>(&cancel_topic(id))
-      .await
-      .map_err(PromptStreamError::Read)?;
-    Ok(PromptCancellation::new(requests))
-  }
-
   /// Every event of prompt `id` so far, followed by its live events. `None` if there is no such
   /// prompt.
-  pub async fn subscribe(
+  pub fn subscribe(
     &self,
     id: &str,
-  ) -> Result<Option<PromptSubscription>, PromptStreamError> {
-    // Subscribe before reading the record so no event falls between the two.
-    let updates = self
-      .map
-      .subscribe::<PromptUpdate>(id)
-      .await
-      .map_err(PromptStreamError::Read)?;
-    let record = self
-      .map
-      .get::<PromptRecord>(id)
-      .await
-      .map_err(PromptStreamError::Read)?;
-    Ok(record.map(|record| PromptSubscription::new(record, updates)))
+  ) -> Option<PromptSubscription> {
+    let mut prompts = self.prompts.lock();
+    let prompt = prompts.get_mut(id)?;
+    // A finished prompt keeps no sender, so the subscription's live feed is already closed.
+    let (sender, live) = unbounded_channel();
+    if !prompt.done {
+      prompt.listeners.push(sender);
+    }
+    Some(PromptSubscription::new(
+      prompt.events.clone(),
+      live,
+      prompt.done,
+    ))
   }
-}
-
-fn cancel_topic(id: &str) -> String {
-  format!("{id}/cancel")
 }

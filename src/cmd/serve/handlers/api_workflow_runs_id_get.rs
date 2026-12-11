@@ -82,7 +82,7 @@ pub(super) async fn running_nodes(
   run_id: &str,
 ) -> anyhow::Result<Vec<u64>> {
   let mut running_nodes = Vec::new();
-  for prompt in ctx.prompts.running().await? {
+  for prompt in ctx.prompts.running() {
     let Some(metadata) = prompt.metadata else {
       continue;
     };

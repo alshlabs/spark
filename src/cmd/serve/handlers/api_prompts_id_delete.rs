@@ -25,7 +25,7 @@ pub async fn api_prompts_id_delete(
     }));
   }
 
-  let removed = match prompts.remove(id).await? {
+  let removed = match prompts.remove(id) {
     RemoveOutcome::Running => {
       return res
         .status(409)

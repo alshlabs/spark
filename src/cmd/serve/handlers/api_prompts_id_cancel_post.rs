@@ -17,7 +17,7 @@ pub async fn api_prompts_id_cancel_post(
       .json(serde_json::json!({ "error": "id is not a UUID" }));
   };
 
-  match prompts.cancel(id).await? {
+  match prompts.cancel(id) {
     CancelOutcome::Requested => res.status(202).json(serde_json::json!({ "id": id })),
     CancelOutcome::NotFound => res
       .status(404)

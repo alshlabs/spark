@@ -8,7 +8,6 @@ pub mod prompt_stream;
 #[allow(dead_code, reason = "not wired into a command yet")]
 pub mod quickjs;
 pub mod repository;
-pub mod shared_map;
 pub mod skill;
 pub mod skill_files;
 pub mod system_prompt_files;

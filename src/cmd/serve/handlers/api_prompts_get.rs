@@ -67,7 +67,6 @@ pub async fn api_prompts_get(
   let running: Vec<RunningPrompt> = if any_status || include_running {
     prompts
       .running()
-      .await?
       .into_iter()
       .filter(|prompt| !saved_ids.contains(prompt.id.as_str()) && matches(&prompt.metadata))
       .collect()

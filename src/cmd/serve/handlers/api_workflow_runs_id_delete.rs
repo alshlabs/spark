@@ -33,7 +33,7 @@ pub async fn api_workflow_runs_id_delete(
       .json(serde_json::json!({ "error": format!("unknown workflow run {id}") }));
   };
   for prompt_id in &prompt_ids {
-    prompts.remove(prompt_id).await?;
+    prompts.remove(prompt_id);
   }
   res.status(204).empty()
 }

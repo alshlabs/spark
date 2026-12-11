@@ -23,7 +23,7 @@ pub async fn api_prompts_id_get(
       .json(serde_json::json!({ "error": "id is not a UUID" }));
   };
 
-  let Some(subscription) = prompts.subscribe(id).await? else {
+  let Some(subscription) = prompts.subscribe(id) else {
     let Some(events) = repository::get_prompt_run_events(&db, id).await? else {
       return res
         .status(404)
@@ -70,7 +70,7 @@ async fn stream_events(
   .await?;
 
   while let Some(event) = subscription.next_live().await {
-    write_event(stream, &event?).await?;
+    write_event(stream, &event).await?;
   }
   Ok(())
 }

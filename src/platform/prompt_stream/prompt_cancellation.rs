@@ -1,20 +1,17 @@
-use crate::platform::shared_map::MemorySubscriber;
+use tokio_util::sync::CancellationToken;
 
-/// Cancel requests for one prompt, from
-/// [`PromptStream::cancellation`](super::PromptStream::cancellation).
+/// Cancel requests for one prompt, from [`PromptStream::create`](super::PromptStream::create).
 pub struct PromptCancellation {
-  requests: MemorySubscriber<()>,
+  token: CancellationToken,
 }
 
 impl PromptCancellation {
-  pub(super) fn new(requests: MemorySubscriber<()>) -> Self {
-    Self { requests }
+  pub(super) fn new(token: CancellationToken) -> Self {
+    Self { token }
   }
 
-  /// Resolves once the prompt is cancelled. Never resolves if the prompt store closes first.
-  pub async fn requested(&mut self) {
-    if self.requests.recv().await.is_none() {
-      std::future::pending::<()>().await;
-    }
+  /// Resolves once the prompt is cancelled, including by a cancel sent before this was awaited.
+  pub async fn requested(&self) {
+    self.token.cancelled().await;
   }
 }

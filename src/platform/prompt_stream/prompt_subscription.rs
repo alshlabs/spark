@@ -1,26 +1,25 @@
-use super::PromptStreamError;
-use super::prompt_record::PromptRecord;
-use super::prompt_record::PromptUpdate;
+use tokio::sync::mpsc::UnboundedReceiver;
+
 use crate::platform::harness_event::RecordedEvent;
-use crate::platform::shared_map::MemorySubscriber;
 
 /// A reader of one prompt, from [`PromptStream::subscribe`](super::PromptStream::subscribe): its
 /// history, then its live events.
 pub struct PromptSubscription {
   history: Vec<RecordedEvent>,
-  updates: MemorySubscriber<PromptUpdate>,
+  live: UnboundedReceiver<RecordedEvent>,
   finished: bool,
 }
 
 impl PromptSubscription {
   pub(super) fn new(
-    record: PromptRecord,
-    updates: MemorySubscriber<PromptUpdate>,
+    history: Vec<RecordedEvent>,
+    live: UnboundedReceiver<RecordedEvent>,
+    finished: bool,
   ) -> Self {
     Self {
-      history: record.events,
-      updates,
-      finished: record.done,
+      history,
+      live,
+      finished,
     }
   }
 
@@ -35,22 +34,14 @@ impl PromptSubscription {
   }
 
   /// The next event after the history. `None` once the prompt is complete.
-  pub async fn next_live(&mut self) -> Option<Result<RecordedEvent, PromptStreamError>> {
+  pub async fn next_live(&mut self) -> Option<RecordedEvent> {
     if self.finished {
       return None;
     }
-    while let Some(update) = self.updates.recv().await {
-      match update {
-        // Events published while subscribing are already in the history.
-        Ok(PromptUpdate::Event { seq, .. }) if seq < self.history.len() => {}
-        Ok(PromptUpdate::Event { event, .. }) => return Some(Ok(event)),
-        Ok(PromptUpdate::Done) => {
-          self.finished = true;
-          return None;
-        }
-        Err(error) => return Some(Err(PromptStreamError::Read(error))),
-      }
+    let event = self.live.recv().await;
+    if event.is_none() {
+      self.finished = true;
     }
-    None
+    event
   }
 }

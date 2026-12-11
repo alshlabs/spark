@@ -58,7 +58,7 @@ pub async fn api_tasks_get(
       statuses: &statuses,
       metadata: &metadata,
     },
-    prompts.running().await?,
+    prompts.running(),
     limit,
     offset,
   )

@@ -204,12 +204,7 @@ impl workflow::Host for PromptHost {
     let status = tokio::select! {
       status = &mut finished => status,
       () = self.cancel.cancelled() => {
-        if let Err(error) = self.ctx.prompts.cancel(&started.id).await {
-          eprintln!(
-            "unable to cancel prompt {}, as its run was cancelled: {error:#}",
-            started.id
-          );
-        }
+        self.ctx.prompts.cancel(&started.id);
         finished.await
       }
     };
@@ -840,12 +835,7 @@ async fn delete_run(
     }
   };
   for prompt_id in &prompt_ids {
-    if let Err(error) = ctx.prompts.remove(prompt_id).await {
-      eprintln!(
-        "workflow run {workflow_run_id}: unable to remove prompt {prompt_id} after a silent cancel: {:#}",
-        anyhow::Error::from(error)
-      );
-    }
+    ctx.prompts.remove(prompt_id);
   }
 }
 
