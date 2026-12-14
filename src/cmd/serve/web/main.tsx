@@ -19,6 +19,7 @@ import { UserNewPage, UserPage } from "./pages/user-form.page.tsx";
 import { WorkflowNewPage, WorkflowPage } from "./pages/workflow-form.page.tsx";
 import { WorkflowRunPage } from "./pages/workflow-run.page.tsx";
 import { WorkflowsPage } from "./pages/workflows.page.tsx";
+
 const router = new PreactRouter({
   root: document.getElementById("root"),
 });
@@ -32,9 +33,7 @@ router.path("/skills/:id", ({ mount }) => mount(SkillPage));
 router.path("/system-prompts", ({ mount }) => mount(SystemPromptsPage));
 router.path("/system-prompts/new", ({ mount }) => mount(SystemPromptNewPage));
 router.path("/system-prompts/:id", ({ mount }) => mount(SystemPromptPage));
-router.path("/system-prompts/:id/edit", ({ mount }) =>
-  mount(SystemPromptEditPage),
-);
+router.path("/system-prompts/:id/edit", ({ mount }) => mount(SystemPromptEditPage));
 router.path("/workflows", ({ mount }) => mount(WorkflowsPage));
 router.path("/workflows/new", ({ mount }) => mount(WorkflowNewPage));
 router.path("/workflows/:id", ({ mount }) => mount(WorkflowPage));
