@@ -85,6 +85,18 @@ class DebugTriggerNode extends LGraphNode {
   }
 }
 
+class ProgrammaticTriggerNode extends LGraphNode {
+  static override title = "Trigger (Programmatic)";
+
+  constructor(title = ProgrammaticTriggerNode.title) {
+    super(title);
+    this.addOutput("body", "text,json");
+    this.serialize_widgets = true;
+    this.addWidget("text", "name", "", null);
+    this.setSize([240, this.computeSize()[1]]);
+  }
+}
+
 class OnFinishHookNode extends LGraphNode {
   static override title = "Hook (On Finish)";
 
@@ -873,11 +885,24 @@ class LoopNode extends LGraphNode {
   }
 }
 
+class StartWorkflowNode extends LGraphNode {
+  static override title = "Start Workflow";
+
+  constructor(title = StartWorkflowNode.title) {
+    super(title);
+    this.addInput("body", "text,json");
+    this.serialize_widgets = true;
+    this.addWidget("text", "name", "", null);
+    this.setSize([240, this.computeSize()[1]]);
+  }
+}
+
 // Saved node types, and the litegraph types that are also their place in the add-node menu
 const NODE_TYPES = {
   trigger_webhook: "Triggers/Webhook",
   trigger_cron: "Triggers/Cron",
   trigger_debug: "Triggers/Trigger (Debug)",
+  trigger_programmatic: "Triggers/Trigger (Programmatic)",
   hook_on_finish: "Hooks/OnFinish",
   hook_on_error: "Hooks/OnError",
   text: "Inputs/Text",
@@ -888,6 +913,7 @@ const NODE_TYPES = {
   loop: "Processing/Loop",
   agent_harness: "Agents/Agent Harness",
   model_api: "Agents/Model API",
+  start_workflow: "Workflows/Start Workflow",
   debug_log: "Debug/Log",
 };
 const SAVED_TYPES = new Map(
@@ -897,6 +923,10 @@ const SAVED_TYPES = new Map(
 LiteGraph.registerNodeType(NODE_TYPES.trigger_webhook, WebhookTriggerNode);
 LiteGraph.registerNodeType(NODE_TYPES.trigger_cron, CronTriggerNode);
 LiteGraph.registerNodeType(NODE_TYPES.trigger_debug, DebugTriggerNode);
+LiteGraph.registerNodeType(
+  NODE_TYPES.trigger_programmatic,
+  ProgrammaticTriggerNode,
+);
 LiteGraph.registerNodeType(NODE_TYPES.hook_on_finish, OnFinishHookNode);
 LiteGraph.registerNodeType(NODE_TYPES.hook_on_error, OnErrorHookNode);
 LiteGraph.registerNodeType(NODE_TYPES.text, TextNode);
@@ -907,6 +937,7 @@ LiteGraph.registerNodeType(NODE_TYPES.merge, MergeNode);
 LiteGraph.registerNodeType(NODE_TYPES.loop, LoopNode);
 LiteGraph.registerNodeType(NODE_TYPES.agent_harness, AgentHarnessNode);
 LiteGraph.registerNodeType(NODE_TYPES.model_api, ModelApiNode);
+LiteGraph.registerNodeType(NODE_TYPES.start_workflow, StartWorkflowNode);
 LiteGraph.registerNodeType(NODE_TYPES.debug_log, DebugLogNode);
 
 // Dropping a link on empty space opens a menu to add a node connected to it

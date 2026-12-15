@@ -250,6 +250,56 @@ impl workflow::Host for PromptHost {
     result
   }
 
+  async fn start_workflow(
+    &self,
+    node: u64,
+    name: &str,
+    body: serde_json::Value,
+  ) -> Result<(), String> {
+    let (workflow, trigger) =
+      match workflow_files::find_programmatic_trigger(&self.ctx.workflows_dir, name).await {
+        Ok(Some(found)) => found,
+        Ok(None) => {
+          return Err(format!(
+            "node {node}: no programmatic trigger is named {name:?}"
+          ));
+        }
+        Err(error) => return Err(format!("node {node}: {}", error_chain(&error))),
+      };
+    let id = match start_workflow_run(self.ctx.clone(), workflow, trigger, body, None).await {
+      Ok(Some(id)) => id,
+      Ok(None) => {
+        return Err(format!(
+          "node {node}: {name:?} not started, as the server is shutting down"
+        ));
+      }
+      Err(error) => {
+        return Err(format!(
+          "node {node}: unable to start {name:?}: {}",
+          error_chain(&error)
+        ));
+      }
+    };
+    if let Err(error) =
+      repository::set_workflow_run_node_started_run(&self.ctx.db, &self.workflow_run_id, node, &id)
+        .await
+    {
+      eprintln!(
+        "workflow run {}: unable to record workflow run {id} of node {node}: {error}",
+        self.workflow_run_id
+      );
+    }
+    log(
+      &self.ctx,
+      &self.workflow_run_id,
+      Some(node),
+      LogLevel::Info,
+      &format!("started workflow run {id}").into(),
+    )
+    .await;
+    Ok(())
+  }
+
   fn shell_command(
     &self,
     program: &str,
@@ -388,47 +438,51 @@ pub async fn api_webhooks_token_post(
 ///
 /// A `concurrency_key` cancels the running run of this workflow with the same key, and this run
 /// starts once that one has stopped.
-pub(crate) async fn start_workflow_run(
+// Not an `async fn`, as a run can start another: without the declared `Send`, inferring it is a cycle
+#[allow(clippy::manual_async_fn)]
+pub(crate) fn start_workflow_run(
   ctx: HandlerContext,
   workflow: Workflow,
   trigger: u64,
   event: serde_json::Value,
   concurrency_key: Option<String>,
-) -> Result<Option<String>, RepositoryError> {
-  if ctx.runs.is_closed() {
-    return Ok(None);
+) -> impl Future<Output = Result<Option<String>, RepositoryError>> + Send {
+  async move {
+    if ctx.runs.is_closed() {
+      return Ok(None);
+    }
+    let workflow_run_id = uuid::Uuid::new_v4().to_string();
+    repository::insert_workflow_run(&ctx.db, &workflow_run_id, &workflow).await?;
+    let cancel = CancellationToken::new();
+    let claim = concurrency_key.and_then(|key| {
+      ctx.concurrency_keys.claim(
+        &format!("{}::{key}", workflow.id),
+        &workflow_run_id,
+        cancel.clone(),
+      )
+    });
+    if let Some(previous) = claim.as_ref().and_then(Claim::previous) {
+      log(
+        &ctx,
+        previous,
+        None,
+        LogLevel::Info,
+        &format!("replaced by run {workflow_run_id}").into(),
+      )
+      .await;
+    }
+    ctx
+      .workflow_runs
+      .lock()
+      .insert(workflow_run_id.clone(), cancel.clone());
+    let workflow_runs = Arc::clone(&ctx.workflow_runs);
+    let id = workflow_run_id.clone();
+    ctx.runs.clone().spawn(async move {
+      execute(ctx, workflow, trigger, id.clone(), event, claim, cancel).await;
+      workflow_runs.lock().remove(&id);
+    });
+    Ok(Some(workflow_run_id))
   }
-  let workflow_run_id = uuid::Uuid::new_v4().to_string();
-  repository::insert_workflow_run(&ctx.db, &workflow_run_id, &workflow).await?;
-  let cancel = CancellationToken::new();
-  let claim = concurrency_key.and_then(|key| {
-    ctx.concurrency_keys.claim(
-      &format!("{}::{key}", workflow.id),
-      &workflow_run_id,
-      cancel.clone(),
-    )
-  });
-  if let Some(previous) = claim.as_ref().and_then(Claim::previous) {
-    log(
-      &ctx,
-      previous,
-      None,
-      LogLevel::Info,
-      &format!("replaced by run {workflow_run_id}").into(),
-    )
-    .await;
-  }
-  ctx
-    .workflow_runs
-    .lock()
-    .insert(workflow_run_id.clone(), cancel.clone());
-  let workflow_runs = Arc::clone(&ctx.workflow_runs);
-  let id = workflow_run_id.clone();
-  ctx.runs.clone().spawn(async move {
-    execute(ctx, workflow, trigger, id.clone(), event, claim, cancel).await;
-    workflow_runs.lock().remove(&id);
-  });
-  Ok(Some(workflow_run_id))
 }
 
 /// The last `concurrency_key` of the request's query, or why the query cannot be read.

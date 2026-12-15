@@ -32,6 +32,7 @@ use crate::platform::workflow_files::TEXT;
 use crate::platform::workflow_files::TEXT_HANDLEBARS;
 use crate::platform::workflow_files::TRIGGER_CRON;
 use crate::platform::workflow_files::TRIGGER_DEBUG;
+use crate::platform::workflow_files::TRIGGER_PROGRAMMATIC;
 use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::TYPESCRIPT;
 use crate::platform::workflow_files::TYPESCRIPT_SIMPLE;
@@ -43,6 +44,7 @@ const MODEL_API: &str = "model_api";
 const DEBUG_LOG: &str = "debug_log";
 const MERGE: &str = "merge";
 const LOOP: &str = "loop";
+const START_WORKFLOW: &str = "start_workflow";
 /// The field holding the names of a TypeScript node's outputs.
 const OUTPUTS_FIELD: &str = "outputs";
 /// The field holding how many times a Loop passes its input on before it breaks.
@@ -59,6 +61,8 @@ const TITLE_INPUT: &str = "title";
 const SYSTEM_PROMPT_INPUT: &str = "system prompt";
 /// The input of Text (Handlebars), Debug/Log and TypeScript nodes.
 const VALUE_INPUT: &str = "input";
+/// The Start Workflow input whose value the started run's trigger outputs.
+const BODY_INPUT: &str = "body";
 /// How long a TypeScript node may run before it is stopped.
 const TYPESCRIPT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Most node runs a run may start; one more fails the run.
@@ -117,6 +121,10 @@ enum Kind {
     text: Option<String>,
   },
   Text(String),
+  StartWorkflow {
+    /// The name of the programmatic trigger to start.
+    name: String,
+  },
 }
 
 /// What a node worked out: one value, or a value for each output a branch took.
@@ -182,6 +190,15 @@ pub trait Host: Clone + Send + Sync + 'static {
     call: ModelApiCall,
     text: String,
   ) -> impl Future<Output = Result<String, String>> + Send;
+
+  /// Starts a run from the programmatic trigger named `name` with `body` as its event, for Start
+  /// Workflow node `node`. Returns once that run has started, or why it did not.
+  fn start_workflow(
+    &self,
+    node: u64,
+    name: &str,
+    body: serde_json::Value,
+  ) -> impl Future<Output = Result<(), String>> + Send;
 
   /// A command that runs `program` for a TypeScript node's `$`: in the run's workspace, with an
   /// environment that holds nothing of the server's beyond what commands need to run. The run's
@@ -256,6 +273,8 @@ pub enum PlanError {
   MissingHarness(u64),
   #[error("node {0} has no model API")]
   MissingModelApi(u64),
+  #[error("node {0} has no name of a trigger to start")]
+  MissingTriggerName(u64),
   #[error("node {0} has outputs that are not a list of names")]
   InvalidOutputs(u64),
   #[error("a link leaves node {node} from its output {output:?}, which it does not have")]
@@ -349,7 +368,11 @@ pub fn plan(
 
 /// Whether nodes of `kind` start runs of their own, so links leaving them belong to those runs.
 fn is_trigger(kind: &str) -> bool {
-  kind == TRIGGER_WEBHOOK || kind == TRIGGER_CRON || kind == TRIGGER_DEBUG || is_hook(kind)
+  kind == TRIGGER_WEBHOOK
+    || kind == TRIGGER_CRON
+    || kind == TRIGGER_DEBUG
+    || kind == TRIGGER_PROGRAMMATIC
+    || is_hook(kind)
 }
 
 fn is_hook(kind: &str) -> bool {
@@ -430,6 +453,7 @@ fn check_supported(
       && node.kind != MERGE
       && node.kind != LOOP
       && node.kind != TEXT
+      && node.kind != START_WORKFLOW
     {
       return Err(PlanError::UnsupportedNode {
         id: *id,
@@ -450,6 +474,7 @@ fn check_supported(
       TEXT_HANDLEBARS | DEBUG_LOG | TYPESCRIPT_SIMPLE | TYPESCRIPT | LOOP => {
         link.to_input == VALUE_INPUT
       }
+      START_WORKFLOW => link.to_input == BODY_INPUT,
       _ => false,
     };
     if needed.contains(&link.to_node) && !supported {
@@ -472,9 +497,8 @@ fn build(
       return Err(PlanError::UnknownNode(*id));
     };
     let kind = match node.kind.as_str() {
-      TRIGGER_WEBHOOK | TRIGGER_CRON | TRIGGER_DEBUG | HOOK_ON_FINISH | HOOK_ON_ERROR => {
-        Kind::Event
-      }
+      TRIGGER_WEBHOOK | TRIGGER_CRON | TRIGGER_DEBUG | TRIGGER_PROGRAMMATIC | HOOK_ON_FINISH
+      | HOOK_ON_ERROR => Kind::Event,
       TEXT_HANDLEBARS => Kind::Template(text(node, "text")?.unwrap_or_default()),
       DEBUG_LOG => Kind::Log,
       TYPESCRIPT_SIMPLE => Kind::TypeScript(text(node, "text")?.unwrap_or_default()),
@@ -500,6 +524,9 @@ fn build(
         text: text(node, "prompt")?,
       },
       TEXT => Kind::Text(text(node, "text")?.unwrap_or_default()),
+      START_WORKFLOW => Kind::StartWorkflow {
+        name: text(node, "name")?.ok_or(PlanError::MissingTriggerName(node.id))?,
+      },
       kind => {
         return Err(PlanError::UnsupportedNode {
           id: *id,
@@ -535,6 +562,7 @@ fn attach(
     let known = match &from.kind {
       Kind::Branching { outputs, .. } => outputs.contains(&link.from_output),
       Kind::Loop { .. } => [LOOP_OUTPUT, LOOP_BREAK].contains(&link.from_output.as_str()),
+      Kind::StartWorkflow { .. } => false,
       _ => true,
     };
     let constant = match &from.kind {
@@ -854,6 +882,19 @@ async fn run_node<H: Host>(
       let result = shared.host.call_model_api(id, call, text).await;
       match result {
         Ok(response) => Ok(Emitted::One(response.into())),
+        Err(reason) => Err(RunError::Prompt { node: id, reason }),
+      }
+    }
+    Kind::StartWorkflow { name } => {
+      let body = match inputs.remove(BODY_INPUT) {
+        Some(serde_json::Value::String(text)) => {
+          serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text))
+        }
+        Some(body) => body,
+        None => serde_json::Value::Null,
+      };
+      match shared.host.start_workflow(id, &name, body).await {
+        Ok(()) => Ok(Emitted::Branches(serde_json::Map::new())),
         Err(reason) => Err(RunError::Prompt { node: id, reason }),
       }
     }

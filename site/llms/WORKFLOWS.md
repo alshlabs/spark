@@ -1,6 +1,6 @@
 # Workflows
 
-A workflow is a graph of nodes saved as files under `$SPARK_HOME/workflows/<workflow id>/`. A trigger node (a webhook, a cron schedule, or a debug trigger run by hand) starts a **run**. Values then flow along links from node to node.
+A workflow is a graph of nodes saved as files under `$SPARK_HOME/workflows/<workflow id>/`. A trigger node (a webhook, a cron schedule, another workflow, or a debug trigger run by hand) starts a **run**. Values then flow along links from node to node.
 
 You can build and edit workflows without the web UI by writing these files directly. The server reads them from disk every time a run starts, so a change takes effect on the next run with no restart.
 
@@ -301,6 +301,18 @@ Starts a run only when triggered by hand from the editor sidebar. It has no URL 
 
 The body is not saved with the workflow.
 
+### `trigger_programmatic`: Trigger (Programmatic)
+
+Starts a run when a [`start_workflow`](#start_workflow-start-workflow) node, in this or any other workflow, names it.
+
+| | |
+| --- | --- |
+| Inputs | none |
+| Outputs | `body`: the body it was sent, as JSON or as a string |
+| Fields | `name` (string): what `start_workflow` nodes refer to it by. Must be unique across all workflows. Without one, the trigger never fires. |
+
+This `name` is inside `fields`. It is not the node's own `name`, which is only its title in the editor.
+
 ### `hook_on_finish`: Hook (On Finish)
 
 Starts the hook run once the run ends `completed` or `cancelled`. See [Hooks](#hooks).
@@ -466,6 +478,36 @@ Sends one prompt directly to a model HTTP API. It is cheaper and faster than an 
 | `temperature` | number | Unset means the API default. |
 | `prompt` | string | Used when nothing is linked into `prompt`. If neither is set, the prompt is the event as JSON. |
 | `system_prompt` | string | |
+
+### `start_workflow`: Start Workflow
+
+Starts a run from the [`trigger_programmatic`](#trigger_programmatic-trigger-programmatic) node with the same `name`, then goes on without waiting for it.
+
+| | |
+| --- | --- |
+| Inputs | `body`: what the trigger outputs. The node only runs when this is linked to a node downstream of a trigger or hook; a `text` node alone does not start it. |
+| Outputs | none |
+| Fields | `name` (string, **required**): the `name` field of the trigger to start, matched exactly |
+
+```yaml
+# In the calling workflow
+- id: 4
+  type: start_workflow
+  fields:
+    name: deploy
+
+# In the workflow it starts
+- id: 1
+  type: trigger_programmatic
+  fields:
+    name: deploy
+```
+
+- **Body.** A string that is valid JSON arrives parsed, so `"{\"a\":1}"` arrives as an object and `"42"` as a number. Any other string arrives as text.
+- **Lookup.** The name is looked up each time the node fires, in the saved workflows. Broken workflows are skipped. If no trigger has the name, or more than one does, the node fails the run.
+- **Separate runs.** The started run has its own workspace, log and status. Cancelling or failing either run does not affect the other. The calling run logs the id of the run it started, and links to it in its **Tasks** tab.
+- **Hooks.** It can be used in a [hook](#hooks), for example to start an alert workflow when a run fails.
+- **No loop protection.** Workflows that start each other, or themselves, go on forever. The 1000-node-run limit applies to each run separately.
 
 ### `debug_log`: Log
 

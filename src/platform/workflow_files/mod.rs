@@ -13,6 +13,8 @@ pub const TRIGGER_WEBHOOK: &str = "trigger_webhook";
 pub const TRIGGER_CRON: &str = "trigger_cron";
 /// Type of a node that starts a run only when triggered by hand, with the event it is given.
 pub const TRIGGER_DEBUG: &str = "trigger_debug";
+/// Type of a node that starts a run when a Start Workflow node sends to its `name` field.
+pub const TRIGGER_PROGRAMMATIC: &str = "trigger_programmatic";
 /// Type of a node that starts a hook run once a run ends `completed` or `cancelled`.
 pub const HOOK_ON_FINISH: &str = "hook_on_finish";
 /// Type of a node that starts a hook run once a run ends `failed`.
@@ -136,6 +138,16 @@ pub enum WorkflowFilesError {
   /// A workflow could not be encoded.
   #[error("unable to encode workflow")]
   Encode(#[source] serde_yaml_ng::Error),
+  /// More than one programmatic trigger has the same name. `first` and `second` are the ids of the
+  /// workflows holding them, which may be the same one.
+  #[error(
+    "more than one programmatic trigger is named {name:?}, in workflow {first} and workflow {second}"
+  )]
+  DuplicateTrigger {
+    name: String,
+    first: String,
+    second: String,
+  },
 }
 
 /// A workflow folder whose files cannot be read as a workflow.
@@ -211,6 +223,41 @@ pub async fn list(dir: &Path) -> Result<Vec<Result<Workflow, BrokenWorkflow>>, W
       .chain(broken.into_iter().map(Err))
       .collect(),
   )
+}
+
+/// The workflow in `dir` holding the programmatic trigger node named `name`, with the node's id, or
+/// `None` if there is none. Workflows that cannot be read are skipped.
+pub async fn find_programmatic_trigger(
+  dir: &Path,
+  name: &str,
+) -> Result<Option<(Workflow, u64)>, WorkflowFilesError> {
+  let mut found: Option<(Workflow, u64)> = None;
+  for workflow in list(dir).await?.into_iter().flatten() {
+    let triggers: Vec<u64> = workflow
+      .nodes
+      .iter()
+      .filter(|node| {
+        node.kind == TRIGGER_PROGRAMMATIC
+          && node.fields.get("name").and_then(serde_json::Value::as_str) == Some(name)
+      })
+      .map(|node| node.id)
+      .collect();
+    match (triggers.as_slice(), &found) {
+      ([], _) => {}
+      ([trigger], None) => found = Some((workflow, *trigger)),
+      (_, first) => {
+        return Err(WorkflowFilesError::DuplicateTrigger {
+          name: name.to_owned(),
+          first: first
+            .as_ref()
+            .map_or(&workflow.id, |(first, _)| &first.id)
+            .clone(),
+          second: workflow.id.clone(),
+        });
+      }
+    }
+  }
+  Ok(found)
 }
 
 /// Workflow `id` in `dir`, or `None` if it is not saved.

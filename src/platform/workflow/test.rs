@@ -88,7 +88,9 @@ struct FakeHost {
   prompts: Arc<Mutex<Vec<(u64, AgentHarness, String)>>>,
   /// Each model API call: the node, its fields and its text.
   model_api_calls: Arc<Mutex<Vec<(u64, ModelApiCall, String)>>>,
-  /// Agent Harness nodes whose prompt fails.
+  /// The trigger name and body of each workflow started.
+  workflow_starts: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
+  /// Nodes whose prompt, model API call or workflow start fails.
   fail: BTreeSet<u64>,
   /// Agent Harness nodes whose prompt never finishes.
   hang: BTreeSet<u64>,
@@ -161,6 +163,20 @@ impl Host for FakeHost {
       Ok(format!("model-response-{node}"))
     };
     ready(result)
+  }
+
+  fn start_workflow(
+    &self,
+    node: u64,
+    name: &str,
+    body: serde_json::Value,
+  ) -> impl Future<Output = Result<(), String>> + Send {
+    self.workflow_starts.lock().push((name.to_owned(), body));
+    ready(if self.fail.contains(&node) {
+      Err("start failed".to_owned())
+    } else {
+      Ok(())
+    })
   }
 
   fn shell_command(
@@ -1784,7 +1800,7 @@ async fn webhook_triggers_into_a_merge_do_not_fire_from_a_cron_trigger() {
 }
 
 #[tokio::test]
-async fn debug_triggers_start_runs_but_do_not_fire_from_other_triggers() {
+async fn debug_and_programmatic_triggers_start_runs_but_do_not_fire_from_other_triggers() {
   let nodes = |first: &str, second: &str| {
     workflow(
       serde_json::json!([
@@ -1804,6 +1820,8 @@ async fn debug_triggers_start_runs_but_do_not_fire_from_other_triggers() {
   for workflow in [
     nodes("trigger_debug", "trigger_webhook"),
     nodes("trigger_webhook", "trigger_debug"),
+    nodes("trigger_programmatic", "trigger_webhook"),
+    nodes("trigger_webhook", "trigger_programmatic"),
   ] {
     let host = FakeHost::default();
     assert!(run(&workflow, host.clone()).await.is_ok());
@@ -2180,6 +2198,15 @@ impl Host for CountingHost {
     ready(Err("unexpected model API call".to_owned()))
   }
 
+  fn start_workflow(
+    &self,
+    _node: u64,
+    _name: &str,
+    _body: serde_json::Value,
+  ) -> impl Future<Output = Result<(), String>> + Send {
+    ready(Err("unexpected workflow start".to_owned()))
+  }
+
   fn shell_command(
     &self,
     program: &str,
@@ -2490,6 +2517,15 @@ impl Host for CancellingHost {
     ready(Err("unexpected model API call".to_owned()))
   }
 
+  fn start_workflow(
+    &self,
+    _node: u64,
+    _name: &str,
+    _body: serde_json::Value,
+  ) -> impl Future<Output = Result<(), String>> + Send {
+    ready(Err("unexpected workflow start".to_owned()))
+  }
+
   fn shell_command(
     &self,
     program: &str,
@@ -2747,4 +2783,89 @@ async fn hooks_that_cancel_the_session_fail_without_cancelling() {
     assert!(matches!(result, Err(RunError::CancelledInHook { node: 2 })));
     assert!(!cancelled);
   }
+}
+
+fn start_workflow_node(
+  id: u64,
+  name: &str,
+) -> serde_json::Value {
+  serde_json::json!({ "id": id, "type": "start_workflow", "position": [0.0, 0.0], "fields": { "name": name } })
+}
+
+#[tokio::test]
+async fn start_workflow_sends_its_body_and_reads_text_holding_json_as_json() {
+  let workflow = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      branching(
+        2,
+        &["object", "json", "text"],
+        r#"export default () => ({ object: { a: 1 }, json: '{"b":2}', text: "{plain" })"#
+      ),
+      start_workflow_node(3, "object"),
+      start_workflow_node(4, "json"),
+      start_workflow_node(5, "text"),
+    ]),
+    serde_json::json!([
+      value_link(1, 2, "input"),
+      branch_link(2, "object", 3, "body"),
+      branch_link(2, "json", 4, "body"),
+      branch_link(2, "text", 5, "body"),
+    ]),
+  );
+  let host = FakeHost::default();
+
+  assert!(run(&workflow, host.clone()).await.is_ok());
+  assert_eq!(
+    *host.workflow_starts.lock(),
+    vec![
+      ("object".to_owned(), serde_json::json!({ "a": 1 })),
+      ("json".to_owned(), serde_json::json!({ "b": 2 })),
+      ("text".to_owned(), serde_json::json!("{plain")),
+    ]
+  );
+}
+
+#[tokio::test]
+async fn a_workflow_that_does_not_start_fails_the_run() {
+  let workflow = workflow(
+    serde_json::json!([node(1, "trigger_webhook"), start_workflow_node(2, "other")]),
+    serde_json::json!([branch_link(1, "on_event", 2, "body")]),
+  );
+  let host = FakeHost {
+    fail: BTreeSet::from([2]),
+    ..FakeHost::default()
+  };
+
+  let error = run(&workflow, host).await.unwrap_err();
+  assert_eq!(error.node(), 2);
+  assert_eq!(error.to_string(), "start failed");
+}
+
+#[test]
+fn start_workflow_needs_a_name_and_has_no_outputs() {
+  let unnamed = workflow(
+    serde_json::json!([node(1, "trigger_webhook"), start_workflow_node(2, "")]),
+    serde_json::json!([branch_link(1, "on_event", 2, "body")]),
+  );
+  assert!(matches!(
+    plan(&unnamed, 1),
+    Err(PlanError::MissingTriggerName(2))
+  ));
+
+  let linked = workflow(
+    serde_json::json!([
+      node(1, "trigger_webhook"),
+      start_workflow_node(2, "other"),
+      node(3, "debug_log"),
+    ]),
+    serde_json::json!([
+      branch_link(1, "on_event", 2, "body"),
+      branch_link(2, "body", 3, "input"),
+    ]),
+  );
+  assert!(matches!(
+    plan(&linked, 1),
+    Err(PlanError::UnknownOutput { node: 2, .. })
+  ));
 }

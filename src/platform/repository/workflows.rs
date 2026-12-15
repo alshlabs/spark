@@ -17,6 +17,8 @@ pub async fn delete_workflow_data(
     WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = ?)",
     "DELETE FROM workflow_run_nodes
     WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = ?)",
+    "DELETE FROM workflow_run_starts
+    WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = ?)",
   ] {
     sqlx::query(sql)
       .bind(id)

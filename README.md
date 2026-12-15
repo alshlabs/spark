@@ -3,7 +3,7 @@
 ### Build software factories from coding agents
 
 - **Run any coding agent** (`claude`, `codex`, `pi`, `opencode` or any ACP agent) from a web UI or an HTTP API.
-- **Automate with workflows:** connect agents, TypeScript and templates into graphs that start from webhooks or a cron schedule.
+- **Automate with workflows:** connect agents, TypeScript and templates into graphs that start from webhooks, a cron schedule or other workflows.
 - **Keep it all in git:** config and workflows are plain files that people and agents edit together.
 
 ![Spark workflow editor](./.github/screenshot.b8f099f3.png)

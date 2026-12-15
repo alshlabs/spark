@@ -553,8 +553,8 @@ Query: `after=<seq>` returns only log lines with a higher `seq`. Poll with the l
   "links": [ ... ],
   "running_nodes": [4],
   "ran_nodes": [
-    { "node_id": 1, "prompt_id": null },
-    { "node_id": 4, "prompt_id": "0c6f1b9e-..." }
+    { "node_id": 1, "prompt_id": null, "started_run_id": null },
+    { "node_id": 4, "prompt_id": "0c6f1b9e-...", "started_run_id": null }
   ],
   "logs": [
     { "seq": 1, "node_id": 3, "level": "info", "value": { "hello": "world" }, "logged_at": 1764460800100 }
@@ -566,7 +566,7 @@ Query: `after=<seq>` returns only log lines with a higher `seq`. Poll with the l
 | --- | --- |
 | `nodes`, `links` | The graph the run started with. `null` on old runs. |
 | `running_nodes` | Nodes whose prompt or model API call is in progress. |
-| `ran_nodes` | Every node the run started, in order. `prompt_id` is set for `agent_harness` nodes that started a prompt; stream it with `GET /api/prompts/:id`. |
+| `ran_nodes` | Every node the run started, in order. `prompt_id` is set for `agent_harness` nodes that started a prompt; stream it with `GET /api/prompts/:id`. `started_run_id` is set for `start_workflow` nodes that started a workflow run; read it with `GET /api/workflow-runs/:id`. |
 | `logs` | Log lines. `level` is `info` (from `debug_log` nodes and console output) or `error`. `node_id` is the node the line is about, or `null`. `value` is any JSON. |
 
 Errors: `404` for an unknown run.

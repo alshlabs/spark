@@ -58,10 +58,13 @@ pub struct WorkflowRunLog {
 
 /// A node a workflow run started, in the order it started them.
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[allow(clippy::struct_field_names)]
 pub struct WorkflowRunNode {
   pub node_id: u64,
   /// The prompt the node started, for Agent Harness nodes that got as far as starting one.
   pub prompt_id: Option<String>,
+  /// The workflow run the node started, for Start Workflow nodes that got as far as starting one.
+  pub started_run_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -111,6 +114,18 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
       seq INTEGER NOT NULL,
       node_id INTEGER NOT NULL,
       prompt_id TEXT,
+      PRIMARY KEY (workflow_run_id, seq)
+    )",
+  )
+  .execute(pool)
+  .await
+  .map_err(RepositoryError::Migrate)?;
+
+  sqlx::query(
+    "CREATE TABLE IF NOT EXISTS workflow_run_starts (
+      workflow_run_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      started_run_id TEXT NOT NULL,
       PRIMARY KEY (workflow_run_id, seq)
     )",
   )
@@ -214,13 +229,38 @@ pub async fn set_workflow_run_node_prompt(
   Ok(())
 }
 
+/// Records that the latest start of node `node_id` in run `workflow_run_id` started workflow run
+/// `started_run_id`.
+pub async fn set_workflow_run_node_started_run(
+  pool: &SqlitePool,
+  workflow_run_id: &str,
+  node_id: u64,
+  started_run_id: &str,
+) -> Result<(), RepositoryError> {
+  let node_id = i64::try_from(node_id).map_err(|_| RepositoryError::NodeIdTooLarge(node_id))?;
+  sqlx::query(
+    "INSERT INTO workflow_run_starts (workflow_run_id, seq, started_run_id)
+    SELECT workflow_run_id, seq, ? FROM workflow_run_nodes
+    WHERE workflow_run_id = ? AND node_id = ? ORDER BY seq DESC LIMIT 1",
+  )
+  .bind(started_run_id)
+  .bind(workflow_run_id)
+  .bind(node_id)
+  .execute(pool)
+  .await
+  .map_err(RepositoryError::SaveWorkflowRunNode)?;
+  Ok(())
+}
+
 /// The nodes run `workflow_run_id` started, in the order it started them.
 pub async fn list_workflow_run_nodes(
   pool: &SqlitePool,
   workflow_run_id: &str,
 ) -> Result<Vec<WorkflowRunNode>, RepositoryError> {
   let rows = sqlx::query(
-    "SELECT node_id, prompt_id FROM workflow_run_nodes WHERE workflow_run_id = ? ORDER BY seq",
+    "SELECT node_id, prompt_id, started_run_id FROM workflow_run_nodes
+    LEFT JOIN workflow_run_starts USING (workflow_run_id, seq)
+    WHERE workflow_run_id = ? ORDER BY seq",
   )
   .bind(workflow_run_id)
   .fetch_all(pool)
@@ -234,6 +274,9 @@ pub async fn list_workflow_run_nodes(
         .map_err(RepositoryError::ListWorkflowRunNodes)?,
       prompt_id: row
         .try_get("prompt_id")
+        .map_err(RepositoryError::ListWorkflowRunNodes)?,
+      started_run_id: row
+        .try_get("started_run_id")
         .map_err(RepositoryError::ListWorkflowRunNodes)?,
     });
   }
@@ -306,6 +349,7 @@ pub async fn delete_workflow_run(
   for sql in [
     "DELETE FROM workflow_run_logs WHERE workflow_run_id = ?",
     "DELETE FROM workflow_run_nodes WHERE workflow_run_id = ?",
+    "DELETE FROM workflow_run_starts WHERE workflow_run_id = ?",
   ] {
     sqlx::query(sql)
       .bind(id)
@@ -339,6 +383,8 @@ pub async fn delete_workflow_runs_finished_before(
     "DELETE FROM workflow_run_logs WHERE workflow_run_id IN
     (SELECT id FROM workflow_runs WHERE finished_at < ?)",
     "DELETE FROM workflow_run_nodes WHERE workflow_run_id IN
+    (SELECT id FROM workflow_runs WHERE finished_at < ?)",
+    "DELETE FROM workflow_run_starts WHERE workflow_run_id IN
     (SELECT id FROM workflow_runs WHERE finished_at < ?)",
   ] {
     sqlx::query(sql)

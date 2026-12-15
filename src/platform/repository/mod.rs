@@ -70,6 +70,7 @@ pub use workflow_runs::list_workflow_run_nodes;
 pub use workflow_runs::list_workflow_runs;
 pub use workflow_runs::set_workflow_run_finalizing;
 pub use workflow_runs::set_workflow_run_node_prompt;
+pub use workflow_runs::set_workflow_run_node_started_run;
 pub use workflow_runs::set_workflow_run_title;
 pub use workflow_storage::clear_workflow_storage;
 pub use workflow_storage::get_workflow_storage_item;

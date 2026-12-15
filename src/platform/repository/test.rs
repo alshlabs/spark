@@ -62,6 +62,7 @@ use super::open;
 use super::remove_workflow_storage_item;
 use super::set_workflow_run_finalizing;
 use super::set_workflow_run_node_prompt;
+use super::set_workflow_run_node_started_run;
 use super::set_workflow_run_title;
 use super::set_workflow_storage_item;
 use super::update_user;
@@ -613,7 +614,7 @@ async fn deleting_a_workflow_removes_its_runs_and_their_logs() {
 }
 
 #[tokio::test]
-async fn lists_the_nodes_a_workflow_run_started_with_their_prompts() {
+async fn lists_the_nodes_a_workflow_run_started_with_their_prompts_and_runs() {
   let db = TempDb::open().await;
   for (run, node) in [("run", 1), ("run", 3), ("other", 1), ("run", 3), ("run", 4)] {
     append_workflow_run_node(&db.pool, run, node).await.unwrap();
@@ -627,17 +628,27 @@ async fn lists_the_nodes_a_workflow_run_started_with_their_prompts() {
     .await
     .unwrap();
 
-  let node = |node_id, prompt_id: Option<&str>| WorkflowRunNode {
+  set_workflow_run_node_started_run(&db.pool, "run", 4, "started-1")
+    .await
+    .unwrap();
+  append_workflow_run_node(&db.pool, "run", 4).await.unwrap();
+  set_workflow_run_node_started_run(&db.pool, "run", 4, "started-2")
+    .await
+    .unwrap();
+
+  let node = |node_id, prompt_id: Option<&str>, started_run_id: Option<&str>| WorkflowRunNode {
     node_id,
     prompt_id: prompt_id.map(str::to_owned),
+    started_run_id: started_run_id.map(str::to_owned),
   };
   assert_eq!(
     list_workflow_run_nodes(&db.pool, "run").await.unwrap(),
     [
-      node(1, None),
-      node(3, Some("prompt-3-run")),
-      node(3, Some("prompt-latest")),
-      node(4, None),
+      node(1, None, None),
+      node(3, Some("prompt-3-run"), None),
+      node(3, Some("prompt-latest"), None),
+      node(4, None, Some("started-1")),
+      node(4, None, Some("started-2")),
     ]
   );
   assert_eq!(

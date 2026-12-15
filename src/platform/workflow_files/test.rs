@@ -5,6 +5,7 @@ use super::BrokenWorkflow;
 use super::TEXT;
 use super::TEXT_HANDLEBARS;
 use super::TRIGGER_CRON;
+use super::TRIGGER_PROGRAMMATIC;
 use super::TYPESCRIPT;
 use super::TYPESCRIPT_SIMPLE;
 use super::Workflow;
@@ -13,6 +14,7 @@ use super::WorkflowLink;
 use super::WorkflowNode;
 use super::create;
 use super::delete;
+use super::find_programmatic_trigger;
 use super::get;
 use super::is_valid_id;
 use super::list;
@@ -516,5 +518,50 @@ async fn node_names_round_trip_and_are_saved_in_workflow_yaml() {
     Some(&serde_json::json!("Summarise"))
   );
   assert_eq!(nodes.get(1).unwrap().get("name"), None);
+  std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn programmatic_triggers_are_found_by_their_unique_name() {
+  let dir = temp_dir();
+  let trigger = |id, name: &str| {
+    node(
+      id,
+      TRIGGER_PROGRAMMATIC,
+      serde_json::json!({ "name": name }),
+    )
+  };
+  let first = workflow(
+    "first",
+    "first",
+    vec![
+      node(1, TRIGGER_CRON, serde_json::json!({ "name": "deploy" })),
+      trigger(2, "deploy"),
+      trigger(3, "shared"),
+      trigger(4, "twice"),
+      trigger(5, "twice"),
+    ],
+  );
+  let second = workflow("second", "second", vec![trigger(1, "shared")]);
+  create(&dir, &first).await.unwrap();
+  create(&dir, &second).await.unwrap();
+  std::fs::create_dir_all(dir.join("broken")).unwrap();
+  std::fs::write(dir.join("broken/workflow.yaml"), "name: [unclosed").unwrap();
+
+  assert_eq!(
+    find_programmatic_trigger(&dir, "deploy").await.unwrap(),
+    Some((first, 2))
+  );
+  assert_eq!(
+    find_programmatic_trigger(&dir, "Deploy").await.unwrap(),
+    None
+  );
+  for (name, other) in [("shared", "second"), ("twice", "first")] {
+    assert!(matches!(
+      find_programmatic_trigger(&dir, name).await,
+      Err(WorkflowFilesError::DuplicateTrigger { first, second, .. })
+        if first == "first" && second == other
+    ));
+  }
   std::fs::remove_dir_all(&dir).unwrap();
 }

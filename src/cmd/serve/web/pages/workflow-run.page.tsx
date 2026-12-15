@@ -204,7 +204,17 @@ function WorkflowRunView({ id }: { id: string }) {
             )}
             {tab === "tasks" && run && (
               <ol class="workflow-run-nodes">
-                {run.ranNodes.map(({ node_id, prompt_id }, index) => {
+                {run.ranNodes.map((ran, index) => {
+                  const { node_id, prompt_id, started_run_id } = ran;
+                  const link =
+                    prompt_id !== null
+                      ? { href: `/prompt/${prompt_id}`, label: "View task →" }
+                      : started_run_id !== null
+                        ? {
+                            href: `/workflow-runs/${started_run_id}`,
+                            label: "View run →",
+                          }
+                        : undefined;
                   const content = (
                     <>
                       <span class="workflow-run-node-step">{index + 1}</span>
@@ -212,22 +222,19 @@ function WorkflowRunView({ id }: { id: string }) {
                         {titles.current?.(node_id) ?? "Node"}
                       </span>
                       <span class="workflow-run-node-id">#{node_id}</span>
-                      {prompt_id !== null && (
-                        <span class="workflow-run-node-link">View task →</span>
+                      {link && (
+                        <span class="workflow-run-node-link">{link.label}</span>
                       )}
                     </>
                   );
                   return (
                     <li key={index}>
-                      {prompt_id === null ? (
-                        <div class="workflow-run-node">{content}</div>
-                      ) : (
-                        <a
-                          class="workflow-run-node linked"
-                          href={`/prompt/${prompt_id}`}
-                        >
+                      {link ? (
+                        <a class="workflow-run-node linked" href={link.href}>
                           {content}
                         </a>
+                      ) : (
+                        <div class="workflow-run-node">{content}</div>
                       )}
                     </li>
                   );
