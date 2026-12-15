@@ -3,10 +3,8 @@
 
 ## Workspaces
 
-- Debug node
+- Workspace trigger another workspace
+- Export run log
 - Jev node
-- Hooks on-finish
 - Support postgres, sqlite by default
 - Align to grid
-<!-- - Workspace trigger another workspace -->
-<!-- - "Shell" node that runs a shell -->
