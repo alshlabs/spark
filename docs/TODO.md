@@ -3,6 +3,7 @@
 
 ## Workspaces
 
+- Debug node
 - Jev node
 - Hooks on-finish
 - Support postgres, sqlite by default
