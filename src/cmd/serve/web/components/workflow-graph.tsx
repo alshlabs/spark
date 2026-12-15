@@ -72,6 +72,19 @@ class CronTriggerNode extends TriggerNode {
   }
 }
 
+/** A debug trigger node as the graph shows it. */
+export type DebugTrigger = { id: number; title: string };
+
+class DebugTriggerNode extends LGraphNode {
+  static override title = "Trigger (Debug)";
+
+  constructor(title = DebugTriggerNode.title) {
+    super(title);
+    this.addOutput("on_event", "*");
+    this.setSize([200, this.size[1]]);
+  }
+}
+
 class OnFinishHookNode extends LGraphNode {
   static override title = "Hook (On Finish)";
 
@@ -864,6 +877,7 @@ class LoopNode extends LGraphNode {
 const NODE_TYPES = {
   trigger_webhook: "Triggers/Webhook",
   trigger_cron: "Triggers/Cron",
+  trigger_debug: "Triggers/Trigger (Debug)",
   hook_on_finish: "Hooks/OnFinish",
   hook_on_error: "Hooks/OnError",
   text: "Inputs/Text",
@@ -882,6 +896,7 @@ const SAVED_TYPES = new Map(
 
 LiteGraph.registerNodeType(NODE_TYPES.trigger_webhook, WebhookTriggerNode);
 LiteGraph.registerNodeType(NODE_TYPES.trigger_cron, CronTriggerNode);
+LiteGraph.registerNodeType(NODE_TYPES.trigger_debug, DebugTriggerNode);
 LiteGraph.registerNodeType(NODE_TYPES.hook_on_finish, OnFinishHookNode);
 LiteGraph.registerNodeType(NODE_TYPES.hook_on_error, OnErrorHookNode);
 LiteGraph.registerNodeType(NODE_TYPES.text, TextNode);
@@ -1050,9 +1065,9 @@ const ACTIVE_OUTLINE = { color: "#e53935", lineWidth: 4, padding: 8 };
  * nodes whose ids are in `active` outlined in red.
  * Sets `reader` to a function returning the graph as it is now, and `titles` to one returning a
  * node's title by id. With `readOnly` the graph can be panned and zoomed but not edited. Calls
- * `onLoad` once its nodes are added, and `onWebhookTriggers` with the webhook trigger nodes, and
- * `onCronTriggers` with the cron trigger nodes, in the order they were added, once loaded and
- * whenever the graph changes. Sets `triggerField` to a function that sets a trigger node's
+ * `onLoad` once its nodes are added, and `onWebhookTriggers` with the webhook trigger nodes,
+ * `onCronTriggers` with the cron trigger nodes, and `onDebugTriggers` with the debug trigger
+ * nodes, in the order they were added, once loaded and whenever the graph changes. Sets `triggerField` to a function that sets a trigger node's
  * `enabled`, or a cron trigger node's `schedule`, and reports the triggers again.
  */
 export function WorkflowGraph({
@@ -1062,6 +1077,7 @@ export function WorkflowGraph({
   onLoad,
   onWebhookTriggers,
   onCronTriggers,
+  onDebugTriggers,
   triggerField,
   reader,
   titles,
@@ -1072,6 +1088,7 @@ export function WorkflowGraph({
   onLoad?: () => void;
   onWebhookTriggers?: (triggers: WebhookTrigger[]) => void;
   onCronTriggers?: (triggers: CronTrigger[]) => void;
+  onDebugTriggers?: (triggers: DebugTrigger[]) => void;
   triggerField?: RefObject<
     | ((id: number, field: { schedule?: string; enabled?: boolean }) => void)
     | undefined
@@ -1088,6 +1105,8 @@ export function WorkflowGraph({
   onWebhookTriggersRef.current = onWebhookTriggers;
   const onCronTriggersRef = useRef(onCronTriggers);
   onCronTriggersRef.current = onCronTriggers;
+  const onDebugTriggersRef = useRef(onDebugTriggers);
+  onDebugTriggersRef.current = onDebugTriggers;
 
   useEffect(() => graphCanvasRef.current?.setDirty(true), [active]);
 
@@ -1210,21 +1229,28 @@ export function WorkflowGraph({
               enabled: node.enabled,
             })),
         );
-      reportWebhookTriggers();
-      reportCronTriggers();
+      const reportDebugTriggers = () =>
+        onDebugTriggersRef.current?.(
+          graph.nodes
+            .filter((node) => node instanceof DebugTriggerNode)
+            .map((node) => ({ id: Number(node.id), title: node.title })),
+        );
+      const reportTriggers = () => {
+        reportWebhookTriggers();
+        reportCronTriggers();
+        reportDebugTriggers();
+      };
+      reportTriggers();
       graph.nodes.forEach(outlineWhenActive);
       graph.onNodeAdded = (node) => {
         outlineWhenActive(node);
-        reportWebhookTriggers();
-        reportCronTriggers();
+        reportTriggers();
       };
       graph.onNodeRemoved = () => {
-        reportWebhookTriggers();
-        reportCronTriggers();
+        reportTriggers();
       };
       graph.onAfterChange = () => {
-        reportWebhookTriggers();
-        reportCronTriggers();
+        reportTriggers();
       };
       if (triggerField) {
         triggerField.current = (id, { schedule, enabled }) => {
@@ -1234,8 +1260,7 @@ export function WorkflowGraph({
           if (schedule !== undefined && node instanceof CronTriggerNode) {
             node.schedule = schedule;
           }
-          reportWebhookTriggers();
-          reportCronTriggers();
+          reportTriggers();
           graphCanvas.setDirty(true);
         };
       }

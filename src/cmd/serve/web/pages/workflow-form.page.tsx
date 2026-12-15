@@ -22,6 +22,7 @@ import { WorkflowIcon } from "../components/icons.tsx";
 import { WorkflowGraph } from "../components/workflow-graph.tsx";
 import type {
   CronTrigger,
+  DebugTrigger,
   WebhookTrigger,
   WorkflowGraphContent,
 } from "../components/workflow-graph.tsx";
@@ -108,13 +109,12 @@ function WorkflowForm({
   const titles = useRef<(id: number) => string | undefined>(undefined);
   const [webhookTriggers, setWebhookTriggers] = useState<WebhookTrigger[]>([]);
   const [cronTriggers, setCronTriggers] = useState<CronTrigger[]>([]);
+  const [debugTriggers, setDebugTriggers] = useState<DebugTrigger[]>([]);
   const triggerField =
     useRef<
       (id: number, field: { schedule?: string; enabled?: boolean }) => void
     >(undefined);
-  const [webhookBodies, setWebhookBodies] = useState<Record<number, string>>(
-    {},
-  );
+  const [bodies, setBodies] = useState<Record<number, string>>({});
   const [triggering, setTriggering] = useState<number>();
   const [readOnly, setReadOnly] = useState(false);
   useEffect(() => {
@@ -307,6 +307,7 @@ function WorkflowForm({
               titles={titles}
               onWebhookTriggers={setWebhookTriggers}
               onCronTriggers={setCronTriggers}
+              onDebugTriggers={setDebugTriggers}
               triggerField={triggerField}
             />
           ) : (
@@ -374,17 +375,17 @@ function WorkflowForm({
                   rows={8}
                   spellcheck={false}
                   placeholder='{ "hello": "world" }'
-                  value={webhookBodies[id] ?? ""}
+                  value={bodies[id] ?? ""}
                   onInput={(e) => {
                     const body = e.currentTarget.value;
-                    setWebhookBodies((bodies) => ({ ...bodies, [id]: body }));
+                    setBodies((previous) => ({ ...previous, [id]: body }));
                   }}
                 />
                 <button
                   class="button write-only"
                   type="button"
                   disabled={!initial || triggering !== undefined}
-                  onClick={() => trigger(id, webhookEvent(webhookBodies[id]))}
+                  onClick={() => trigger(id, webhookEvent(bodies[id]))}
                 >
                   {triggering === id ? "Triggering…" : "Trigger webhook"}
                 </button>
@@ -454,6 +455,48 @@ function WorkflowForm({
               </section>
             );
           })}
+          {debugTriggers.map(({ id, title }) => {
+            const result = triggered?.node === id ? triggered : undefined;
+            return (
+              <section key={id} class="workflow-sidebar-section">
+                <h3 class="workflow-sidebar-heading">{title}</h3>
+                <label
+                  class="workflow-sidebar-label write-only"
+                  for={`workflow-debug-body-${id}`}
+                >
+                  Debug body
+                </label>
+                <textarea
+                  id={`workflow-debug-body-${id}`}
+                  class="workflow-webhook-body write-only"
+                  rows={8}
+                  spellcheck={false}
+                  placeholder='{ "hello": "world" }'
+                  value={bodies[id] ?? ""}
+                  onInput={(e) => {
+                    const body = e.currentTarget.value;
+                    setBodies((previous) => ({ ...previous, [id]: body }));
+                  }}
+                />
+                <button
+                  class="button write-only"
+                  type="button"
+                  disabled={!initial || triggering !== undefined}
+                  onClick={() => trigger(id, parseBody(bodies[id]))}
+                >
+                  {triggering === id ? "Triggering…" : "Trigger"}
+                </button>
+                {result &&
+                  ("runId" in result ? (
+                    <p class="workflow-webhook-result">
+                      Started workflow run {result.runId}
+                    </p>
+                  ) : (
+                    <p class="banner error">{result.error}</p>
+                  ))}
+              </section>
+            );
+          })}
         </form>
       </div>
     </AppLayout>
@@ -461,12 +504,15 @@ function WorkflowForm({
 }
 
 /** The event a webhook call with `body` would start a run with, less the request's headers and query. */
-function webhookEvent(body = "") {
-  let parsed: unknown = body;
+function webhookEvent(body?: string) {
+  return { method: "POST", headers: {}, query: null, body: parseBody(body) };
+}
+
+/** `body` parsed as JSON, or as text when it is not JSON. */
+function parseBody(body = ""): unknown {
   try {
-    parsed = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
-    // The server passes a body that is not JSON on as text
+    return body;
   }
-  return { method: "POST", headers: {}, query: null, body: parsed };
 }

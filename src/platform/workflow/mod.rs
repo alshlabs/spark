@@ -31,6 +31,7 @@ use crate::platform::workflow_files::HOOK_ON_FINISH;
 use crate::platform::workflow_files::TEXT;
 use crate::platform::workflow_files::TEXT_HANDLEBARS;
 use crate::platform::workflow_files::TRIGGER_CRON;
+use crate::platform::workflow_files::TRIGGER_DEBUG;
 use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::TYPESCRIPT;
 use crate::platform::workflow_files::TYPESCRIPT_SIMPLE;
@@ -348,7 +349,7 @@ pub fn plan(
 
 /// Whether nodes of `kind` start runs of their own, so links leaving them belong to those runs.
 fn is_trigger(kind: &str) -> bool {
-  kind == TRIGGER_WEBHOOK || kind == TRIGGER_CRON || is_hook(kind)
+  kind == TRIGGER_WEBHOOK || kind == TRIGGER_CRON || kind == TRIGGER_DEBUG || is_hook(kind)
 }
 
 fn is_hook(kind: &str) -> bool {
@@ -471,7 +472,9 @@ fn build(
       return Err(PlanError::UnknownNode(*id));
     };
     let kind = match node.kind.as_str() {
-      TRIGGER_WEBHOOK | TRIGGER_CRON | HOOK_ON_FINISH | HOOK_ON_ERROR => Kind::Event,
+      TRIGGER_WEBHOOK | TRIGGER_CRON | TRIGGER_DEBUG | HOOK_ON_FINISH | HOOK_ON_ERROR => {
+        Kind::Event
+      }
       TEXT_HANDLEBARS => Kind::Template(text(node, "text")?.unwrap_or_default()),
       DEBUG_LOG => Kind::Log,
       TYPESCRIPT_SIMPLE => Kind::TypeScript(text(node, "text")?.unwrap_or_default()),

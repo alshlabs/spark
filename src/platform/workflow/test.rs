@@ -1784,6 +1784,34 @@ async fn webhook_triggers_into_a_merge_do_not_fire_from_a_cron_trigger() {
 }
 
 #[tokio::test]
+async fn debug_triggers_start_runs_but_do_not_fire_from_other_triggers() {
+  let nodes = |first: &str, second: &str| {
+    workflow(
+      serde_json::json!([
+        node(1, first),
+        node(2, second),
+        merge(3),
+        node(4, "debug_log")
+      ]),
+      serde_json::json!([
+        branch_link(1, "on_event", 3, "a"),
+        branch_link(2, "on_event", 3, "b"),
+        branch_link(3, "output", 4, "input"),
+      ]),
+    )
+  };
+
+  for workflow in [
+    nodes("trigger_debug", "trigger_webhook"),
+    nodes("trigger_webhook", "trigger_debug"),
+  ] {
+    let host = FakeHost::default();
+    assert!(run(&workflow, host.clone()).await.is_ok());
+    assert_eq!(logged(&host, 4), vec![event()]);
+  }
+}
+
+#[tokio::test]
 async fn merges_pass_on_every_value_they_get() {
   let workflow = workflow(
     serde_json::json!([

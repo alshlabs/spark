@@ -1,6 +1,6 @@
 # Workflows
 
-A workflow is a graph of nodes saved as files under `$SPARK_HOME/workflows/<workflow id>/`. A trigger node (a webhook or a cron schedule) starts a **run**. Values then flow along links from node to node.
+A workflow is a graph of nodes saved as files under `$SPARK_HOME/workflows/<workflow id>/`. A trigger node (a webhook, a cron schedule, or a debug trigger run by hand) starts a **run**. Values then flow along links from node to node.
 
 You can build and edit workflows without the web UI by writing these files directly. The server reads them from disk every time a run starts, so a change takes effect on the next run with no restart.
 
@@ -288,6 +288,18 @@ Starts a run each minute its schedule matches.
 - A blank schedule never fires. An invalid schedule is reported on the server's stderr and never fires.
 
 Example: `0 9 * * MON-FRI` runs at 09:00 UTC on weekdays.
+
+### `trigger_debug`: Trigger (Debug)
+
+Starts a run only when triggered by hand from the editor sidebar. It has no URL and no schedule.
+
+| | |
+| --- | --- |
+| Inputs | none |
+| Outputs | `on_event`: the body typed in the sidebar, as parsed JSON, or as a string if it is not JSON |
+| Fields | none |
+
+The body is not saved with the workflow.
 
 ### `hook_on_finish`: Hook (On Finish)
 
@@ -717,6 +729,7 @@ If a node throws or rejects, the run fails. The error message and stack trace ar
   - It runs the editor's current, *unsaved* graph.
   - A webhook trigger runs with a body you type, giving the event `{method: "POST", headers: {}, query: null, body}`.
   - A cron trigger runs with `{}`.
+  - A debug trigger runs with the body you type as the event itself.
 - **Call the webhook directly**, for example `curl -X POST -H 'content-type: application/json' -d @event.json <server>/api/webhooks/<token>`. The response contains `workflow_run_id`.
 - **Watch the run** at `/workflow-runs/<run id>`:
   - the graph highlights the running node;
