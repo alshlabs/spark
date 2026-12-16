@@ -73,7 +73,7 @@ class CronTriggerNode extends TriggerNode {
   }
 }
 
-/** A debug trigger node as the graph shows it. */
+/** A debug or programmatic trigger node as the graph shows it. */
 export type DebugTrigger = { id: number; title: string };
 
 class DebugTriggerNode extends LGraphNode {
@@ -1100,8 +1100,8 @@ const ACTIVE_OUTLINE = { color: "#e53935", lineWidth: 4, padding: 8 };
  * Sets `reader` to a function returning the graph as it is now, and `titles` to one returning a
  * node's title by id. With `readOnly` the graph can be panned and zoomed but not edited. Calls
  * `onLoad` once its nodes are added, and `onWebhookTriggers` with the webhook trigger nodes,
- * `onCronTriggers` with the cron trigger nodes, and `onDebugTriggers` with the debug trigger
- * nodes, in the order they were added, once loaded and whenever the graph changes. Sets `triggerField` to a function that sets a trigger node's
+ * `onCronTriggers` with the cron trigger nodes, and `onDebugTriggers` with the debug and
+ * programmatic trigger nodes, in the order they were added, once loaded and whenever the graph changes. Sets `triggerField` to a function that sets a trigger node's
  * `enabled`, or a cron trigger node's `schedule`, and reports the triggers again.
  */
 export function WorkflowGraph({
@@ -1275,7 +1275,11 @@ export function WorkflowGraph({
       const reportDebugTriggers = () =>
         onDebugTriggersRef.current?.(
           graph.nodes
-            .filter((node) => node instanceof DebugTriggerNode)
+            .filter(
+              (node) =>
+                node instanceof DebugTriggerNode ||
+                node instanceof ProgrammaticTriggerNode,
+            )
             .map((node) => ({ id: Number(node.id), title: node.title })),
         );
       const reportTriggers = () => {

@@ -4,6 +4,7 @@ use super::start_workflow_run;
 use crate::platform::workflow_files;
 use crate::platform::workflow_files::TRIGGER_CRON;
 use crate::platform::workflow_files::TRIGGER_DEBUG;
+use crate::platform::workflow_files::TRIGGER_PROGRAMMATIC;
 use crate::platform::workflow_files::TRIGGER_WEBHOOK;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowFilesError;
@@ -51,7 +52,8 @@ pub async fn api_workflows_id_run_post(
     candidate.id == request.node
       && (candidate.kind == TRIGGER_CRON
         || candidate.kind == TRIGGER_WEBHOOK
-        || candidate.kind == TRIGGER_DEBUG)
+        || candidate.kind == TRIGGER_DEBUG
+        || candidate.kind == TRIGGER_PROGRAMMATIC)
   }) {
     return res
       .status(404)

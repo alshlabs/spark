@@ -494,8 +494,8 @@ Runs the workflow from one trigger. The run uses the graph sent in the request, 
 }
 ```
 
-- `node` is the id of a `trigger_webhook`, `trigger_cron` or `trigger_debug` node in `nodes`.
-- `event` is what that trigger outputs. It can be any JSON value for a `trigger_debug` node. For the shape a real webhook or cron event has, see [the trigger nodes in WORKFLOWS.md](./WORKFLOWS.md#trigger_webhook-trigger-webhook).
+- `node` is the id of a `trigger_webhook`, `trigger_cron`, `trigger_debug` or `trigger_programmatic` node in `nodes`.
+- `event` is what that trigger outputs. It can be any JSON value for a `trigger_debug` or `trigger_programmatic` node. For the shape a real webhook or cron event has, see [the trigger nodes in WORKFLOWS.md](./WORKFLOWS.md#trigger_webhook-trigger-webhook).
 
 To run the saved version, `GET` the workflow and send its `name`, `nodes` and `links`.
 

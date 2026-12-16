@@ -303,13 +303,13 @@ The body is not saved with the workflow.
 
 ### `trigger_programmatic`: Trigger (Programmatic)
 
-Starts a run when a [`start_workflow`](#start_workflow-start-workflow) node, in this or any other workflow, names it.
+Starts a run when a [`start_workflow`](#start_workflow-start-workflow) node, in this or any other workflow, names it. It can also be triggered by hand from the editor sidebar, with or without a name.
 
 | | |
 | --- | --- |
 | Inputs | none |
 | Outputs | `body`: the body it was sent, as JSON or as a string |
-| Fields | `name` (string): what `start_workflow` nodes refer to it by. Must be unique across all workflows. Without one, the trigger never fires. |
+| Fields | `name` (string): what `start_workflow` nodes refer to it by. Must be unique across all workflows. Without one, no `start_workflow` node can start it. |
 
 This `name` is inside `fields`. It is not the node's own `name`, which is only its title in the editor.
 
@@ -771,7 +771,7 @@ If a node throws or rejects, the run fails. The error message and stack trace ar
   - It runs the editor's current, *unsaved* graph.
   - A webhook trigger runs with a body you type, giving the event `{method: "POST", headers: {}, query: null, body}`.
   - A cron trigger runs with `{}`.
-  - A debug trigger runs with the body you type as the event itself.
+  - A debug or programmatic trigger runs with the body you type as its output.
 - **Call the webhook directly**, for example `curl -X POST -H 'content-type: application/json' -d @event.json <server>/api/webhooks/<token>`. The response contains `workflow_run_id`.
 - **Watch the run** at `/workflow-runs/<run id>`:
   - the graph highlights the running node;
