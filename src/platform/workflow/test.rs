@@ -260,7 +260,7 @@ fn logged(
 
 /// A migrated database in a temporary file.
 struct TempDb {
-  pool: sqlx::SqlitePool,
+  pool: sqlx::AnyPool,
   path: PathBuf,
 }
 

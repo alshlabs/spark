@@ -11,6 +11,9 @@ mod workflow_webhooks;
 mod workflows;
 
 use std::path::Path;
+use std::path::PathBuf;
+use std::time::SystemTime;
+use std::time::SystemTimeError;
 
 pub use api_tokens::create_api_token;
 pub use api_tokens::delete_api_token;
@@ -30,8 +33,7 @@ pub use sessions::create_session;
 pub use sessions::delete_session;
 pub use sessions::delete_user_sessions;
 pub use sessions::get_session;
-use sqlx::SqlitePool;
-use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::AnyPool;
 #[allow(unused_imports, reason = "only tests name them")]
 pub use tasks::Task;
 pub use tasks::TaskFilter;
@@ -85,6 +87,10 @@ pub use workflows::delete_workflow_data;
 pub enum RepositoryError {
   #[error("unable to open the database")]
   Open(#[source] sqlx::Error),
+  #[error("database path {} is not UTF-8", .0.display())]
+  PathNotUtf8(PathBuf),
+  #[error("system clock is before 1970")]
+  Clock(#[source] SystemTimeError),
   /// A table could not be created or upgraded.
   #[error("unable to migrate the database")]
   Migrate(#[source] sqlx::Error),
@@ -134,9 +140,11 @@ pub enum RepositoryError {
   InsertWorkflowRun(#[source] sqlx::Error),
   #[error("unable to add to workflow run log")]
   AppendWorkflowRunLog(#[source] sqlx::Error),
-  /// SQLite integers are signed, so ids above `i64::MAX` cannot be saved.
+  /// Database integers are signed, so ids above `i64::MAX` cannot be saved.
   #[error("node id {0} is too large to save")]
   NodeIdTooLarge(u64),
+  #[error("saved node id {0} is negative")]
+  NegativeNodeId(i64),
   #[error("unable to save a node of workflow run")]
   SaveWorkflowRunNode(#[source] sqlx::Error),
   #[error("unable to list the nodes of workflow run")]
@@ -207,17 +215,35 @@ pub enum RepositoryError {
 }
 
 /// Opens the SQLite database at `path`, creating the file if it does not exist.
-pub async fn open(path: &Path) -> Result<SqlitePool, RepositoryError> {
-  let options = SqliteConnectOptions::new()
-    .filename(path)
-    .create_if_missing(true);
-  SqlitePool::connect_with(options)
+pub async fn open(path: &Path) -> Result<AnyPool, RepositoryError> {
+  let encoded = path
+    .to_str()
+    .ok_or_else(|| RepositoryError::PathNotUtf8(path.to_owned()))?
+    .replace('%', "%25")
+    .replace('?', "%3F")
+    .replace('#', "%23");
+  sqlx::any::install_default_drivers();
+  // Not `SqliteConnectOptions::to_url_lossy`, which panics on Windows paths, nor `sqlite://`, which
+  // reads a drive letter as a host.
+  AnyPool::connect(&format!("sqlite:{encoded}?mode=rwc"))
     .await
     .map_err(RepositoryError::Open)
 }
 
+/// The time in milliseconds since the Unix epoch.
+fn now_millis() -> Result<i64, RepositoryError> {
+  let elapsed = SystemTime::UNIX_EPOCH
+    .elapsed()
+    .map_err(RepositoryError::Clock)?;
+  Ok(i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
+}
+
+fn decode_node_id(id: i64) -> Result<u64, RepositoryError> {
+  u64::try_from(id).map_err(|_| RepositoryError::NegativeNodeId(id))
+}
+
 /// Creates or upgrades every table the repository owns.
-pub async fn migrate_all(pool: &SqlitePool) -> Result<(), RepositoryError> {
+pub async fn migrate_all(pool: &AnyPool) -> Result<(), RepositoryError> {
   prompt_runs::migrate(pool).await?;
   users::migrate(pool).await?;
   sessions::migrate(pool).await?;

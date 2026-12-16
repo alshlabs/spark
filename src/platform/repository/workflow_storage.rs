@@ -1,8 +1,8 @@
-use sqlx::SqlitePool;
+use sqlx::AnyPool;
 
 use super::RepositoryError;
 
-pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
+pub(super) async fn migrate(pool: &AnyPool) -> Result<(), RepositoryError> {
   sqlx::query(
     "CREATE TABLE IF NOT EXISTS workflow_storage (
       workflow_id TEXT NOT NULL,
@@ -19,11 +19,11 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
 
 /// The value saved under `key` for workflow `workflow_id`, if any.
 pub async fn get_workflow_storage_item(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_id: &str,
   key: &str,
 ) -> Result<Option<String>, RepositoryError> {
-  sqlx::query_scalar("SELECT value FROM workflow_storage WHERE workflow_id = ? AND key = ?")
+  sqlx::query_scalar("SELECT value FROM workflow_storage WHERE workflow_id = $1 AND key = $2")
     .bind(workflow_id)
     .bind(key)
     .fetch_optional(pool)
@@ -33,13 +33,13 @@ pub async fn get_workflow_storage_item(
 
 /// Saves `value` under `key` for workflow `workflow_id`, replacing what was there.
 pub async fn set_workflow_storage_item(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_id: &str,
   key: &str,
   value: &str,
 ) -> Result<(), RepositoryError> {
   sqlx::query(
-    "INSERT INTO workflow_storage (workflow_id, key, value) VALUES (?, ?, ?)
+    "INSERT INTO workflow_storage (workflow_id, key, value) VALUES ($1, $2, $3)
     ON CONFLICT (workflow_id, key) DO UPDATE SET value = excluded.value",
   )
   .bind(workflow_id)
@@ -53,11 +53,11 @@ pub async fn set_workflow_storage_item(
 
 /// Removes what is saved under `key` for workflow `workflow_id`.
 pub async fn remove_workflow_storage_item(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_id: &str,
   key: &str,
 ) -> Result<(), RepositoryError> {
-  sqlx::query("DELETE FROM workflow_storage WHERE workflow_id = ? AND key = ?")
+  sqlx::query("DELETE FROM workflow_storage WHERE workflow_id = $1 AND key = $2")
     .bind(workflow_id)
     .bind(key)
     .execute(pool)
@@ -68,10 +68,10 @@ pub async fn remove_workflow_storage_item(
 
 /// Removes every item saved for workflow `workflow_id`.
 pub async fn clear_workflow_storage(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_id: &str,
 ) -> Result<(), RepositoryError> {
-  sqlx::query("DELETE FROM workflow_storage WHERE workflow_id = ?")
+  sqlx::query("DELETE FROM workflow_storage WHERE workflow_id = $1")
     .bind(workflow_id)
     .execute(pool)
     .await

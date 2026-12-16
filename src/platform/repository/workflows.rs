@@ -1,11 +1,11 @@
-use sqlx::SqlitePool;
+use sqlx::AnyPool;
 
 use super::RepositoryError;
 use crate::platform::workflow_files::Workflow;
 
 /// Deletes the runs, their logs and nodes, the storage and the webhook token of workflow `id`.
 pub async fn delete_workflow_data(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
 ) -> Result<(), RepositoryError> {
   let mut transaction = pool
@@ -14,11 +14,11 @@ pub async fn delete_workflow_data(
     .map_err(RepositoryError::DeleteWorkflow)?;
   for sql in [
     "DELETE FROM workflow_run_logs
-    WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = ?)",
+    WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = $1)",
     "DELETE FROM workflow_run_nodes
-    WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = ?)",
+    WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = $1)",
     "DELETE FROM workflow_run_starts
-    WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = ?)",
+    WHERE workflow_run_id IN (SELECT id FROM workflow_runs WHERE workflow_id = $1)",
   ] {
     sqlx::query(sql)
       .bind(id)
@@ -26,17 +26,17 @@ pub async fn delete_workflow_data(
       .await
       .map_err(RepositoryError::DeleteWorkflow)?;
   }
-  sqlx::query("DELETE FROM workflow_storage WHERE workflow_id = ?")
+  sqlx::query("DELETE FROM workflow_storage WHERE workflow_id = $1")
     .bind(id)
     .execute(&mut *transaction)
     .await
     .map_err(RepositoryError::DeleteWorkflow)?;
-  sqlx::query("DELETE FROM workflow_runs WHERE workflow_id = ?")
+  sqlx::query("DELETE FROM workflow_runs WHERE workflow_id = $1")
     .bind(id)
     .execute(&mut *transaction)
     .await
     .map_err(RepositoryError::DeleteWorkflow)?;
-  sqlx::query("DELETE FROM workflow_webhook_triggers WHERE workflow_id = ?")
+  sqlx::query("DELETE FROM workflow_webhook_triggers WHERE workflow_id = $1")
     .bind(id)
     .execute(&mut *transaction)
     .await

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use sqlx::SqlitePool;
+use sqlx::AnyPool;
 
 /// Items a session (one run of a workflow) reads and writes, in memory. Clones share the same items, so a script's bindings and
 /// the run see one store.
@@ -45,7 +45,7 @@ impl SessionStorage {
 /// the workflow see each other's writes.
 #[derive(Clone, Debug)]
 pub struct LocalStorage {
-  pub(super) db: SqlitePool,
+  pub(super) db: AnyPool,
   pub(super) workflow_id: String,
 }
 
@@ -53,7 +53,7 @@ impl LocalStorage {
   /// The items of workflow `workflow_id` in `db`.
   #[must_use]
   pub fn new(
-    db: SqlitePool,
+    db: AnyPool,
     workflow_id: String,
   ) -> Self {
     Self { db, workflow_id }

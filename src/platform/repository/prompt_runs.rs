@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
+use sqlx::AnyPool;
 use sqlx::Row;
-use sqlx::SqlitePool;
 
 use super::RepositoryError;
 use crate::platform::harness_event::RecordedEvent;
@@ -44,7 +44,7 @@ pub struct PromptRunSummary {
   pub finished_at: i64,
 }
 
-pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
+pub(super) async fn migrate(pool: &AnyPool) -> Result<(), RepositoryError> {
   sqlx::query(
     "CREATE TABLE IF NOT EXISTS prompt_runs (
       id TEXT PRIMARY KEY NOT NULL,
@@ -53,14 +53,26 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
       model TEXT,
       thinking_level TEXT,
       system_prompt TEXT,
-      system_prompt_try_replace INTEGER NOT NULL,
+      system_prompt_try_replace BIGINT NOT NULL,
       prompt TEXT NOT NULL,
       metadata TEXT,
       concurrency_key TEXT,
       status TEXT NOT NULL,
-      started_at INTEGER NOT NULL,
-      finished_at INTEGER NOT NULL,
+      started_at BIGINT NOT NULL,
+      finished_at BIGINT NOT NULL,
       events TEXT NOT NULL
+    )",
+  )
+  .execute(pool)
+  .await
+  .map_err(RepositoryError::Migrate)?;
+
+  sqlx::query(
+    "CREATE TABLE IF NOT EXISTS prompt_run_metadata (
+      prompt_run_id TEXT NOT NULL REFERENCES prompt_runs(id) ON DELETE CASCADE,
+      key TEXT NOT NULL,
+      value TEXT NOT NULL,
+      PRIMARY KEY (prompt_run_id, key)
     )",
   )
   .execute(pool)
@@ -72,7 +84,7 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
 
 /// Saves `run`. Fails if a run with its id is already saved.
 pub async fn insert_prompt_run(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   run: &NewPromptRun<'_>,
 ) -> Result<(), RepositoryError> {
   let events = serde_json::to_string(run.events).map_err(RepositoryError::EncodeEvents)?;
@@ -81,11 +93,15 @@ pub async fn insert_prompt_run(
     .map(serde_json::to_string)
     .transpose()
     .map_err(RepositoryError::EncodeMetadata)?;
+  let mut transaction = pool
+    .begin()
+    .await
+    .map_err(RepositoryError::InsertPromptRun)?;
   sqlx::query(
     "INSERT INTO prompt_runs (
       id, title, harness, model, thinking_level, system_prompt, system_prompt_try_replace, prompt,
       metadata, concurrency_key, status, started_at, finished_at, events
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
   )
   .bind(run.id)
   .bind(run.title)
@@ -93,7 +109,7 @@ pub async fn insert_prompt_run(
   .bind(run.model)
   .bind(run.thinking_level)
   .bind(run.system_prompt)
-  .bind(run.system_prompt_try_replace)
+  .bind(i64::from(run.system_prompt_try_replace))
   .bind(run.prompt)
   .bind(metadata)
   .bind(run.concurrency_key)
@@ -101,14 +117,26 @@ pub async fn insert_prompt_run(
   .bind(run.started_at)
   .bind(run.finished_at)
   .bind(events)
-  .execute(pool)
+  .execute(&mut *transaction)
   .await
   .map_err(RepositoryError::InsertPromptRun)?;
-  Ok(())
+  for (key, value) in run.metadata.into_iter().flatten() {
+    sqlx::query("INSERT INTO prompt_run_metadata (prompt_run_id, key, value) VALUES ($1, $2, $3)")
+      .bind(run.id)
+      .bind(key)
+      .bind(value)
+      .execute(&mut *transaction)
+      .await
+      .map_err(RepositoryError::InsertPromptRun)?;
+  }
+  transaction
+    .commit()
+    .await
+    .map_err(RepositoryError::InsertPromptRun)
 }
 
 /// Every saved prompt run, most recently started first.
-pub async fn list_prompt_runs(pool: &SqlitePool) -> Result<Vec<PromptRunSummary>, RepositoryError> {
+pub async fn list_prompt_runs(pool: &AnyPool) -> Result<Vec<PromptRunSummary>, RepositoryError> {
   let rows = sqlx::query(
     "SELECT id, title, harness, model, thinking_level, system_prompt, system_prompt_try_replace, prompt,
       metadata, concurrency_key, status, started_at, finished_at
@@ -149,8 +177,9 @@ pub async fn list_prompt_runs(pool: &SqlitePool) -> Result<Vec<PromptRunSummary>
         .try_get("system_prompt")
         .map_err(RepositoryError::ListPromptRuns)?,
       system_prompt_try_replace: row
-        .try_get("system_prompt_try_replace")
-        .map_err(RepositoryError::ListPromptRuns)?,
+        .try_get::<i64, _>("system_prompt_try_replace")
+        .map_err(RepositoryError::ListPromptRuns)?
+        != 0,
       prompt: row
         .try_get("prompt")
         .map_err(RepositoryError::ListPromptRuns)?,
@@ -176,10 +205,10 @@ pub async fn list_prompt_runs(pool: &SqlitePool) -> Result<Vec<PromptRunSummary>
 
 /// Deletes prompt run `id`. Returns whether it was saved.
 pub async fn delete_prompt_run(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
 ) -> Result<bool, RepositoryError> {
-  let result = sqlx::query("DELETE FROM prompt_runs WHERE id = ?")
+  let result = sqlx::query("DELETE FROM prompt_runs WHERE id = $1")
     .bind(id)
     .execute(pool)
     .await
@@ -190,10 +219,10 @@ pub async fn delete_prompt_run(
 /// Deletes every prompt run that finished before `before`, in milliseconds since the Unix epoch.
 /// Returns how many were deleted.
 pub async fn delete_prompt_runs_finished_before(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   before: i64,
 ) -> Result<u64, RepositoryError> {
-  let result = sqlx::query("DELETE FROM prompt_runs WHERE finished_at < ?")
+  let result = sqlx::query("DELETE FROM prompt_runs WHERE finished_at < $1")
     .bind(before)
     .execute(pool)
     .await
@@ -204,13 +233,13 @@ pub async fn delete_prompt_runs_finished_before(
 /// The saved workflow run that saved prompt run `id` belongs to, named by its `workflow_run_id`
 /// metadata. `None` if either is not saved, or the metadata names no workflow run.
 pub async fn get_prompt_run_workflow_run_id(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
 ) -> Result<Option<String>, RepositoryError> {
   sqlx::query_scalar(
-    "SELECT workflow_runs.id FROM prompt_runs
-    JOIN workflow_runs ON workflow_runs.id = json_extract(prompt_runs.metadata, '$.workflow_run_id')
-    WHERE prompt_runs.id = ?",
+    "SELECT workflow_runs.id FROM prompt_run_metadata
+    JOIN workflow_runs ON workflow_runs.id = prompt_run_metadata.value
+    WHERE prompt_run_metadata.prompt_run_id = $1 AND prompt_run_metadata.key = 'workflow_run_id'",
   )
   .bind(id)
   .fetch_optional(pool)
@@ -220,10 +249,10 @@ pub async fn get_prompt_run_workflow_run_id(
 
 /// The events of saved prompt run `id`, or `None` if it is not saved.
 pub async fn get_prompt_run_events(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
 ) -> Result<Option<Vec<RecordedEvent>>, RepositoryError> {
-  let row = sqlx::query("SELECT events FROM prompt_runs WHERE id = ?")
+  let row = sqlx::query("SELECT events FROM prompt_runs WHERE id = $1")
     .bind(id)
     .fetch_optional(pool)
     .await

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use sqlx::SqlitePool;
+use sqlx::AnyPool;
 
 use super::LogLevel;
 use super::NewPromptRun;
@@ -88,7 +88,7 @@ const EVENTS: &[RecordedEvent] = &[
 ];
 
 struct TempDb {
-  pool: SqlitePool,
+  pool: AnyPool,
   path: PathBuf,
 }
 
@@ -110,6 +110,32 @@ impl TempDb {
     self.pool.close().await;
     std::fs::remove_file(&self.path).unwrap();
   }
+}
+
+#[tokio::test]
+async fn opens_a_database_whose_path_has_characters_urls_reserve() {
+  // Windows does not allow `?` in file names.
+  let reserved = if cfg!(windows) { "a b%20#" } else { "a b%20#?" };
+  let path = std::env::temp_dir().join(format!("spark-test-{reserved}{}.db", uuid::Uuid::new_v4()));
+  let pool = open(&path).await.unwrap();
+  migrate_all(&pool).await.unwrap();
+  assert!(path.exists());
+  TempDb { pool, path }.remove().await;
+}
+
+#[tokio::test]
+async fn deleting_a_prompt_run_deletes_its_metadata() {
+  let db = TempDb::open().await;
+  let metadata = HashMap::from([("source".to_owned(), "cron".to_owned())]);
+  let run = NewPromptRun {
+    metadata: Some(&metadata),
+    ..run("a", RunStatus::Completed, 1)
+  };
+  insert_prompt_run(&db.pool, &run).await.unwrap();
+  assert!(delete_prompt_run(&db.pool, "a").await.unwrap());
+  // Metadata left behind would conflict with the same key.
+  insert_prompt_run(&db.pool, &run).await.unwrap();
+  db.remove().await;
 }
 
 fn run(
@@ -363,7 +389,7 @@ async fn deleting_a_workflow_removes_its_webhook_token() {
 /// Each line of run `id`'s log after `after_seq` without its time, and the run's status and whether
 /// it finished.
 async fn run_log(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
   after_seq: i64,
 ) -> (
@@ -433,6 +459,36 @@ async fn reads_a_workflow_run_log_in_order_after_a_line() {
 }
 
 #[tokio::test]
+async fn parallel_appends_to_a_run_are_all_saved_and_numbered_without_gaps() {
+  let db = TempDb::open().await;
+  insert_workflow_run(&db.pool, "run", &workflow("a", "triage"))
+    .await
+    .unwrap();
+  let mut appends = tokio::task::JoinSet::new();
+  for node in 0..50 {
+    let pool = db.pool.clone();
+    appends.spawn(async move {
+      append_workflow_run_log(&pool, "run", Some(node), LogLevel::Info, &"hi".into()).await?;
+      append_workflow_run_node(&pool, "run", node).await
+    });
+  }
+  for result in appends.join_all().await {
+    result.unwrap();
+  }
+
+  let numbers: Vec<i64> = run_log(&db.pool, "run", 0)
+    .await
+    .2
+    .iter()
+    .map(|line| line.0)
+    .collect();
+  assert_eq!(numbers, (1..=50).collect::<Vec<i64>>());
+  let nodes = list_workflow_run_nodes(&db.pool, "run").await.unwrap();
+  assert_eq!(nodes.len(), 50);
+  db.remove().await;
+}
+
+#[tokio::test]
 async fn finishing_a_workflow_run_sets_its_status() {
   let db = TempDb::open().await;
   insert_workflow_run(&db.pool, "run", &workflow("a", "triage"))
@@ -476,7 +532,7 @@ async fn lists_workflow_runs_most_recently_started_first() {
     insert_workflow_run(&db.pool, id, &workflow("a", "triage"))
       .await
       .unwrap();
-    sqlx::query("UPDATE workflow_runs SET started_at = ? WHERE id = ?")
+    sqlx::query("UPDATE workflow_runs SET started_at = $1 WHERE id = $2")
       .bind(started_at)
       .bind(id)
       .execute(&db.pool)
@@ -837,7 +893,7 @@ async fn deletes_workflow_runs_finished_before_a_time_with_their_logs() {
     append_workflow_run_log(&db.pool, id, None, LogLevel::Info, &"hi".into())
       .await
       .unwrap();
-    sqlx::query("UPDATE workflow_runs SET finished_at = ? WHERE id = ?")
+    sqlx::query("UPDATE workflow_runs SET finished_at = $1 WHERE id = $2")
       .bind(finished_at)
       .bind(id)
       .execute(&db.pool)
@@ -999,7 +1055,14 @@ async fn resolves_api_tokens_to_their_owner_until_they_are_deleted() {
   let (first, first_secret) = create_api_token(&db.pool, Some(&alice.id), "first")
     .await
     .unwrap();
-  let (second, second_secret) = create_api_token(&db.pool, Some(&alice.id), "second")
+  let (mut second, second_secret) = create_api_token(&db.pool, Some(&alice.id), "second")
+    .await
+    .unwrap();
+  second.created_at = first.created_at + 1;
+  sqlx::query("UPDATE api_tokens SET created_at = $1 WHERE id = $2")
+    .bind(second.created_at)
+    .bind(&second.id)
+    .execute(&db.pool)
     .await
     .unwrap();
 

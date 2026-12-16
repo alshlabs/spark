@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use ring::rand::SecureRandom;
-use sqlx::SqlitePool;
+use sqlx::AnyPool;
 
 use super::RepositoryError;
 
@@ -59,7 +59,7 @@ pub struct UserChanges<'a> {
   pub role: Option<Role>,
 }
 
-pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
+pub(super) async fn migrate(pool: &AnyPool) -> Result<(), RepositoryError> {
   sqlx::query(
     "CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY NOT NULL,
@@ -146,13 +146,13 @@ fn map_save_error(
 
 /// Saves a new user. Fails with [`RepositoryError::UsernameTaken`] if `username` is in use.
 pub async fn insert_user(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   username: &str,
   password: &str,
   role: Role,
 ) -> Result<User, RepositoryError> {
   let id = uuid::Uuid::new_v4().to_string();
-  sqlx::query("INSERT INTO users (id, username, password_hash, role) VALUES (?, ?, ?, ?)")
+  sqlx::query("INSERT INTO users (id, username, password_hash, role) VALUES ($1, $2, $3, $4)")
     .bind(&id)
     .bind(username)
     .bind(hash_password(password).await?)
@@ -168,7 +168,7 @@ pub async fn insert_user(
 }
 
 /// Every stored user, ordered by username.
-pub async fn list_users(pool: &SqlitePool) -> Result<Vec<User>, RepositoryError> {
+pub async fn list_users(pool: &AnyPool) -> Result<Vec<User>, RepositoryError> {
   let rows: Vec<(String, String, String)> =
     sqlx::query_as("SELECT id, username, role FROM users ORDER BY username")
       .fetch_all(pool)
@@ -178,11 +178,11 @@ pub async fn list_users(pool: &SqlitePool) -> Result<Vec<User>, RepositoryError>
 }
 
 pub async fn get_user(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
 ) -> Result<Option<User>, RepositoryError> {
   let row: Option<(String, String, String)> =
-    sqlx::query_as("SELECT id, username, role FROM users WHERE id = ?")
+    sqlx::query_as("SELECT id, username, role FROM users WHERE id = $1")
       .bind(id)
       .fetch_optional(pool)
       .await
@@ -192,12 +192,12 @@ pub async fn get_user(
 
 /// The user named `username`, if `password` is theirs.
 pub async fn get_user_by_credentials(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   username: &str,
   password: &str,
 ) -> Result<Option<User>, RepositoryError> {
   let row: Option<(String, String, String, String)> =
-    sqlx::query_as("SELECT id, username, role, password_hash FROM users WHERE username = ?")
+    sqlx::query_as("SELECT id, username, role, password_hash FROM users WHERE username = $1")
       .bind(username)
       .fetch_optional(pool)
       .await
@@ -214,7 +214,7 @@ pub async fn get_user_by_credentials(
 /// Applies `changes` to user `id` and returns it, or `None` if there is no such user. Fails with
 /// [`RepositoryError::UsernameTaken`] if the new username is in use.
 pub async fn update_user(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
   changes: UserChanges<'_>,
 ) -> Result<Option<User>, RepositoryError> {
@@ -224,10 +224,10 @@ pub async fn update_user(
   };
   sqlx::query(
     "UPDATE users SET
-      username = COALESCE(?, username),
-      password_hash = COALESCE(?, password_hash),
-      role = COALESCE(?, role)
-    WHERE id = ?",
+      username = COALESCE($1, username),
+      password_hash = COALESCE($2, password_hash),
+      role = COALESCE($3, role)
+    WHERE id = $4",
   )
   .bind(changes.username)
   .bind(password_hash)
@@ -241,10 +241,10 @@ pub async fn update_user(
 
 /// Deletes user `id` with their sessions and API tokens, returning whether it existed.
 pub async fn delete_user(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
 ) -> Result<bool, RepositoryError> {
-  let result = sqlx::query("DELETE FROM users WHERE id = ?")
+  let result = sqlx::query("DELETE FROM users WHERE id = $1")
     .bind(id)
     .execute(pool)
     .await

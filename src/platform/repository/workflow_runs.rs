@@ -1,8 +1,10 @@
+use sqlx::AnyPool;
 use sqlx::Row;
-use sqlx::SqlitePool;
-use sqlx::sqlite::SqliteRow;
+use sqlx::any::AnyRow;
 
 use super::RepositoryError;
+use super::decode_node_id;
+use super::now_millis;
 use super::workflows::encode;
 use crate::platform::workflow_files::Workflow;
 use crate::platform::workflow_files::WorkflowLink;
@@ -75,14 +77,14 @@ pub enum LogLevel {
   Error,
 }
 
-pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
+pub(super) async fn migrate(pool: &AnyPool) -> Result<(), RepositoryError> {
   sqlx::query(
     "CREATE TABLE IF NOT EXISTS workflow_runs (
       id TEXT PRIMARY KEY NOT NULL,
       workflow_id TEXT NOT NULL,
       status TEXT NOT NULL,
-      started_at INTEGER NOT NULL,
-      finished_at INTEGER,
+      started_at BIGINT NOT NULL,
+      finished_at BIGINT,
       workflow_name TEXT,
       nodes TEXT,
       links TEXT,
@@ -96,11 +98,11 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
   sqlx::query(
     "CREATE TABLE IF NOT EXISTS workflow_run_logs (
       workflow_run_id TEXT NOT NULL,
-      seq INTEGER NOT NULL,
-      node_id INTEGER,
+      seq BIGINT NOT NULL,
+      node_id BIGINT,
       level TEXT NOT NULL,
       value TEXT NOT NULL,
-      logged_at INTEGER NOT NULL,
+      logged_at BIGINT NOT NULL,
       PRIMARY KEY (workflow_run_id, seq)
     )",
   )
@@ -111,8 +113,8 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
   sqlx::query(
     "CREATE TABLE IF NOT EXISTS workflow_run_nodes (
       workflow_run_id TEXT NOT NULL,
-      seq INTEGER NOT NULL,
-      node_id INTEGER NOT NULL,
+      seq BIGINT NOT NULL,
+      node_id BIGINT NOT NULL,
       prompt_id TEXT,
       PRIMARY KEY (workflow_run_id, seq)
     )",
@@ -124,7 +126,7 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
   sqlx::query(
     "CREATE TABLE IF NOT EXISTS workflow_run_starts (
       workflow_run_id TEXT NOT NULL,
-      seq INTEGER NOT NULL,
+      seq BIGINT NOT NULL,
       started_run_id TEXT NOT NULL,
       PRIMARY KEY (workflow_run_id, seq)
     )",
@@ -137,29 +139,44 @@ pub(super) async fn migrate(pool: &SqlitePool) -> Result<(), RepositoryError> {
 
 /// Saves run `id` of `workflow` as running, started now, with the name, nodes and links it ran.
 pub async fn insert_workflow_run(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
   workflow: &Workflow,
 ) -> Result<(), RepositoryError> {
   let (nodes, links) = encode(workflow)?;
   sqlx::query(
     "INSERT INTO workflow_runs (id, workflow_id, workflow_name, nodes, links, status, started_at)
-    VALUES (?, ?, ?, ?, ?, 'running', CAST(unixepoch('subsec') * 1000 AS INTEGER))",
+    VALUES ($1, $2, $3, $4, $5, 'running', $6)",
   )
   .bind(id)
   .bind(&workflow.id)
   .bind(&workflow.name)
   .bind(nodes)
   .bind(links)
+  .bind(now_millis()?)
   .execute(pool)
   .await
   .map_err(RepositoryError::InsertWorkflowRun)?;
   Ok(())
 }
 
+/// Makes appends to run `id` wait for each other until `transaction` ends, so that no two of them
+/// read the same last `seq`.
+async fn lock_run(
+  transaction: &mut sqlx::AnyConnection,
+  id: &str,
+) -> Result<(), sqlx::Error> {
+  // Changes nothing, but holds the row's lock. `SELECT ... FOR UPDATE` is not valid in SQLite.
+  sqlx::query("UPDATE workflow_runs SET status = status WHERE id = $1")
+    .bind(id)
+    .execute(transaction)
+    .await?;
+  Ok(())
+}
+
 /// Adds a line after the last one of run `workflow_run_id`'s log.
 pub async fn append_workflow_run_log(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_run_id: &str,
   node_id: Option<u64>,
   level: LogLevel,
@@ -168,59 +185,77 @@ pub async fn append_workflow_run_log(
   let node_id = node_id
     .map(|id| i64::try_from(id).map_err(|_| RepositoryError::NodeIdTooLarge(id)))
     .transpose()?;
+  let mut transaction = pool
+    .begin()
+    .await
+    .map_err(RepositoryError::AppendWorkflowRunLog)?;
+  lock_run(&mut transaction, workflow_run_id)
+    .await
+    .map_err(RepositoryError::AppendWorkflowRunLog)?;
   sqlx::query(
     "INSERT INTO workflow_run_logs (workflow_run_id, seq, node_id, level, value, logged_at)
-    SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, CAST(unixepoch('subsec') * 1000 AS INTEGER)
-    FROM workflow_run_logs WHERE workflow_run_id = ?",
+    SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4, $5
+    FROM workflow_run_logs WHERE workflow_run_id = $1",
   )
   .bind(workflow_run_id)
   .bind(node_id)
   .bind(level_as_str(level))
   .bind(value.to_string())
-  .bind(workflow_run_id)
-  .execute(pool)
+  .bind(now_millis()?)
+  .execute(&mut *transaction)
   .await
   .map_err(RepositoryError::AppendWorkflowRunLog)?;
-  Ok(())
+  transaction
+    .commit()
+    .await
+    .map_err(RepositoryError::AppendWorkflowRunLog)
 }
 
 /// Records that run `workflow_run_id` started node `node_id`, after the nodes it started before.
 pub async fn append_workflow_run_node(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_run_id: &str,
   node_id: u64,
 ) -> Result<(), RepositoryError> {
   let node_id = i64::try_from(node_id).map_err(|_| RepositoryError::NodeIdTooLarge(node_id))?;
+  let mut transaction = pool
+    .begin()
+    .await
+    .map_err(RepositoryError::SaveWorkflowRunNode)?;
+  lock_run(&mut transaction, workflow_run_id)
+    .await
+    .map_err(RepositoryError::SaveWorkflowRunNode)?;
   sqlx::query(
     "INSERT INTO workflow_run_nodes (workflow_run_id, seq, node_id)
-    SELECT ?, COALESCE(MAX(seq), 0) + 1, ? FROM workflow_run_nodes WHERE workflow_run_id = ?",
+    SELECT $1, COALESCE(MAX(seq), 0) + 1, $2 FROM workflow_run_nodes WHERE workflow_run_id = $1",
   )
   .bind(workflow_run_id)
   .bind(node_id)
-  .bind(workflow_run_id)
-  .execute(pool)
+  .execute(&mut *transaction)
   .await
   .map_err(RepositoryError::SaveWorkflowRunNode)?;
-  Ok(())
+  transaction
+    .commit()
+    .await
+    .map_err(RepositoryError::SaveWorkflowRunNode)
 }
 
 /// Records that the latest start of node `node_id` in run `workflow_run_id` started prompt
 /// `prompt_id`.
 pub async fn set_workflow_run_node_prompt(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_run_id: &str,
   node_id: u64,
   prompt_id: &str,
 ) -> Result<(), RepositoryError> {
   let node_id = i64::try_from(node_id).map_err(|_| RepositoryError::NodeIdTooLarge(node_id))?;
   sqlx::query(
-    "UPDATE workflow_run_nodes SET prompt_id = ?
-    WHERE workflow_run_id = ? AND seq = (
-      SELECT MAX(seq) FROM workflow_run_nodes WHERE workflow_run_id = ? AND node_id = ?
+    "UPDATE workflow_run_nodes SET prompt_id = $1
+    WHERE workflow_run_id = $2 AND seq = (
+      SELECT MAX(seq) FROM workflow_run_nodes WHERE workflow_run_id = $2 AND node_id = $3
     )",
   )
   .bind(prompt_id)
-  .bind(workflow_run_id)
   .bind(workflow_run_id)
   .bind(node_id)
   .execute(pool)
@@ -232,7 +267,7 @@ pub async fn set_workflow_run_node_prompt(
 /// Records that the latest start of node `node_id` in run `workflow_run_id` started workflow run
 /// `started_run_id`.
 pub async fn set_workflow_run_node_started_run(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_run_id: &str,
   node_id: u64,
   started_run_id: &str,
@@ -240,8 +275,8 @@ pub async fn set_workflow_run_node_started_run(
   let node_id = i64::try_from(node_id).map_err(|_| RepositoryError::NodeIdTooLarge(node_id))?;
   sqlx::query(
     "INSERT INTO workflow_run_starts (workflow_run_id, seq, started_run_id)
-    SELECT workflow_run_id, seq, ? FROM workflow_run_nodes
-    WHERE workflow_run_id = ? AND node_id = ? ORDER BY seq DESC LIMIT 1",
+    SELECT workflow_run_id, seq, $1 FROM workflow_run_nodes
+    WHERE workflow_run_id = $2 AND node_id = $3 ORDER BY seq DESC LIMIT 1",
   )
   .bind(started_run_id)
   .bind(workflow_run_id)
@@ -254,13 +289,13 @@ pub async fn set_workflow_run_node_started_run(
 
 /// The nodes run `workflow_run_id` started, in the order it started them.
 pub async fn list_workflow_run_nodes(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   workflow_run_id: &str,
 ) -> Result<Vec<WorkflowRunNode>, RepositoryError> {
   let rows = sqlx::query(
     "SELECT node_id, prompt_id, started_run_id FROM workflow_run_nodes
     LEFT JOIN workflow_run_starts USING (workflow_run_id, seq)
-    WHERE workflow_run_id = ? ORDER BY seq",
+    WHERE workflow_run_id = $1 ORDER BY seq",
   )
   .bind(workflow_run_id)
   .fetch_all(pool)
@@ -268,10 +303,11 @@ pub async fn list_workflow_run_nodes(
   .map_err(RepositoryError::ListWorkflowRunNodes)?;
   let mut nodes = Vec::with_capacity(rows.len());
   for row in &rows {
+    let node_id = row
+      .try_get("node_id")
+      .map_err(RepositoryError::ListWorkflowRunNodes)?;
     nodes.push(WorkflowRunNode {
-      node_id: row
-        .try_get("node_id")
-        .map_err(RepositoryError::ListWorkflowRunNodes)?,
+      node_id: decode_node_id(node_id)?,
       prompt_id: row
         .try_get("prompt_id")
         .map_err(RepositoryError::ListWorkflowRunNodes)?,
@@ -285,28 +321,26 @@ pub async fn list_workflow_run_nodes(
 
 /// Sets run `id`'s status and finishes it now.
 pub async fn finish_workflow_run(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
   status: WorkflowRunStatus,
 ) -> Result<(), RepositoryError> {
-  sqlx::query(
-    "UPDATE workflow_runs SET status = ?, finished_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-    WHERE id = ?",
-  )
-  .bind(status_as_str(status))
-  .bind(id)
-  .execute(pool)
-  .await
-  .map_err(RepositoryError::FinishWorkflowRun)?;
+  sqlx::query("UPDATE workflow_runs SET status = $1, finished_at = $2 WHERE id = $3")
+    .bind(status_as_str(status))
+    .bind(now_millis()?)
+    .bind(id)
+    .execute(pool)
+    .await
+    .map_err(RepositoryError::FinishWorkflowRun)?;
   Ok(())
 }
 
 /// Marks run `id` as finalizing, while its hooks run.
 pub async fn set_workflow_run_finalizing(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
 ) -> Result<(), RepositoryError> {
-  sqlx::query("UPDATE workflow_runs SET status = 'finalizing' WHERE id = ?")
+  sqlx::query("UPDATE workflow_runs SET status = 'finalizing' WHERE id = $1")
     .bind(id)
     .execute(pool)
     .await
@@ -316,11 +350,11 @@ pub async fn set_workflow_run_finalizing(
 
 /// Sets run `id`'s title, which replaces the workflow's name where the run is listed.
 pub async fn set_workflow_run_title(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
   title: &str,
 ) -> Result<(), RepositoryError> {
-  sqlx::query("UPDATE workflow_runs SET title = ? WHERE id = ?")
+  sqlx::query("UPDATE workflow_runs SET title = $1 WHERE id = $2")
     .bind(title)
     .bind(id)
     .execute(pool)
@@ -332,7 +366,7 @@ pub async fn set_workflow_run_title(
 /// Deletes run `id`, its log, its nodes and the saved prompt runs whose `workflow_run_id` metadata
 /// names it. Returns the ids of those prompt runs, or `None` if the run was not saved.
 pub async fn delete_workflow_run(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
 ) -> Result<Option<Vec<String>>, RepositoryError> {
   let mut transaction = pool
@@ -340,16 +374,18 @@ pub async fn delete_workflow_run(
     .await
     .map_err(RepositoryError::DeleteWorkflowRun)?;
   let prompt_run_ids: Vec<String> = sqlx::query_scalar(
-    "DELETE FROM prompt_runs WHERE json_extract(metadata, '$.workflow_run_id') = ? RETURNING id",
+    "DELETE FROM prompt_runs WHERE id IN (
+      SELECT prompt_run_id FROM prompt_run_metadata WHERE key = 'workflow_run_id' AND value = $1
+    ) RETURNING id",
   )
   .bind(id)
   .fetch_all(&mut *transaction)
   .await
   .map_err(RepositoryError::DeleteWorkflowRun)?;
   for sql in [
-    "DELETE FROM workflow_run_logs WHERE workflow_run_id = ?",
-    "DELETE FROM workflow_run_nodes WHERE workflow_run_id = ?",
-    "DELETE FROM workflow_run_starts WHERE workflow_run_id = ?",
+    "DELETE FROM workflow_run_logs WHERE workflow_run_id = $1",
+    "DELETE FROM workflow_run_nodes WHERE workflow_run_id = $1",
+    "DELETE FROM workflow_run_starts WHERE workflow_run_id = $1",
   ] {
     sqlx::query(sql)
       .bind(id)
@@ -357,7 +393,7 @@ pub async fn delete_workflow_run(
       .await
       .map_err(RepositoryError::DeleteWorkflowRun)?;
   }
-  let result = sqlx::query("DELETE FROM workflow_runs WHERE id = ?")
+  let result = sqlx::query("DELETE FROM workflow_runs WHERE id = $1")
     .bind(id)
     .execute(&mut *transaction)
     .await
@@ -372,7 +408,7 @@ pub async fn delete_workflow_run(
 /// Deletes every run that finished before `before`, in milliseconds since the Unix epoch, and
 /// their logs. Returns how many runs were deleted.
 pub async fn delete_workflow_runs_finished_before(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   before: i64,
 ) -> Result<u64, RepositoryError> {
   let mut transaction = pool
@@ -381,11 +417,11 @@ pub async fn delete_workflow_runs_finished_before(
     .map_err(RepositoryError::ExpireWorkflowRuns)?;
   for sql in [
     "DELETE FROM workflow_run_logs WHERE workflow_run_id IN
-    (SELECT id FROM workflow_runs WHERE finished_at < ?)",
+    (SELECT id FROM workflow_runs WHERE finished_at < $1)",
     "DELETE FROM workflow_run_nodes WHERE workflow_run_id IN
-    (SELECT id FROM workflow_runs WHERE finished_at < ?)",
+    (SELECT id FROM workflow_runs WHERE finished_at < $1)",
     "DELETE FROM workflow_run_starts WHERE workflow_run_id IN
-    (SELECT id FROM workflow_runs WHERE finished_at < ?)",
+    (SELECT id FROM workflow_runs WHERE finished_at < $1)",
   ] {
     sqlx::query(sql)
       .bind(before)
@@ -393,7 +429,7 @@ pub async fn delete_workflow_runs_finished_before(
       .await
       .map_err(RepositoryError::ExpireWorkflowRuns)?;
   }
-  let result = sqlx::query("DELETE FROM workflow_runs WHERE finished_at < ?")
+  let result = sqlx::query("DELETE FROM workflow_runs WHERE finished_at < $1")
     .bind(before)
     .execute(&mut *transaction)
     .await
@@ -408,13 +444,13 @@ pub async fn delete_workflow_runs_finished_before(
 /// Run `id` with the graph it started with and the lines of its log after `after_seq`, in order, or
 /// `None` if it is not saved.
 pub async fn get_workflow_run(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   id: &str,
   after_seq: i64,
 ) -> Result<Option<(WorkflowRun, Option<WorkflowRunGraph>, Vec<WorkflowRunLog>)>, RepositoryError> {
   let Some(row) = sqlx::query(
     "SELECT id, workflow_id, workflow_name, title, nodes, links, status, started_at, finished_at
-    FROM workflow_runs WHERE id = ?",
+    FROM workflow_runs WHERE id = $1",
   )
   .bind(id)
   .fetch_optional(pool)
@@ -440,7 +476,7 @@ pub async fn get_workflow_run(
 
   let rows = sqlx::query(
     "SELECT seq, node_id, level, value, logged_at FROM workflow_run_logs
-    WHERE workflow_run_id = ? AND seq > ? ORDER BY seq",
+    WHERE workflow_run_id = $1 AND seq > $2 ORDER BY seq",
   )
   .bind(id)
   .bind(after_seq)
@@ -455,7 +491,7 @@ pub async fn get_workflow_run(
 }
 
 /// Every saved workflow run, most recently started first.
-pub async fn list_workflow_runs(pool: &SqlitePool) -> Result<Vec<WorkflowRun>, RepositoryError> {
+pub async fn list_workflow_runs(pool: &AnyPool) -> Result<Vec<WorkflowRun>, RepositoryError> {
   let rows = sqlx::query(
     "SELECT id, workflow_id, workflow_name, title, status, started_at, finished_at FROM workflow_runs
     ORDER BY started_at DESC, id",
@@ -472,7 +508,8 @@ pub async fn list_workflow_runs(pool: &SqlitePool) -> Result<Vec<WorkflowRun>, R
 
 /// Fails every run still saved as running or finalizing, adding a line to its log saying why. Their progress is
 /// held in memory, so none of them goes on once the server restarts.
-pub async fn fail_interrupted_workflow_runs(pool: &SqlitePool) -> Result<(), RepositoryError> {
+pub async fn fail_interrupted_workflow_runs(pool: &AnyPool) -> Result<(), RepositoryError> {
+  let now = now_millis()?;
   let mut transaction = pool
     .begin()
     .await
@@ -484,17 +521,19 @@ pub async fn fail_interrupted_workflow_runs(pool: &SqlitePool) -> Result<(), Rep
       NULL, 'error',
       CASE status WHEN 'finalizing' THEN '\"the server stopped while finalizing\"'
         ELSE '\"the server stopped during the run\"' END,
-      CAST(unixepoch('subsec') * 1000 AS INTEGER)
+      $1
     FROM workflow_runs WHERE status IN ('running', 'finalizing')",
   )
+  .bind(now)
   .execute(&mut *transaction)
   .await
   .map_err(RepositoryError::FailInterruptedWorkflowRuns)?;
   sqlx::query(
     "UPDATE workflow_runs
-    SET status = 'failed', finished_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+    SET status = 'failed', finished_at = $1
     WHERE status IN ('running', 'finalizing')",
   )
+  .bind(now)
   .execute(&mut *transaction)
   .await
   .map_err(RepositoryError::FailInterruptedWorkflowRuns)?;
@@ -505,7 +544,7 @@ pub async fn fail_interrupted_workflow_runs(pool: &SqlitePool) -> Result<(), Rep
 }
 
 fn run_from_row(
-  row: &SqliteRow,
+  row: &AnyRow,
   query_error: fn(sqlx::Error) -> RepositoryError,
 ) -> Result<WorkflowRun, RepositoryError> {
   let id: String = row.try_get("id").map_err(query_error)?;
@@ -526,7 +565,7 @@ fn run_from_row(
 
 fn log_from_row(
   workflow_run_id: &str,
-  row: &SqliteRow,
+  row: &AnyRow,
 ) -> Result<WorkflowRunLog, RepositoryError> {
   let level: String = row
     .try_get("level")
@@ -544,13 +583,14 @@ fn log_from_row(
   let value: String = row
     .try_get("value")
     .map_err(RepositoryError::GetWorkflowRun)?;
+  let node_id: Option<i64> = row
+    .try_get("node_id")
+    .map_err(RepositoryError::GetWorkflowRun)?;
   Ok(WorkflowRunLog {
     seq: row
       .try_get("seq")
       .map_err(RepositoryError::GetWorkflowRun)?,
-    node_id: row
-      .try_get("node_id")
-      .map_err(RepositoryError::GetWorkflowRun)?,
+    node_id: node_id.map(decode_node_id).transpose()?,
     level,
     value: serde_json::from_str(&value).map_err(RepositoryError::DecodeLogValue)?,
     logged_at: row

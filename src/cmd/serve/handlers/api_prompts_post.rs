@@ -683,7 +683,7 @@ fn record(
 /// Saves the ended run of prompt `id` to the history. Runs before the prompt is finished so a
 /// delete cannot slip between the two.
 async fn save_run(
-  db: &sqlx::SqlitePool,
+  db: &sqlx::AnyPool,
   prompts: &PromptStream,
   id: &str,
   request: &PromptRequest,

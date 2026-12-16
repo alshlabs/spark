@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
 
-use sqlx::QueryBuilder;
+use sqlx::Any;
+use sqlx::AnyPool;
+use sqlx::AssertSqlSafe;
 use sqlx::Row;
-use sqlx::Sqlite;
-use sqlx::SqlitePool;
-use sqlx::sqlite::SqliteRow;
+use sqlx::any::AnyArguments;
+use sqlx::any::AnyRow;
 
 use super::RepositoryError;
 use crate::platform::prompt_stream::RunningPrompt;
@@ -64,22 +65,79 @@ pub struct TaskPage {
 const TOP_LEVEL: &str = "WITH top AS (
     SELECT id, 1 AS workflow_run, COALESCE(title, workflow_name) AS title,
       CASE status WHEN 'cancelled' THEN 'aborted' ELSE status END AS status,
-      started_at, finished_at, NULL AS metadata
+      started_at, finished_at
     FROM workflow_runs
     UNION ALL
-    SELECT id, 0, COALESCE(title, prompt), status, started_at, finished_at, metadata
+    SELECT id, 0, COALESCE(title, prompt), status, started_at, finished_at
     FROM prompt_runs
     WHERE NOT EXISTS (
-      SELECT 1 FROM workflow_runs
-      WHERE workflow_runs.id = json_extract(prompt_runs.metadata, '$.workflow_run_id')
+      SELECT 1 FROM prompt_run_metadata
+      JOIN workflow_runs ON workflow_runs.id = prompt_run_metadata.value
+      WHERE prompt_run_metadata.prompt_run_id = prompt_runs.id
+        AND prompt_run_metadata.key = 'workflow_run_id'
     )
   ) ";
+
+/// SQL with numbered placeholders and the text bound to them. `sqlx::QueryBuilder` writes `?` for
+/// an `AnyPool`, which Postgres does not accept.
+struct Sql<'a> {
+  text: String,
+  bound: Vec<&'a str>,
+}
+
+impl<'a> Sql<'a> {
+  fn new(text: impl Into<String>) -> Self {
+    Self {
+      text: text.into(),
+      bound: Vec::new(),
+    }
+  }
+
+  fn push(
+    &mut self,
+    text: &str,
+  ) -> &mut Self {
+    self.text.push_str(text);
+    self
+  }
+
+  fn push_bind(
+    &mut self,
+    value: &'a str,
+  ) -> &mut Self {
+    self.bound.push(value);
+    self.text.push('$');
+    self.text.push_str(&self.bound.len().to_string());
+    self
+  }
+
+  /// Pushes `(` the values `)`, for `IN`.
+  fn push_list<'b: 'a>(
+    &mut self,
+    values: impl IntoIterator<Item = &'b str>,
+  ) -> &mut Self {
+    let mut separator = "(";
+    for value in values {
+      self.push(separator).push_bind(value);
+      separator = ", ";
+    }
+    self.push(")")
+  }
+
+  fn query(self) -> sqlx::query::Query<'a, Any, AnyArguments> {
+    let mut query = sqlx::query(AssertSqlSafe(self.text));
+    for value in self.bound {
+      query = query.bind(value);
+    }
+    query
+  }
+}
 
 /// Top-level tasks matching `filter`, most recently started first, skipping `offset` and then
 /// taking `limit`, or all of the rest if `None`. The `running` prompts are listed with the saved
 /// ones, except those already saved, as a prompt is saved just before it stops running.
 pub async fn list_tasks(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   filter: &TaskFilter<'_>,
   running: Vec<RunningPrompt>,
   limit: Option<u64>,
@@ -107,13 +165,14 @@ pub async fn list_tasks(
     }
   }
 
-  let mut count = QueryBuilder::<Sqlite>::new(TOP_LEVEL);
+  let mut count = Sql::new(TOP_LEVEL);
   count.push("SELECT COUNT(*) FROM top ");
   push_filter(&mut count, filter);
   let saved_total: i64 = count
-    .build_query_scalar()
+    .query()
     .fetch_one(pool)
     .await
+    .and_then(|row| row.try_get(0))
     .map_err(RepositoryError::ListTasks)?;
   let saved_total = u64::try_from(saved_total).map_err(RepositoryError::CountTasks)?;
   let running_total = u64::try_from(running_top.len()).map_err(RepositoryError::CountTasks)?;
@@ -122,15 +181,16 @@ pub async fn list_tasks(
   // The first `offset + limit` of the saved tasks hold every saved task the page can show.
   let saved_limit = limit
     .and_then(|limit| limit.checked_add(offset))
-    .map_or(-1, |limit| i64::try_from(limit).unwrap_or(i64::MAX));
-  let mut select = QueryBuilder::<Sqlite>::new(TOP_LEVEL);
+    .and_then(|limit| i64::try_from(limit).ok())
+    .unwrap_or(i64::MAX);
+  let mut select = Sql::new(TOP_LEVEL);
   select.push("SELECT id, workflow_run, title, status, started_at, finished_at FROM top ");
   push_filter(&mut select, filter);
   select
     .push(" ORDER BY started_at DESC, id LIMIT ")
-    .push_bind(saved_limit);
+    .push(&saved_limit.to_string());
   let rows = select
-    .build()
+    .query()
     .fetch_all(pool)
     .await
     .map_err(RepositoryError::ListTasks)?;
@@ -169,28 +229,27 @@ pub async fn list_tasks(
 
 /// The saved prompts started by the workflow runs among `tasks`, by workflow run id.
 async fn saved_children(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   tasks: &[Task],
 ) -> Result<HashMap<String, Vec<Task>>, RepositoryError> {
   let mut children: HashMap<String, Vec<Task>> = HashMap::new();
   if !tasks.iter().any(|task| task.kind == TaskKind::WorkflowRun) {
     return Ok(children);
   }
-  let mut query = QueryBuilder::<Sqlite>::new(
+  let mut query = Sql::new(
     "SELECT id, 0 AS workflow_run, COALESCE(title, prompt) AS title, status, started_at,
-      finished_at, json_extract(metadata, '$.workflow_run_id') AS parent
-    FROM prompt_runs
-    WHERE json_extract(metadata, '$.workflow_run_id') IN (",
+      finished_at, prompt_run_metadata.value AS parent
+    FROM prompt_run_metadata JOIN prompt_runs ON prompt_runs.id = prompt_run_metadata.prompt_run_id
+    WHERE prompt_run_metadata.key = 'workflow_run_id' AND prompt_run_metadata.value IN ",
   );
-  let mut ids = query.separated(", ");
-  for task in tasks {
-    if task.kind == TaskKind::WorkflowRun {
-      ids.push_bind(task.id.as_str());
-    }
-  }
-  query.push(")");
+  query.push_list(
+    tasks
+      .iter()
+      .filter(|task| task.kind == TaskKind::WorkflowRun)
+      .map(|task| task.id.as_str()),
+  );
   let rows = query
-    .build()
+    .query()
     .fetch_all(pool)
     .await
     .map_err(RepositoryError::ListTasks)?;
@@ -206,49 +265,53 @@ async fn saved_children(
 
 /// Those of `ids` saved in `table`.
 async fn existing_ids(
-  pool: &SqlitePool,
+  pool: &AnyPool,
   table: &'static str,
   ids: &[&str],
 ) -> Result<HashSet<String>, RepositoryError> {
   if ids.is_empty() {
     return Ok(HashSet::new());
   }
-  let mut query = QueryBuilder::<Sqlite>::new(format!("SELECT id FROM {table} WHERE id IN ("));
-  let mut separated = query.separated(", ");
-  for id in ids {
-    separated.push_bind(*id);
-  }
-  query.push(")");
-  let found: Vec<String> = query
-    .build_query_scalar()
+  let mut query = Sql::new(format!("SELECT id FROM {table} WHERE id IN "));
+  query.push_list(ids.iter().copied());
+  let rows = query
+    .query()
     .fetch_all(pool)
     .await
     .map_err(RepositoryError::ListTasks)?;
-  Ok(found.into_iter().collect())
+  rows
+    .iter()
+    .map(|row| row.try_get("id").map_err(RepositoryError::ListTasks))
+    .collect()
 }
 
-fn push_filter(
-  query: &mut QueryBuilder<Sqlite>,
-  filter: &TaskFilter<'_>,
+fn push_filter<'a>(
+  query: &mut Sql<'a>,
+  filter: &TaskFilter<'a>,
 ) {
   query.push("WHERE 1 = 1");
   if !filter.statuses.is_empty() {
-    query.push(" AND status IN (");
-    let mut statuses = query.separated(", ");
-    for status in filter.statuses {
-      statuses.push_bind(status_as_str(*status));
-      if *status == TaskStatus::Running {
-        statuses.push_bind(status_as_str(TaskStatus::Finalizing));
-      }
-    }
-    query.push(")");
+    let finalizing = filter
+      .statuses
+      .contains(&TaskStatus::Running)
+      .then_some(TaskStatus::Finalizing);
+    query.push(" AND status IN ").push_list(
+      filter
+        .statuses
+        .iter()
+        .copied()
+        .chain(finalizing)
+        .map(status_as_str),
+    );
   }
   for (key, value) in filter.metadata {
     query
-      .push(" AND EXISTS (SELECT 1 FROM json_each(top.metadata) WHERE json_each.key = ")
-      .push_bind(*key)
-      .push(" AND json_each.value = ")
-      .push_bind(*value)
+      .push(
+        " AND EXISTS (SELECT 1 FROM prompt_run_metadata WHERE prompt_run_id = top.id AND key = ",
+      )
+      .push_bind(key)
+      .push(" AND value = ")
+      .push_bind(value)
       .push(")");
   }
 }
@@ -287,7 +350,7 @@ fn running_task(prompt: RunningPrompt) -> Task {
   }
 }
 
-fn task_from_row(row: &SqliteRow) -> Result<Task, RepositoryError> {
+fn task_from_row(row: &AnyRow) -> Result<Task, RepositoryError> {
   let id: String = row.try_get("id").map_err(RepositoryError::ListTasks)?;
   let status: String = row.try_get("status").map_err(RepositoryError::ListTasks)?;
   let status = match status.as_str() {
@@ -298,12 +361,12 @@ fn task_from_row(row: &SqliteRow) -> Result<Task, RepositoryError> {
     "aborted" => TaskStatus::Aborted,
     _ => return Err(RepositoryError::UnknownTaskStatus { id, status }),
   };
-  let workflow_run: bool = row
+  let workflow_run: i64 = row
     .try_get("workflow_run")
     .map_err(RepositoryError::ListTasks)?;
   Ok(Task {
     id,
-    kind: if workflow_run {
+    kind: if workflow_run != 0 {
       TaskKind::WorkflowRun
     } else {
       TaskKind::Prompt

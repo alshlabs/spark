@@ -122,7 +122,7 @@ pub struct HandlerContext {
   /// Replaced whenever the config is saved.
   pub config: Arc<parking_lot::RwLock<Arc<LoadedConfig>>>,
   pub prompts: PromptStream,
-  pub db: sqlx::SqlitePool,
+  pub db: sqlx::AnyPool,
   pub runs: tokio_util::task::TaskTracker,
   pub concurrency_keys: ConcurrencyKeys,
   /// The workflow run id and node id of each model API call in flight.
@@ -160,7 +160,7 @@ struct WorkflowResponse {
 
 impl WorkflowResponse {
   async fn new(
-    db: &sqlx::SqlitePool,
+    db: &sqlx::AnyPool,
     workflow: Workflow,
   ) -> Result<Self, RepositoryError> {
     let mut webhook_tokens = BTreeMap::new();
