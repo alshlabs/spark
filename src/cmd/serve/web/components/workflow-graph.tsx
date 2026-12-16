@@ -1,5 +1,5 @@
 import { h } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { RefObject } from "preact";
 import {
   BaseWidget,
@@ -30,6 +30,7 @@ import type {
   WorkflowLink,
   WorkflowNode,
 } from "../api.ts";
+import { GridIcon } from "./icons.tsx";
 
 /** The part of a workflow the graph edits. */
 export type WorkflowGraphContent = Pick<NewWorkflow, "nodes" | "links">;
@@ -1089,6 +1090,8 @@ function read(graph: LGraph): WorkflowGraphContent {
   return { nodes, links };
 }
 
+const SNAP_TO_GRID_KEY = "workflow-snap-to-grid";
+
 const ACTIVE_OUTLINE = { color: "#e53935", lineWidth: 4, padding: 8 };
 
 /**
@@ -1138,6 +1141,15 @@ export function WorkflowGraph({
   onCronTriggersRef.current = onCronTriggers;
   const onDebugTriggersRef = useRef(onDebugTriggers);
   onDebugTriggersRef.current = onDebugTriggers;
+
+  const [snapToGrid, setSnapToGrid] = useState(
+    () => localStorage.getItem(SNAP_TO_GRID_KEY) === "true",
+  );
+
+  useEffect(() => {
+    LiteGraph.alwaysSnapToGrid = snapToGrid;
+    localStorage.setItem(SNAP_TO_GRID_KEY, String(snapToGrid));
+  }, [snapToGrid]);
 
   useEffect(() => graphCanvasRef.current?.setDirty(true), [active]);
 
@@ -1336,6 +1348,19 @@ export function WorkflowGraph({
     <div ref={container} class="workflow-graph">
       {/* Focusable so litegraph's key handling (e.g. Delete) receives key events */}
       <canvas ref={canvas} tabIndex={0} />
+      {!readOnly && (
+        <div class="workflow-graph-toolbar">
+          <button
+            type="button"
+            title="Snap to grid"
+            aria-label="Snap to grid"
+            aria-pressed={snapToGrid}
+            onClick={() => setSnapToGrid(!snapToGrid)}
+          >
+            <GridIcon />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

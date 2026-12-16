@@ -21,6 +21,38 @@
   }
 }
 
+.workflow-graph-toolbar {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  /* Above the textareas of Text nodes, which are added after it */
+  z-index: 1;
+  display: flex;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+
+  button {
+    display: flex;
+    padding: 6px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+    }
+
+    &[aria-pressed="true"] {
+      background: var(--hover);
+      color: var(--accent);
+    }
+  }
+}
+
 .workflow-graph-textarea {
   position: absolute;
   transform-origin: 0 0;
