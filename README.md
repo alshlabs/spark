@@ -44,6 +44,14 @@ model_apis:
 
 `${env.NAME}` reads an environment variable. Use it for secrets: the Settings page shows the config as written.
 
+Spark stores runs, users and other runtime data in SQLite, at `$SPARK_HOME/data.db`, by default. To use Postgres, set `SPARK_DATABASE_URL`:
+
+```bash
+export SPARK_DATABASE_URL="postgres://spark:password@db.example.com:5432/spark?sslmode=verify-full"
+```
+
+`sslmode=verify-full` encrypts the connection and checks the server's certificate. Leave it out for a local database without TLS.
+
 ## Docs
 
 - [Agent docs](site/llms/README.md): how to build workflows, written for agents.

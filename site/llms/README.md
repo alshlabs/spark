@@ -19,6 +19,8 @@ All configuration and workflows live as plain files in the Spark home directory 
 
 - Binary: `spark`. Start the server with `spark serve`. It listens on `http://0.0.0.0:8088` unless you pass `--address` and `--port`. `SPARK_ROOT_PASSWORD` must be set.
 - Home directory: `$SPARK_HOME`, or `--spark-home-dir`. It defaults to `~/.spark` and must contain `config.yml`.
+- Database: SQLite at `$SPARK_HOME/data.db` by default. To use Postgres, pass `--database-url` or set `SPARK_DATABASE_URL`, for example `postgres://user:password@host:5432/spark?sslmode=verify-full`. Prefer the variable, because the URL contains a password. A change takes effect on restart, and no data is copied between databases.
+- Only one server may use a database at a time. Starting a second one fails the first one's running workflows, so stop the old server before you start its replacement.
 - Web UI routes:
   - `/`: the task list. Optional `q` (a search such as `status:failed meta:ticket=ENG-42`) and `shown` (how many tasks to list, or `all`; `50` when absent).
   - `/workflows/<workflow id>`: the workflow editor.

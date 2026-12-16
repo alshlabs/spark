@@ -37,7 +37,7 @@ $SPARK_HOME/                      # default ~/.spark
 │       └── <any other folder>/   # your own shared code, e.g. typescript_library/*.ts
 ├── skills/<skill id>/            # saved skills: meta.yaml + contents/SKILL.md, …
 ├── system_prompts/<id>/          # saved system prompts (not used by workflow nodes)
-├── data.db                       # runtime database: runs, logs, storage, webhook tokens
+├── data.db                       # runtime database: runs, logs, storage, webhook tokens (absent when Postgres is used)
 └── workspaces/                   # per-run working directories, deleted when the run ends
 ```
 
@@ -259,8 +259,8 @@ The event:
 
 **Webhook URL.** The URL is `POST <server>/api/webhooks/<token>`. The token is 64 hex characters.
 
-- The server creates the token and stores it in `data.db`, not in the workflow files. It does so the first time the workflow is read through the API, for example when someone opens it in the web UI. Copy the URL from the trigger's settings in the editor sidebar.
-- Tokens don't travel with the git repository. A server with a different `data.db` gives the same trigger a different URL.
+- The server creates the token and stores it in the database, not in the workflow files. It does so the first time the workflow is read through the API, for example when someone opens it in the web UI. Copy the URL from the trigger's settings in the editor sidebar.
+- Tokens don't travel with the git repository. A server with a different database gives the same trigger a different URL.
 - Responses:
 
   | Status | Body or meaning |
@@ -692,7 +692,7 @@ Only the ECMAScript standard library and the globals below exist. There is no `p
 | `session.storage` | Key/value store shared by all nodes of **this run**, which ends with the run. |
 | `session.cancel({ silent? })` | Ends the run as cancelled. With `silent: true`, also deletes the run. Throws, and takes effect even if caught. In a [hook](#hooks), fails the node instead. |
 | `session.setTitle(title)` | Async. Renames this run in the Tasks list and on its page, in place of the workflow's name. Rejects an empty title with a `TypeError`. A later call replaces the title. |
-| `workflow.storage` | Key/value store for **this workflow**, kept across runs in `data.db` (not in git). |
+| `workflow.storage` | Key/value store for **this workflow**, kept across runs in the database (not in git). |
 | `workflow.env` | Read-only `workflows.env` from `config.yml`. |
 | `workflow.workflow_id` | This workflow's id. |
 | `spark.public_url` | `public_url` from `config.yml`, or `null` |
