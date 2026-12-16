@@ -422,7 +422,7 @@ Runs an agent CLI as a task in the run's workspace and outputs its final answer.
 
 | | |
 | --- | --- |
-| Inputs | `prompt`, `title`, `system prompt` (with a space). When linked, each one replaces the field of the same name. |
+| Inputs | `prompt`, `title`, `harness`, `model`, `thinking level`, `system prompt`, `replace system prompt` (with spaces, not underscores). When linked, each one replaces the field of the same name. |
 | Outputs | `response`: the text of the agent's last assistant message, or `""` |
 | Fields | see below |
 
@@ -439,6 +439,10 @@ Runs an agent CLI as a task in the run's workspace and outputs its final answer.
 | `env` | map of string → string | Extra environment variables. `${NAME}` in a value is replaced by `workflows.env.NAME` from `config.yml`. If `NAME` is not there, the run fails. |
 
 - **Linked values.** A linked string is used as it is. Any other JSON value is serialized to text.
+  - `null` or `""` linked into `model` or `thinking level` means the harness default.
+  - `replace system prompt` takes `true` or `false`, as a boolean or a string. Anything else fails the run.
+  - Linked values are checked when the node runs, not before the run starts. An unknown harness or unsupported thinking level fails the run then.
+  - The `harness` field is required even when `harness` is linked.
 - **Tasks.** Each firing creates a task, visible at `/prompt/<task id>` and in the run's **Tasks** tab. If the task fails, the run fails. If it is aborted, the run ends as `cancelled`.
 - **Environment.** The agent process inherits the server's environment. It also gets:
   - `TMPDIR`, `TMP` and `TEMP`, pointing into the run's workspace;

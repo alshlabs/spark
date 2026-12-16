@@ -699,11 +699,11 @@ fn rejects_workflows_that_cannot_run() {
         "from_node": 1,
         "from_output": "on_event",
         "to_node": 2,
-        "to_input": "harness",
+        "to_input": "skills",
       }]),
       PlanError::UnsupportedInput {
         node: 2,
-        input: "harness".to_owned(),
+        input: "skills".to_owned(),
       },
     ),
     (
@@ -2510,6 +2510,71 @@ async fn prompts_with_the_system_prompt_linked_into_them() {
       .map(|(prompt, _)| prompt.system_prompt.as_deref()),
     Some(Some("Answer TRUE or FALSE"))
   );
+}
+
+fn configured_harness(linked: &[(&str, serde_json::Value)]) -> Workflow {
+  let mut nodes = vec![
+    node(1, "trigger_webhook"),
+    serde_json::json!({
+      "id": 2,
+      "type": "agent_harness",
+      "position": [0.0, 0.0],
+      "fields": { "harness": "pi", "model": "typed", "thinking_level": "low" },
+    }),
+  ];
+  let mut links = vec![link(1, 2)];
+  for (id, (input, value)) in (3..).zip(linked) {
+    nodes.push(typescript(id, &format!("export default () => ({value})")));
+    links.push(value_link(id, 2, input));
+  }
+  workflow(nodes.into(), links.into())
+}
+
+#[tokio::test]
+async fn prompts_with_the_configuration_linked_into_them() {
+  let null = serde_json::Value::Null;
+  let cases = [
+    (
+      ["claude".into(), "opus".into(), "high".into(), true.into()],
+      ("claude", Some("opus"), Some("high"), true),
+    ),
+    (
+      ["claude".into(), null, "".into(), "true".into()],
+      ("claude", None, None, true),
+    ),
+  ];
+  for ([harness, model, thinking_level, replace], expected) in cases {
+    let workflow = configured_harness(&[
+      ("harness", harness),
+      ("model", model),
+      ("thinking level", thinking_level),
+      ("replace system prompt", replace),
+    ]);
+    let host = FakeHost::default();
+
+    assert!(run(&workflow, host.clone()).await.is_ok());
+    let prompts = prompts(&host);
+    let (prompt, _) = prompts.get(&2).unwrap();
+    assert_eq!(
+      (
+        prompt.harness.as_str(),
+        prompt.model.as_deref(),
+        prompt.thinking_level.as_deref(),
+        prompt.replace_system_prompt,
+      ),
+      expected
+    );
+  }
+}
+
+#[tokio::test]
+async fn fails_a_prompt_whose_linked_replace_system_prompt_is_not_a_boolean() {
+  let workflow = configured_harness(&[("replace system prompt", "yes".into())]);
+  let host = FakeHost::default();
+
+  let error = run(&workflow, host.clone()).await.unwrap_err();
+  assert_eq!(error.node(), 2);
+  assert!(prompts(&host).is_empty());
 }
 
 #[tokio::test]

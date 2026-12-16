@@ -60,6 +60,14 @@ const PROMPT_INPUT: &str = "prompt";
 const TITLE_INPUT: &str = "title";
 /// A Agent Harness input whose value, when linked, is the prompt's system prompt.
 const SYSTEM_PROMPT_INPUT: &str = "system prompt";
+/// A Agent Harness input that, when linked, replaces the node's harness.
+const HARNESS_INPUT: &str = "harness";
+/// A Agent Harness input that, when linked, replaces the node's model.
+const MODEL_INPUT: &str = "model";
+/// A Agent Harness input that, when linked, replaces the node's thinking level.
+const THINKING_LEVEL_INPUT: &str = "thinking level";
+/// A Agent Harness input that, when linked, replaces the node's `replace_system_prompt`.
+const REPLACE_SYSTEM_PROMPT_INPUT: &str = "replace system prompt";
 /// The input of Text (Handlebars), Debug/Log, Or Default and TypeScript nodes.
 const VALUE_INPUT: &str = "input";
 /// The Start Workflow input whose value the started run's trigger outputs.
@@ -471,9 +479,16 @@ fn check_supported(
     };
     let supported = match to.kind.as_str() {
       MERGE => true,
-      AGENT_HARNESS => {
-        [PROMPT_INPUT, TITLE_INPUT, SYSTEM_PROMPT_INPUT].contains(&link.to_input.as_str())
-      }
+      AGENT_HARNESS => [
+        PROMPT_INPUT,
+        TITLE_INPUT,
+        HARNESS_INPUT,
+        MODEL_INPUT,
+        THINKING_LEVEL_INPUT,
+        SYSTEM_PROMPT_INPUT,
+        REPLACE_SYSTEM_PROMPT_INPUT,
+      ]
+      .contains(&link.to_input.as_str()),
       MODEL_API => [PROMPT_INPUT, SYSTEM_PROMPT_INPUT].contains(&link.to_input.as_str()),
       TEXT_HANDLEBARS | DEBUG_LOG | TYPESCRIPT_SIMPLE | TYPESCRIPT | LOOP | OR_DEFAULT => {
         link.to_input == VALUE_INPUT
@@ -862,11 +877,8 @@ async fn run_node<H: Host>(
         Some(value) => as_text(&value),
         None => text.unwrap_or_else(|| shared.event.to_string()),
       };
-      if let Some(value) = inputs.remove(TITLE_INPUT) {
-        prompt.title = Some(as_text(&value));
-      }
-      if let Some(value) = inputs.remove(SYSTEM_PROMPT_INPUT) {
-        prompt.system_prompt = Some(as_text(&value));
+      if let Err(error) = override_fields(id, &mut prompt, &mut inputs) {
+        return (id, Err(error));
       }
       for value in prompt.env.values_mut() {
         *value = match interpolate_env(id, value, &shared.env) {
@@ -937,6 +949,39 @@ fn take_body(inputs: &mut BTreeMap<String, serde_json::Value>) -> serde_json::Va
   }
 }
 
+/// Replaces the fields of `prompt` that have a value linked into them.
+fn override_fields(
+  node: u64,
+  prompt: &mut AgentHarness,
+  inputs: &mut BTreeMap<String, serde_json::Value>,
+) -> Result<(), RunError> {
+  if let Some(value) = inputs.remove(TITLE_INPUT) {
+    prompt.title = Some(as_text(&value));
+  }
+  if let Some(value) = inputs.remove(HARNESS_INPUT) {
+    prompt.harness = as_text(&value);
+  }
+  if let Some(value) = inputs.remove(MODEL_INPUT) {
+    prompt.model = as_optional_text(&value);
+  }
+  if let Some(value) = inputs.remove(THINKING_LEVEL_INPUT) {
+    prompt.thinking_level = as_optional_text(&value);
+  }
+  if let Some(value) = inputs.remove(SYSTEM_PROMPT_INPUT) {
+    prompt.system_prompt = Some(as_text(&value));
+  }
+  if let Some(value) = inputs.remove(REPLACE_SYSTEM_PROMPT_INPUT) {
+    // Parsed from text, as a Text node can only give `true` as a string
+    prompt.replace_system_prompt = as_text(&value).parse().map_err(|_| RunError::Prompt {
+      node,
+      reason: format!(
+        "node {node} got {value} for its input {REPLACE_SYSTEM_PROMPT_INPUT:?}, which takes true or false"
+      ),
+    })?;
+  }
+  Ok(())
+}
+
 fn branch(
   node: u64,
   value: Result<Option<serde_json::Value>, RunError>,
@@ -986,6 +1031,14 @@ fn as_text(value: &serde_json::Value) -> String {
     serde_json::Value::String(text) => text.clone(),
     value => value.to_string(),
   }
+}
+
+/// `value` as text, or `None` when it is null or empty, as for a field left unset.
+fn as_optional_text(value: &serde_json::Value) -> Option<String> {
+  if value.is_null() {
+    return None;
+  }
+  Some(as_text(value)).filter(|text| !text.is_empty())
 }
 
 /// Sends a TypeScript node's console output to the run's log.
