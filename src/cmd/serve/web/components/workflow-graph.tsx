@@ -886,6 +886,19 @@ class LoopNode extends LGraphNode {
   }
 }
 
+class OrDefaultNode extends LGraphNode {
+  static override title = "Or Default";
+
+  constructor(title = OrDefaultNode.title) {
+    super(title);
+    this.addInput("input", "*");
+    this.addOutput("output", "*");
+    this.serialize_widgets = true;
+    this.addWidget("text", "text", "", null);
+    this.setSize([240, this.computeSize()[1]]);
+  }
+}
+
 class StartWorkflowNode extends LGraphNode {
   static override title = "Start Workflow";
 
@@ -912,6 +925,7 @@ const NODE_TYPES = {
   text_handlebars: "Processing/Text (Handlebars)",
   merge: "Processing/Merge",
   loop: "Processing/Loop",
+  or_default: "Processing/Or Default",
   agent_harness: "Agents/Agent Harness",
   model_api: "Agents/Model API",
   start_workflow: "Workflows/Start Workflow",
@@ -936,6 +950,7 @@ LiteGraph.registerNodeType(NODE_TYPES.typescript, TypeScriptNode);
 LiteGraph.registerNodeType(NODE_TYPES.text_handlebars, HandlebarsTextNode);
 LiteGraph.registerNodeType(NODE_TYPES.merge, MergeNode);
 LiteGraph.registerNodeType(NODE_TYPES.loop, LoopNode);
+LiteGraph.registerNodeType(NODE_TYPES.or_default, OrDefaultNode);
 LiteGraph.registerNodeType(NODE_TYPES.agent_harness, AgentHarnessNode);
 LiteGraph.registerNodeType(NODE_TYPES.model_api, ModelApiNode);
 LiteGraph.registerNodeType(NODE_TYPES.start_workflow, StartWorkflowNode);

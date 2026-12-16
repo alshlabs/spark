@@ -553,6 +553,28 @@ Counts the values it receives in this run, which lets you build bounded cycles s
 
 To retry, link a node downstream of `output` back into the Loop's `input`. For example, a `typescript` node can route a failed result back to the Loop and a successful one onward. The 1000-node-run limit still applies.
 
+### `or_default`: Or Default
+
+Passes its input on, or outputs a fixed text when the input is `null`.
+
+| | |
+| --- | --- |
+| Inputs | `input` |
+| Outputs | `output`: the input, or `text` if the input is `null` |
+| Fields | `text` (string): the default. Empty if missing. |
+
+```yaml
+- id: 9
+  type: or_default
+  fields:
+    text: "No description"
+```
+
+- A TypeScript node that returns `undefined` outputs `null`, so it gets the default too.
+- `""`, `0`, `false` and empty objects are passed on unchanged.
+- The default is always output as a string, even if it holds JSON.
+- An upstream node that outputs nothing, such as one that called `node.skip()`, does not trigger the default: this node never fires.
+
 ---
 
 ## 5. config.yml and how nodes use it

@@ -44,6 +44,7 @@ const MODEL_API: &str = "model_api";
 const DEBUG_LOG: &str = "debug_log";
 const MERGE: &str = "merge";
 const LOOP: &str = "loop";
+const OR_DEFAULT: &str = "or_default";
 const START_WORKFLOW: &str = "start_workflow";
 /// The field holding the names of a TypeScript node's outputs.
 const OUTPUTS_FIELD: &str = "outputs";
@@ -59,7 +60,7 @@ const PROMPT_INPUT: &str = "prompt";
 const TITLE_INPUT: &str = "title";
 /// A Agent Harness input whose value, when linked, is the prompt's system prompt.
 const SYSTEM_PROMPT_INPUT: &str = "system prompt";
-/// The input of Text (Handlebars), Debug/Log and TypeScript nodes.
+/// The input of Text (Handlebars), Debug/Log, Or Default and TypeScript nodes.
 const VALUE_INPUT: &str = "input";
 /// The Start Workflow input whose value the started run's trigger outputs.
 const BODY_INPUT: &str = "body";
@@ -110,6 +111,8 @@ enum Kind {
   Loop {
     iterations: u64,
   },
+  /// Holds the text output in place of a null input.
+  OrDefault(String),
   AgentHarness {
     prompt: AgentHarness,
     /// The prompt typed into the node, used when nothing is linked into it.
@@ -452,6 +455,7 @@ fn check_supported(
       && node.kind != TYPESCRIPT
       && node.kind != MERGE
       && node.kind != LOOP
+      && node.kind != OR_DEFAULT
       && node.kind != TEXT
       && node.kind != START_WORKFLOW
     {
@@ -471,7 +475,7 @@ fn check_supported(
         [PROMPT_INPUT, TITLE_INPUT, SYSTEM_PROMPT_INPUT].contains(&link.to_input.as_str())
       }
       MODEL_API => [PROMPT_INPUT, SYSTEM_PROMPT_INPUT].contains(&link.to_input.as_str()),
-      TEXT_HANDLEBARS | DEBUG_LOG | TYPESCRIPT_SIMPLE | TYPESCRIPT | LOOP => {
+      TEXT_HANDLEBARS | DEBUG_LOG | TYPESCRIPT_SIMPLE | TYPESCRIPT | LOOP | OR_DEFAULT => {
         link.to_input == VALUE_INPUT
       }
       START_WORKFLOW => link.to_input == BODY_INPUT,
@@ -515,6 +519,7 @@ fn build(
           },
         )?,
       },
+      OR_DEFAULT => Kind::OrDefault(text(node, "text")?.unwrap_or_default()),
       AGENT_HARNESS => Kind::AgentHarness {
         prompt: agent_harness(node)?,
         text: text(node, "prompt")?,
@@ -811,6 +816,10 @@ async fn run_node<H: Host>(
     )),
     // Loop nodes are stepped in `Plan::run` so their count survives between calls
     Kind::Loop { .. } => Ok(Emitted::Branches(serde_json::Map::new())),
+    Kind::OrDefault(default) => Ok(Emitted::One(match take_input(&mut inputs) {
+      serde_json::Value::Null => default.into(),
+      input => input,
+    })),
     Kind::Text(text) => Ok(Emitted::One(text.into())),
     Kind::Template(text) => {
       let input = match take_input(&mut inputs) {
@@ -886,13 +895,7 @@ async fn run_node<H: Host>(
       }
     }
     Kind::StartWorkflow { name } => {
-      let body = match inputs.remove(BODY_INPUT) {
-        Some(serde_json::Value::String(text)) => {
-          serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text))
-        }
-        Some(body) => body,
-        None => serde_json::Value::Null,
-      };
+      let body = take_body(&mut inputs);
       match shared.host.start_workflow(id, &name, body).await {
         Ok(()) => Ok(Emitted::Branches(serde_json::Map::new())),
         Err(reason) => Err(RunError::Prompt { node: id, reason }),
@@ -922,6 +925,16 @@ fn take_input(inputs: &mut BTreeMap<String, serde_json::Value>) -> serde_json::V
   inputs
     .remove(VALUE_INPUT)
     .unwrap_or(serde_json::Value::Null)
+}
+
+fn take_body(inputs: &mut BTreeMap<String, serde_json::Value>) -> serde_json::Value {
+  match inputs.remove(BODY_INPUT) {
+    Some(serde_json::Value::String(text)) => {
+      serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text))
+    }
+    Some(body) => body,
+    None => serde_json::Value::Null,
+  }
 }
 
 fn branch(

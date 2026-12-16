@@ -2041,6 +2041,41 @@ async fn loops_drop_values_that_arrive_after_the_break() {
   assert_eq!(logged(&host, 4), vec![event()]);
 }
 
+#[tokio::test]
+async fn or_default_replaces_only_null_and_undefined() {
+  let cases = [
+    ("null", serde_json::json!("fallback")),
+    ("undefined", serde_json::json!("fallback")),
+    ("\"\"", serde_json::json!("")),
+    ("false", serde_json::json!(false)),
+    ("({ a: null })", serde_json::json!({ "a": null })),
+  ];
+  for (returned, expected) in cases {
+    let workflow = workflow(
+      serde_json::json!([
+        node(1, "trigger_webhook"),
+        typescript(2, &format!("export default () => {returned}")),
+        {
+          "id": 3,
+          "type": "or_default",
+          "position": [0.0, 0.0],
+          "fields": { "text": "fallback" },
+        },
+        node(4, "debug_log"),
+      ]),
+      serde_json::json!([
+        value_link(1, 2, "input"),
+        value_link(2, 3, "input"),
+        value_link(3, 4, "input"),
+      ]),
+    );
+    let host = FakeHost::default();
+
+    assert!(run(&workflow, host.clone()).await.is_ok());
+    assert_eq!(logged(&host, 4), vec![expected], "{returned}");
+  }
+}
+
 #[test]
 fn rejects_loop_workflows_that_cannot_run() {
   let with_iterations = |iterations: serde_json::Value| {
