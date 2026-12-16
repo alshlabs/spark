@@ -17,11 +17,26 @@ jobs:
   test:
     name: 🧪 Test
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - run: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y && echo "$HOME/.cargo/bin" >> $GITHUB_PATH
       - uses: Swatinem/rust-cache@v2
       - run: cargo test
+      - run: cargo test
+        env:
+          SPARK_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
 
   platform:
     name: 🧪 Test (${{ matrix.runner }})

@@ -222,12 +222,15 @@ pub async fn open(path: &Path) -> Result<AnyPool, RepositoryError> {
     .replace('%', "%25")
     .replace('?', "%3F")
     .replace('#', "%23");
-  sqlx::any::install_default_drivers();
   // Not `SqliteConnectOptions::to_url_lossy`, which panics on Windows paths, nor `sqlite://`, which
   // reads a drive letter as a host.
-  AnyPool::connect(&format!("sqlite:{encoded}?mode=rwc"))
-    .await
-    .map_err(RepositoryError::Open)
+  open_url(&format!("sqlite:{encoded}?mode=rwc")).await
+}
+
+/// Opens the database at `url`, such as `postgres://user:password@host/database`.
+pub async fn open_url(url: &str) -> Result<AnyPool, RepositoryError> {
+  sqlx::any::install_default_drivers();
+  AnyPool::connect(url).await.map_err(RepositoryError::Open)
 }
 
 /// The time in milliseconds since the Unix epoch.

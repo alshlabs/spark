@@ -35,6 +35,9 @@ pub struct ServeCommand {
   /// Password of root
   #[clap(long, env = "SPARK_ROOT_PASSWORD", hide_env_values = true)]
   pub root_password: String,
+  /// Postgres database URL [default: SQLite at `data.db` in the Spark home directory]
+  #[clap(long, env = "SPARK_DATABASE_URL", hide_env_values = true)]
+  pub database_url: Option<String>,
 }
 
 // Initialization and orchestration stay inline so the whole startup reads in one place.
@@ -62,10 +65,17 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     .await
     .with_context(|| format!("parsing config {}", config_path.display()))?;
 
-  let db_path = home_dir.join("data.db");
-  let db = repository::open(&db_path)
-    .await
-    .with_context(|| format!("opening database {}", db_path.display()))?;
+  let db = if let Some(url) = &args.database_url {
+    // Not the URL, which contains a password.
+    repository::open_url(url)
+      .await
+      .context("opening the database at the configured URL")?
+  } else {
+    let db_path = home_dir.join("data.db");
+    repository::open(&db_path)
+      .await
+      .with_context(|| format!("opening database {}", db_path.display()))?
+  };
   repository::migrate_all(&db)
     .await
     .context("migrating database")?;

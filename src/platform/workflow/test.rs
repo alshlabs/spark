@@ -258,18 +258,62 @@ fn logged(
   values
 }
 
-/// A migrated database in a temporary file.
+/// A migrated database that only one test uses.
 struct TempDb {
   pool: sqlx::AnyPool,
-  path: PathBuf,
+  location: Location,
+}
+
+/// Where a [`TempDb`] keeps its data.
+enum Location {
+  Sqlite(PathBuf),
+  Postgres { url: String, schema: String },
+}
+
+impl Location {
+  /// Opens a new SQLite file, or a new schema in the database at `SPARK_TEST_DATABASE_URL`.
+  async fn open() -> (sqlx::AnyPool, Self) {
+    let id = uuid::Uuid::new_v4().simple();
+    let Ok(url) = std::env::var("SPARK_TEST_DATABASE_URL") else {
+      let path = std::env::temp_dir().join(format!("spark-test-{id}.db"));
+      return (repository::open(&path).await.unwrap(), Self::Sqlite(path));
+    };
+    let schema = format!("spark_test_{id}");
+    execute(&url, format!("CREATE SCHEMA {schema}")).await;
+    let separator = if url.contains('?') { '&' } else { '?' };
+    let pool = repository::open_url(&format!("{url}{separator}options[search_path]={schema}"))
+      .await
+      .unwrap();
+    (pool, Self::Postgres { url, schema })
+  }
+
+  async fn remove(self) {
+    match self {
+      Self::Sqlite(path) => std::fs::remove_file(path).unwrap(),
+      Self::Postgres { url, schema } => {
+        execute(&url, format!("DROP SCHEMA {schema} CASCADE")).await;
+      }
+    }
+  }
+}
+
+async fn execute(
+  url: &str,
+  sql: String,
+) {
+  let pool = repository::open_url(url).await.unwrap();
+  sqlx::query(sqlx::AssertSqlSafe(sql))
+    .execute(&pool)
+    .await
+    .unwrap();
+  pool.close().await;
 }
 
 impl TempDb {
   async fn open() -> Self {
-    let path = std::env::temp_dir().join(format!("spark-test-{}.db", uuid::Uuid::new_v4()));
-    let pool = repository::open(&path).await.unwrap();
+    let (pool, location) = Location::open().await;
     repository::migrate_all(&pool).await.unwrap();
-    Self { pool, path }
+    Self { pool, location }
   }
 
   fn local(&self) -> LocalStorage {
@@ -287,7 +331,7 @@ impl TempDb {
 
   async fn remove(self) {
     self.pool.close().await;
-    std::fs::remove_file(&self.path).unwrap();
+    self.location.remove().await;
   }
 }
 
