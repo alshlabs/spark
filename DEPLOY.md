@@ -21,6 +21,8 @@ mv /usr/local/bin/spark.new /usr/local/bin/spark    # atomic swap
 spark --version
 ```
 
+To move an installed release build to the latest GitHub release later, run `spark upgrade && systemctl restart spark` as root. Local builds, like the one from step 1, can't upgrade themselves unless built with a release version.
+
 ## 3. Environment file
 
 Create `/etc/spark/env` with directory mode 0700 and file mode 0600, owned by root. Use plain `NAME=value` lines without `export`.
