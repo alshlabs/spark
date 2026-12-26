@@ -12,7 +12,7 @@ spark serve           # http://localhost:8080
 sparkw serve          # restart on .rs changes (needs watchexec)
 ```
 
-`serve` takes `--address` (default `127.0.0.1`) and `--port` (default `8080`), plus the Spark Chat (`/iframe`) settings in [docs/iframe.md](src/cmd/serve/web/docs/iframe.md#serve-flags). The Bifrost admin credentials and the allowed email domain are required.
+`serve` takes `--address` (default `127.0.0.1`) and `--port` (default `8080`), plus the Spark Chat (`/iframe`) settings in [docs/iframe.md](src/cmd/serve/web/docs/iframe.md#serve-flags). The Bifrost admin credentials are required.
 
 The server doesn't sign users in: it trusts the `X-Forwarded-Email` header of an authenticating reverse proxy, which must be the only thing that can reach it. See [DEPLOY.md](DEPLOY.md#6-sign-in-and-nginx). Local run without a proxy:
 
@@ -20,7 +20,6 @@ The server doesn't sign users in: it trusts the `X-Forwarded-Email` header of an
 export SPARK_BIFROST_URL="https://bifrost.example.com"
 export SPARK_BIFROST_ADMIN_USERNAME=...
 export SPARK_BIFROST_ADMIN_PASSWORD=...
-export SPARK_ALLOWED_EMAIL_DOMAIN=example.com
 export SPARK_DEBUG_USER_EMAIL=you@example.com   # every request is this user
 spark serve           # http://localhost:8080/iframe/debug
 ```

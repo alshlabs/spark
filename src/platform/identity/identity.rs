@@ -11,15 +11,12 @@ pub enum IdentityError {
   /// The proxy appended to a header the client sent instead of replacing it.
   #[error("more than one X-Forwarded-Email header")]
   Ambiguous,
-  #[error("{email} is not an @{domain} account")]
-  Domain { email: String, domain: String },
+  #[error("{0:?} is not an email address")]
+  Malformed(String),
 }
 
-/// The lowercase email the proxy put in `headers`; `domain` is lowercase without `@`.
-pub fn email_from(
-  headers: &HeaderMap,
-  domain: &str,
-) -> Result<String, IdentityError> {
+/// The lowercase email the proxy put in `headers`.
+pub fn email_from(headers: &HeaderMap) -> Result<String, IdentityError> {
   let mut values = headers.get_all(EMAIL_HEADER).iter();
   let email = values
     .next()
@@ -31,10 +28,14 @@ pub fn email_from(
   }
   let email = email.ok_or(IdentityError::NoSession)?;
   match email.split_once('@') {
-    Some((name, d)) if !name.is_empty() && d == domain => Ok(email),
-    _ => Err(IdentityError::Domain {
-      email,
-      domain: domain.to_owned(),
-    }),
+    Some((name, domain))
+      if !name.is_empty()
+        && !domain.is_empty()
+        && !domain.contains('@')
+        && !email.contains(|c: char| c == ',' || c.is_whitespace()) =>
+    {
+      Ok(email)
+    }
+    _ => Err(IdentityError::Malformed(email)),
   }
 }

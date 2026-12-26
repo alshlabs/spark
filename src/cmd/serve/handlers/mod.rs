@@ -82,8 +82,6 @@ const NAMING_TIMEOUT: Duration = Duration::from_secs(30);
 /// Simple object passed into handlers as state.
 #[derive(Clone)]
 pub struct HandlerContext {
-  /// Email domain users must belong to, lowercase without `@`.
-  pub domain: Arc<str>,
   pub keys: Arc<VirtualKeys>,
   pub conversations: Arc<Conversations>,
   pub live: Arc<LiveChats>,
@@ -118,12 +116,12 @@ pub fn session_email(
   if let Some(email) = &ctx.debug_user_email {
     return Ok(email.to_string());
   }
-  email_from(headers, &ctx.domain).map_err(|err| {
+  email_from(headers).map_err(|err| {
     println!("identity: {err}");
     Refusal {
       status: match err {
         IdentityError::NoSession => uhttp::StatusCode::UNAUTHORIZED,
-        IdentityError::Ambiguous | IdentityError::Domain { .. } => uhttp::StatusCode::FORBIDDEN,
+        IdentityError::Ambiguous | IdentityError::Malformed(_) => uhttp::StatusCode::FORBIDDEN,
       },
       message: err.to_string(),
     }

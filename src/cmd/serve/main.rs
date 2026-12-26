@@ -45,9 +45,6 @@ pub struct ServeCommand {
   /// Bifrost admin password
   #[clap(long, env = "SPARK_BIFROST_ADMIN_PASSWORD", hide_env_values = true)]
   pub bifrost_admin_password: String,
-  /// Email domain users must belong to
-  #[clap(long, env = "SPARK_ALLOWED_EMAIL_DOMAIN")]
-  pub allowed_email_domain: String,
   /// YAML file with the app's name and icon (`app`), the models to offer (`model_config`; none without it), the names to report usage under (`model_reporting_mappings`), the MCP servers (`mcp_servers`; none without it), those on by default (`default_enabled_mcps`) and the model that names new chats and summarizes tool calls (`naming_model`)
   #[clap(long, env = "SPARK_CONFIG_FILE")]
   pub config_file: Option<PathBuf>,
@@ -90,11 +87,6 @@ const DB_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 #[allow(clippy::too_many_lines)]
 pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   let bifrost_url = args.bifrost_url.trim_end_matches('/').to_owned();
-  let domain = args
-    .allowed_email_domain
-    .trim()
-    .trim_start_matches('@')
-    .to_lowercase();
   let mcp_clients: Vec<String> = args
     .mcp_clients
     .split(',')
@@ -175,7 +167,6 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
 
   let conversations = Arc::new(Conversations::default());
   let ctx = handlers::HandlerContext {
-    domain: Arc::from(domain.as_str()),
     keys: Arc::new(VirtualKeys::new(
       short_http,
       bifrost_url.clone(),
@@ -271,10 +262,9 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     .await?;
 
   println!(
-    "Serving on http://{} (mcp clients {:?}, identity from X-Forwarded-Email, domain {})",
+    "Serving on http://{} (mcp clients {:?}, identity from X-Forwarded-Email)",
     server.local_addr(),
-    mcp_clients,
-    domain
+    mcp_clients
   );
   if let Some(email) = &debug_user_email {
     eprintln!(

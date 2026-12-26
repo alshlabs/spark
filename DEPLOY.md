@@ -29,7 +29,6 @@ Create `/etc/spark/env` with directory mode 0700 and file mode 0600, owned by ro
 SPARK_BIFROST_ADMIN_USERNAME=...
 SPARK_BIFROST_ADMIN_PASSWORD=...
 SPARK_BIFROST_URL=https://bifrost.example.com   # or http://localhost:5050, see below
-SPARK_ALLOWED_EMAIL_DOMAIN=example.com
 # Optional (defaults shown):
 # SPARK_MCP_CLIENTS=   # what host pages may select with mcpServers
 # SPARK_MAX_TOOL_ROUNDS=10
@@ -112,7 +111,7 @@ systemctl enable --now spark
 
 ## 6. Sign-in and nginx
 
-Spark trusts the `X-Forwarded-Email` header, so nginx must be the only thing that can reach port 8792, and must set the header itself on every path. Here [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) signs users in on `127.0.0.1:4180`. It needs `--reverse-proxy --set-xauthrequest`, a provider (for Entra ID: `--provider=entra-id --oidc-issuer-url=https://login.microsoftonline.com/<tenant-id>/v2.0`), its client ID and secret, a cookie secret and `--email-domain=example.com`. The provider's redirect URL is `https://chat.example.com/oauth2/callback`.
+Spark trusts the `X-Forwarded-Email` header, so nginx must be the only thing that can reach port 8792, and must set the header itself on every path. Here [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) signs users in on `127.0.0.1:4180`. It needs `--reverse-proxy --set-xauthrequest`, a provider (for Entra ID: `--provider=entra-id --oidc-issuer-url=https://login.microsoftonline.com/<tenant-id>/v2.0`), its client ID and secret, a cookie secret and `--email-domain=example.com`. Spark accepts any email the proxy sends and creates a Bifrost key for it, so the proxy must restrict who can sign in. The provider's redirect URL is `https://chat.example.com/oauth2/callback`.
 
 ```nginx
 server {

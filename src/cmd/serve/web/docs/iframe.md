@@ -6,7 +6,8 @@ A chat panel embedded in host pages (e.g. a wiki). Hosts reverse-proxy a path on
 
 - The server doesn't sign anyone in. A reverse proxy in front of it does (oauth2-proxy with Entra ID, Google, Keycloak…) and sends the user's email in `X-Forwarded-Email` (trimmed, lowercased).
 - **The header is trusted as is.** Only the proxy may reach the server, and it must replace any `X-Forwarded-Email` the client sent, on every path. Otherwise anyone can be anyone.
-- Missing, empty or unreadable header → no session (`401`). More than one, or an email outside `@<allowed-email-domain>` (subdomains don't count) → `403`.
+- Missing, empty or unreadable header → no session (`401`). More than one, or a value that isn't a single email address → `403`.
+- Any email domain is accepted, and a Bifrost key is created for a new user: the proxy must restrict who can sign in.
 - `--debug-user-email` ignores the header: every request is that user (local testing only; a warning is printed at startup).
 
 ## Hosts
@@ -52,7 +53,7 @@ Finds (or creates) the user's key. `Cache-Control: no-store`.
 | Status | When                                  | Example                                                                                                                                                                         |
 | ------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 401    | No session                            | `not signed in`                                                                                                                                                                 |
-| 403    | Wrong domain, or more than one header | `x@example.org is not an @example.com account`, `more than one X-Forwarded-Email header`                                                                                        |
+| 403    | Malformed, or more than one header    | `"example.com" is not an email address`, `more than one X-Forwarded-Email header`                                                                                        |
 | 502    | Key lookup/creation failed            | `your Bifrost key (jane.doe@example.com) is disabled`, `2 Bifrost keys are named …; ask an admin to remove the extras`, `bifrost GET /api/governance/virtual-keys: HTTP 401: …` |
 
 ### `POST /iframe/api/chat`
@@ -281,7 +282,6 @@ With `naming_model` in the [config file](#mcp-servers), that model names each ne
 | `--bifrost-url`            | `SPARK_BIFROST_URL`            | `http://localhost:5050`. Inference and the admin API                                                                                                                                                                                                                     |
 | `--bifrost-admin-username` | `SPARK_BIFROST_ADMIN_USERNAME` | required                                                                                                                                                                                                                                                                 |
 | `--bifrost-admin-password` | `SPARK_BIFROST_ADMIN_PASSWORD` | required                                                                                                                                                                                                                                                                 |
-| `--allowed-email-domain`   | `SPARK_ALLOWED_EMAIL_DOMAIN`   | required (e.g. `example.com`)                                                                                                                                                                                                                                            |
 | `--config-file`            | `SPARK_CONFIG_FILE`            | unset. YAML file with the [app's name and icon](api.md#get-apiconfig), the [models](#models) to offer and report usage under, the [MCP servers](#mcp-servers), those on by default, and the [naming model](#chat-names)                                                  |
 | `--mcp-clients`            | `SPARK_MCP_CLIENTS`            | empty: [MCP servers](#mcp-servers) host pages may select (comma-separated). A name that isn't in the config file stops the startup                                                                                                                                       |
 | `--max-tool-rounds`        | `SPARK_MAX_TOOL_ROUNDS`        | `10` (≥ 1)                                                                                                                                                                                                                                                               |
