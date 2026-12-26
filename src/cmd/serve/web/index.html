@@ -3,31 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Spark AI</title>
+    <title>Chat</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
     <script type="importmap">
       {
         "imports": {
-          "preact": "https://esm.sh/preact@11",
-          "preact/hooks": "https://esm.sh/preact@11/hooks",
-          "preact/jsx-runtime": "https://esm.sh/preact@11/jsx-runtime",
-          "preact/compat": "https://esm.sh/preact@11/compat",
-          "preact/devtools": "https://esm.sh/preact@11/devtools",
-          "@alshdavid/rx": "https://esm.sh/@alshdavid/rx",
-          "marked": "https://esm.sh/marked@18",
-          "fflate": "https://esm.sh/fflate@0.8",
-          "@comfyorg/litegraph": "https://cdn.jsdelivr.net/npm/@comfyorg/litegraph@0.17.2/dist/litegraph.es.js"
+          "preact": "/vendor/preact@11.3.0/preact-bb4af26d.mjs",
+          "preact/hooks": "/vendor/preact@11.3.0/preact-bb4af26d.mjs",
+          "marked": "/vendor/marked@18.4.4/marked-bbb8cf90.mjs",
+          "dompurify": "/vendor/dompurify@3.5.2/purify-3206c2d1.mjs",
+          "chart.js": "/vendor/chart.js@4.6.4/chart-fcc836e0.mjs",
+          "mermaid": "/vendor/mermaid@13.0.0/mermaid-36728c7d.mjs"
         }
       }
     </script>
-    <!-- <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" /> -->
-    <link
-      rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/@comfyorg/litegraph@0.17.2/dist/css/litegraph.css"
-    />
     <link rel="stylesheet" href="/style.scss" />
   </head>
   <body>
     <div id="root"></div>
+    <div id="overlay"></div>
     <script type="module" src="/main.tsx"></script>
   </body>
 </html>

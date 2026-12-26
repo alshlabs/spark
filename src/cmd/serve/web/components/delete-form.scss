@@ -1,0 +1,39 @@
+.delete-form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 15px;
+
+  p {
+    width: 100%;
+    margin: 0 0 7px;
+    overflow-wrap: anywhere;
+  }
+
+  .delete-form-error {
+    color: var(--danger);
+  }
+
+  button {
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+
+    &:hover {
+      background: var(--hover);
+    }
+  }
+
+  [type="submit"] {
+    border-color: var(--danger);
+    color: var(--danger);
+
+    &:disabled {
+      border-color: var(--border-strong);
+      color: var(--placeholder);
+      cursor: default;
+    }
+  }
+}

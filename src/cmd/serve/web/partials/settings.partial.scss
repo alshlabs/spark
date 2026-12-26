@@ -1,0 +1,153 @@
+.settings {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 1px;
+  width: 220px;
+  padding: 16px;
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: 8px;
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      background: var(--hover);
+    }
+
+    &[aria-current] {
+      background: var(--selected);
+    }
+  }
+}
+
+.settings-content {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 24px 16px 16px;
+  overflow-y: auto;
+
+  section + section {
+    margin-top: 48px;
+  }
+
+  h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  p {
+    margin: -4px 0 8px;
+    color: var(--muted);
+    font-size: 13px;
+
+    &[role="alert"] {
+      color: var(--danger);
+    }
+  }
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 53px;
+  padding: 12px 0;
+
+  & + & {
+    border-top: 1px solid var(--hover);
+  }
+
+  small {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  input:not([type="checkbox"]) {
+    width: 224px;
+    height: 28px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--hover);
+    color: var(--text);
+    font: inherit;
+  }
+}
+
+.settings-value {
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.settings-value .rename-form {
+  padding: 0;
+}
+
+.settings-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--avatar);
+  color: #fff;
+}
+
+.settings-button {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--selected);
+  color: var(--text);
+}
+
+// Narrow screens: tabs in a row above the content.
+@media (max-width: 768px) {
+  .settings {
+    flex-direction: column;
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    width: auto;
+    padding: 8px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+
+    a {
+      flex: 1;
+      justify-content: center;
+      gap: 8px;
+    }
+  }
+
+  .settings-content {
+    padding: 16px;
+  }
+
+  .settings-row {
+    flex-wrap: wrap;
+
+    input:not([type="checkbox"]) {
+      font-size: 16px; // smaller makes iOS zoom in on focus
+    }
+  }
+}

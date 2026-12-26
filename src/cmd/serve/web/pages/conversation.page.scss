@@ -1,0 +1,293 @@
+.conversation {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.conversation-header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  height: 46px;
+  padding: 0 17px;
+  border-bottom: 1px solid var(--border);
+
+  h1 {
+    margin: 0;
+    overflow: hidden;
+    font: inherit;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > button {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 7px;
+  }
+
+  .chat-menu {
+    margin-left: -7px;
+  }
+}
+
+.conversation-share {
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.conversation-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  // Keeps the text above the composer, which has no scrollbar beside it.
+  scrollbar-gutter: stable both-edges;
+}
+
+.conversation-messages {
+  max-width: 768px;
+  margin: 0 auto;
+  padding: 36px 20px 64px;
+}
+
+.conversation-end {
+  height: 1px;
+}
+
+.conversation-user {
+  width: fit-content;
+  max-width: 82%;
+  margin: 0 0 42px auto;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--bubble);
+
+  > img {
+    display: block;
+    max-width: 100%;
+    max-height: 320px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+  }
+
+  > .file-chip {
+    margin: 0 8px 10px 0;
+  }
+}
+
+.conversation-reply {
+  margin-bottom: 42px;
+
+  .md {
+    font: 410 15px/21px var(--serif);
+    font-variation-settings: "opsz" 16;
+    letter-spacing: -0.15px;
+  }
+
+  .activity {
+    margin: 18px 0;
+  }
+
+  // Tables and code blocks are wider than the text.
+  .md > :not(table, pre) {
+    max-width: 676px;
+  }
+}
+
+.conversation .md {
+  overflow-wrap: anywhere;
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  p,
+  ul,
+  ol,
+  blockquote,
+  pre {
+    margin: 0 0 12px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 22px 0 8px;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  strong,
+  th {
+    font-weight: 620;
+  }
+
+  ul,
+  ol {
+    padding-left: 34px;
+  }
+
+  li {
+    margin-bottom: 4px;
+  }
+
+  blockquote {
+    padding-left: 14px;
+    border-left: 2px solid var(--border-strong);
+    color: var(--muted);
+  }
+
+  hr {
+    margin: 22px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  a {
+    color: var(--link);
+    text-underline-offset: 2px;
+  }
+
+  code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--code);
+    font: 450 13px/18px var(--mono);
+    letter-spacing: 0;
+    font-variant-ligatures: none; // keeps `--` as two dashes
+  }
+
+  pre {
+    padding: 12px 14px;
+    overflow-x: auto;
+    border-radius: 8px;
+    background: var(--code-block);
+
+    code {
+      padding: 0;
+      background: none;
+      line-height: 20px;
+    }
+  }
+
+  table {
+    width: 100%;
+    margin: 0 0 22px;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 8px 16px 7px 0;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  tr:not(:last-child) td,
+  th {
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+.conversation-user .md p + p {
+  margin-top: -3px;
+}
+
+.conversation-thinking {
+  margin: 0;
+  color: var(--muted);
+}
+
+.conversation-thinking,
+.conversation-working {
+  animation: thinking 1.6s ease-in-out infinite;
+}
+
+.conversation-step {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-steps {
+  margin: 14px 0 0 4px;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+
+@keyframes thinking {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.conversation-error {
+  margin: 12px 0 0;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.conversation-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 13px;
+  color: var(--muted);
+
+  button {
+    display: flex;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+}
+
+.conversation-footer {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 0 16px 4px;
+}
+
+.conversation-to-end {
+  position: absolute;
+  bottom: calc(100% + 20px);
+  left: calc(50% - 18px);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+@media (max-width: 768px) {
+  .conversation-header {
+    height: 48px;
+    padding-left: 53px; // beside the sidebar's toggle
+  }
+
+  .conversation-messages {
+    padding: 20px 16px 40px;
+  }
+}

@@ -1,0 +1,117 @@
+// Spark Chat frame: dark editor-panel theme (timeline of steps, boxed user
+// messages, accent-bordered composer). System fonts only; nothing loaded from
+// other sites.
+@import "./pages/chat.page.scss";
+@import "./components/tool-item.scss";
+@import "./components/markdown.scss";
+@import "./components/chart.scss";
+@import "./components/diagram.scss";
+
+:root {
+  /* Theme tokens. Everything below uses only these, so a theme (later:
+     configurable per host) only needs to override this block. */
+
+  /* surfaces */
+  --bg: #1b1b1b;
+  --panel: #1f1f1f;
+  --raised: #2a2a2a; /* user messages, inline code, hovers */
+  --code-bg: #151515;
+  --border: #2f2f2f;
+  --scrollbar: #3a3a3a;
+
+  /* text */
+  --text: #e4e4e4;
+  --muted: #8c8c8c;
+  --faint: #5c5c5c;
+
+  /* accents and states */
+  --accent: #d97757; /* composer border, send button, activity dots */
+  --accent-soft: rgba(217, 119, 87, 0.25);
+  --on-accent: #ffffff; /* text/icons on the accent colour */
+  --link: #5aa9f0; /* tool names, links */
+  --ok: #4cb86a;
+  --bad: #e5534b;
+  --bad-text: #f0b1a8;
+  --bad-bg: #3a2422;
+
+  /* type */
+  --sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --mono:
+    ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas,
+    monospace;
+  --font-size: 14px;
+  --line-height: 1.55;
+  --font-size-small: 12.5px;
+  --font-size-code: 12.5px;
+  --line-height-code: 1.6;
+  --weight-strong: 600;
+  --weight-medium: 500;
+
+  /* shape */
+  --radius: 8px;
+  --radius-small: 6px;
+
+  color-scheme: dark;
+}
+
+/* Built-in light palette (colorScheme "light", or "auto" on a light system).
+   Only colours change; a host theme overrides either palette per scheme. */
+:root[data-scheme="light"] {
+  --bg: #f7f6f4;
+  --panel: #fbfaf9;
+  --raised: #efedea;
+  --code-bg: #f3f2ef;
+  --border: #e2dfdb;
+  --scrollbar: #cfcbc6;
+
+  --text: #1f1f1f;
+  --muted: #6b6b6b;
+  --faint: #a3a3a3;
+
+  --accent: #c9643f;
+  --accent-soft: rgba(201, 100, 63, 0.25);
+  --on-accent: #ffffff;
+  --link: #1f6fd1;
+  --ok: #2e9a4f;
+  --bad: #d1453b;
+  --bad-text: #a1271f;
+  --bad-bg: #fbe3e0;
+
+  color-scheme: light;
+}
+
+/* Embedded, before the host's configuration arrives: draw nothing, not even
+   the background (the app isn't mounted yet either; see services/embed.service.ts). */
+.spark-pending,
+.spark-pending body {
+  background: transparent;
+}
+.spark-pending body {
+  visibility: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+  -webkit-font-smoothing: antialiased;
+}
+#app {
+  height: 100%;
+}
+button {
+  font: inherit;
+  color: inherit;
+}

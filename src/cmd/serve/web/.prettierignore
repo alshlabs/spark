@@ -1,0 +1,2 @@
+# Vendored, pre-bundled libraries: keep them byte for byte.
+vendor/

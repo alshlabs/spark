@@ -1,0 +1,61 @@
+.dialog {
+  width: min(1024px, 100vw - 32px);
+  max-width: none;
+  height: min(800px, 100dvh - 32px);
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  background: var(--sidebar);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  color: var(--text);
+  white-space: normal;
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &:focus-visible {
+    outline: 0;
+  }
+
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.4);
+  }
+}
+
+.dialog.small {
+  width: min(420px, 100vw - 32px);
+  height: fit-content;
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 44px;
+  padding: 0 14px 0 15px;
+  border-bottom: 1px solid #3a3a3a;
+
+  h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  button {
+    display: flex;
+  }
+}
+
+// Narrow screens: the dialog covers the page.
+@media (max-width: 768px) {
+  .dialog:not(.small) {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+}

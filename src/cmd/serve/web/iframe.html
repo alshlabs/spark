@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spark Chat</title>
+    <link rel="icon" href="./favicon.ico" />
+    <!-- Every URL is relative: the page is served under whatever prefix the
+         host's proxy uses (wiki.example.com/iframe/, a host's /.chat/). The
+         "/.swc/" entry keeps the transpiler's helper imports under it too. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "preact": "./vendor/preact@11.3.0/preact-bb4af26d.mjs",
+          "preact/hooks": "./vendor/preact@11.3.0/preact-bb4af26d.mjs",
+          "marked": "./vendor/marked@18.4.4/marked-bbb8cf90.mjs",
+          "dompurify": "./vendor/dompurify@3.5.2/purify-3206c2d1.mjs",
+          "chart.js": "./vendor/chart.js@4.6.4/chart-fcc836e0.mjs",
+          "mermaid": "./vendor/mermaid@13.0.0/mermaid-36728c7d.mjs",
+          "/.swc/": "./.swc/"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="./iframe.scss" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>Spark Chat needs JavaScript.</noscript>
+    <script type="module" src="./iframe.tsx"></script>
+  </body>
+</html>

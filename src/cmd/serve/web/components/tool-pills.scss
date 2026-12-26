@@ -1,0 +1,54 @@
+.tool-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.tool-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+
+  &::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+  }
+
+  &:hover:not(:disabled) {
+    color: var(--text);
+  }
+
+  &:disabled {
+    color: var(--placeholder);
+    cursor: default;
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--tool-on-border);
+    background: var(--tool-on-bg);
+    color: var(--tool-on);
+
+    &::before {
+      background: currentColor;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .tool-pill {
+    height: 32px;
+    border-radius: 16px;
+  }
+}

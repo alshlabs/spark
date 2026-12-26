@@ -1,0 +1,145 @@
+// In stacking order. Checked for color blindness on --sidebar as neighbours in
+// this order, also with one between them hidden.
+.usage-color-0 {
+  background: #338ced;
+}
+
+.usage-color-1 {
+  background: #e76624;
+}
+
+.usage-color-2 {
+  background: #00a888;
+}
+
+.usage-color-3 {
+  background: #9887ef;
+}
+
+.usage-color-4 {
+  background: #d28e05;
+}
+
+.usage-color-5 {
+  background: #e24d8b;
+}
+
+.usage-color-other {
+  background: #7d7d7d;
+}
+
+.usage-chart {
+  position: relative;
+  height: 220px;
+  margin: 24px 0 36px 48px;
+
+  &:focus-visible {
+    outline-offset: 6px;
+    border-radius: 2px;
+  }
+}
+
+.usage-chart-tick {
+  position: absolute;
+  inset: auto 0 0;
+  border-top: 1px solid var(--border);
+
+  span {
+    position: absolute;
+    right: 100%;
+    margin-right: 10px;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.usage-chart-columns {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.usage-chart-column {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+
+  &.active {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  small {
+    position: absolute;
+    top: 100%;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+.usage-chart-bar {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  width: min(24px, 100% - 2px);
+  overflow: hidden;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.2s;
+
+  div {
+    flex-basis: 0;
+  }
+}
+
+.usage-chart-details {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  width: 232px; // with the margin, the 248px in usage-chart.tsx
+  margin: 0 8px;
+  padding: 10px 12px;
+  background: var(--raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+  pointer-events: none;
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  > div:first-child {
+    margin-bottom: 4px;
+  }
+
+  span {
+    color: var(--muted);
+  }
+
+  i {
+    width: 10px;
+    height: 3px;
+    border-radius: 2px;
+  }
+
+  b {
+    margin-left: auto;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usage-chart-bar {
+    transition: none;
+  }
+}

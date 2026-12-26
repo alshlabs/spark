@@ -1,0 +1,75 @@
+// Charts in replies (chart.tsx), in both the chat and Spark Chat.
+
+// The box around a chart or a diagram (diagram.scss).
+.chart-card {
+  --chart-surface: var(--code-bg, var(--sidebar)); // Spark Chat has --code-bg
+
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--chart-surface);
+}
+
+.chart {
+  // Checked for color blindness as neighbours in this order, on each page's
+  // --chart-surface. chart.tsx needs 6-digit hex.
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
+
+  margin: 18px 0;
+  color: var(--text);
+  font-family: var(--sans);
+
+  figcaption {
+    margin-bottom: 10px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  summary {
+    width: fit-content;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 12.5px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+}
+
+:root[data-scheme="light"] .chart {
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
+}
+
+.chart-canvas {
+  position: relative; // Chart.js sizes the canvas to this box
+  height: 280px;
+}
+
+.chart-pending {
+  display: grid;
+  place-items: center;
+  height: 366px; // a card with a title, chart and "View data"
+  color: var(--muted);
+}
+
+.chart-data {
+  max-height: 320px;
+  margin-top: 8px;
+  overflow: auto;
+}

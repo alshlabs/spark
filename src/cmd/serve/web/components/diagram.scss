@@ -1,0 +1,35 @@
+// Diagrams in replies (diagram.tsx), in both the chat and Spark Chat.
+
+.diagram {
+  margin: 18px 0;
+  color: var(--text);
+  font-family: var(--sans);
+
+  summary {
+    width: fit-content;
+    margin: 6px 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text);
+    }
+  }
+}
+
+.diagram-image {
+  overflow-x: auto;
+
+  img {
+    display: block;
+    margin: 0 auto;
+  }
+}
+
+.diagram-pending {
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+  color: var(--muted);
+}

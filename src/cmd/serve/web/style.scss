@@ -1,124 +1,106 @@
-@import "./components/app-layout.scss";
-@import "./components/item-list.scss";
-@import "./components/markdown.scss";
-@import "./components/metadata-fields.scss";
-@import "./components/run-steps.scss";
-@import "./components/run-timeline.scss";
-@import "./components/status-badge.scss";
-@import "./components/task-list.scss";
-@import "./pages/account.page.scss";
-@import "./pages/dashboard.page.scss";
-@import "./pages/embed.page.scss";
-@import "./pages/login.page.scss";
-@import "./pages/new-task.page.scss";
-@import "./pages/run.page.scss";
-@import "./pages/settings.page.scss";
-@import "./pages/skill-form.page.scss";
-@import "./pages/system-prompt-form.page.scss";
-@import "./pages/system-prompt.page.scss";
-@import "./pages/user-form.page.scss";
-@import "./pages/workflow-form.page.scss";
+@import "./components/activity.scss";
+@import "./components/chart.scss";
+@import "./components/chat-menu.scss";
+@import "./components/composer.scss";
+@import "./components/delete-form.scss";
+@import "./components/diagram.scss";
+@import "./components/dialog.scss";
+@import "./components/file-chip.scss";
+@import "./components/option-menu.scss";
+@import "./components/sidebar.scss";
+@import "./components/token-form.scss";
+@import "./components/tool-menu.scss";
+@import "./components/tool-pills.scss";
+@import "./components/usage-chart.scss";
+@import "./pages/chats.page.scss";
+@import "./pages/conversation.page.scss";
+@import "./pages/home.page.scss";
+@import "./partials/layout.partial.scss";
+@import "./partials/model-menu.partial.scss";
+@import "./partials/search.partial.scss";
+@import "./partials/settings.partial.scss";
+@import "./partials/usage.partial.scss";
 
-:root {
-  --bg: #ffffff;
-  --bg-deep: #f2f2f4;
-  --surface: #f7f7f8;
-  --border: #e3e3e6;
-  --hover: #ececef;
-  --selected: #e4e9f7;
-  --text: #1c1c1f;
-  --muted: #6e6e76;
-  --accent: #3a5bd9;
-  --danger: #c93636;
-  --status-running: #2f7fd8;
-  --status-completed: #2e9e5b;
-  --status-failed: #c93636;
-  --status-in-progress: #c99a06;
-  color-scheme: light dark;
+@font-face {
+  font-family: "Source Serif 4";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("/vendor/source-serif-4@5.3.2/source-serif-4-latin-opsz-normal-f2ea9c12.woff2")
+    format("woff2");
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #18181b;
-    --bg-deep: #121214;
-    --surface: #1f1f23;
-    --border: #2e2e33;
-    --hover: #29292e;
-    --selected: #283252;
-    --text: #ececef;
-    --muted: #9a9aa3;
-    --accent: #6f8cf0;
-    --danger: #e06363;
-    --status-running: #5aa2f0;
-    --status-completed: #4cc27f;
-    --status-failed: #e06363;
-    --status-in-progress: #e2b203;
-  }
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/vendor/hanken-grotesk@5.3.1/hanken-grotesk-latin-wght-normal-e9201edd.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("/vendor/jetbrains-mono@5.3.1/jetbrains-mono-latin-wght-normal-18be4527.woff2")
+    format("woff2");
+}
+
+:root {
+  --bg: #191919;
+  --sidebar: #1f1f1f;
+  --raised: #303030;
+  --selected: #404040;
+  --hover: #2a2a2a;
+  --bubble: #262626;
+  --code: #2c2c2c;
+  --code-block: #262626;
+  --border: #303030;
+  --border-strong: #404040;
+  --text: #efefef;
+  --muted: #9e9e9e;
+  --placeholder: #8e8e8e;
+  --tool-on: #f0a88c;
+  --tool-on-bg: #3d261d;
+  --tool-on-border: #7d4530;
+  --danger: #e5786d;
+  --send: #c6613f;
+  --link: #6ba6f0;
+  --unread: #257de0;
+  --avatar: #ce447d;
+  --serif: "Source Serif 4", Georgia, serif;
+  --sans: "Hanken Grotesk", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: dark;
 }
 
 * {
+  -webkit-tap-highlight-color: transparent;
   box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
 }
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  font-size: 14px;
+  font: 430 14.25px/20px var(--sans);
   background: var(--bg);
   color: var(--text);
 }
 
-input,
-select,
-textarea {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+button {
+  border: 0;
+  padding: 0;
+  background: none;
   color: inherit;
   font: inherit;
-  font-weight: 400;
-}
-
-textarea {
-  resize: vertical;
-}
-
-.button {
-  display: inline-flex;
-  justify-content: center;
-  padding: 7px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: inherit;
-  font: inherit;
-  font-weight: 500;
-  text-decoration: none;
   cursor: pointer;
+}
 
-  &:hover:not(:disabled) {
-    background: var(--hover);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  &.primary {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: #ffffff;
-
-    &:hover:not(:disabled) {
-      background: var(--accent);
-      filter: brightness(1.1);
-    }
-  }
-
-  &.danger {
-    border-color: var(--danger);
-    color: var(--danger);
-  }
+:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: -2px;
 }

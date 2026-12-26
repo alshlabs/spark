@@ -1,0 +1,64 @@
+.home-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px 42px;
+}
+
+.home-greeting {
+  margin: 0 0 23px;
+  padding-bottom: 2px;
+  font: 360 34px/38px var(--serif);
+  font-variation-settings: "opsz" 16;
+  letter-spacing: -0.9px;
+}
+
+.home-main .composer {
+  max-width: 656px;
+}
+
+.home-main .tool-pills {
+  max-width: 750px;
+  margin-top: 10px;
+}
+
+.home-error {
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+// Narrow screens: greeting in the middle, tools and then the composer at the bottom.
+@media (max-width: 768px) {
+  .home-main {
+    padding: 48px 16px 16px;
+  }
+
+  .home-greeting {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    margin: 0;
+    font-size: 23px;
+    line-height: 32px;
+    letter-spacing: -0.5px;
+    text-align: center;
+    color: #c2c2c2;
+  }
+
+  .home-main .tool-pills {
+    margin: 0 0 12px;
+  }
+
+  .home-main .composer {
+    order: 1;
+    padding-top: 13px;
+
+    textarea {
+      min-height: 31px;
+    }
+  }
+}

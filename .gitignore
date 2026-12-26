@@ -5,3 +5,6 @@ prompts/
 plans/
 temp/
 *.tmp/
+tmp.*/
+.env
+!.env.example

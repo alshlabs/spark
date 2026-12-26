@@ -1,0 +1,85 @@
+# The app's name and icon, in the browser tab and when it is installed. The name
+# is also at the top of the sidebar.
+# - title: optional. Without it: Spark.
+# - icon_path: optional. An SVG, or a square PNG of at least 512x512 pixels. A
+#   relative path starts at the folder of this file. Without it: Spark's own icon.
+app:
+  title: Spark
+  # icon_path: icon.svg
+
+# The model that names new chats, from their first message, and sums up the tool
+# calls of a reply in one line. Everyone must be
+# allowed to use it. Its settings come from model_config. Without this key, a
+# chat is named after its first message and tool calls are only counted.
+naming_model: deepseek-flash
+
+# The tools that are on for someone who has no saved chat yet. After that, a new
+# chat starts with those of their last one. Names from mcp_servers;
+# [] for none. Without this key: web_search and wiki_read_only.
+default_enabled_mcps:
+  - web_search
+  - wiki_read_only
+
+# The models the chat offers. Without this key it offers none. Not used for
+# usage reporting.
+# - model_id: the name sent to Bifrost, which a routing rule there must accept.
+# - access: the levels that see it. Bifrost's rules enforce it, so keep them in step.
+# - sort: the position in the menu, lowest first; those without one come last.
+# - reasoning_levels, settings (temperature, top_p): optional.
+# - capabilities: optional. image: the model reads images, so people can attach them.
+model_config:
+  - alias: DeepSeek Turbo
+    model_id: deepseek-flash
+    sort: 0
+    access: [level-1, level-2, level-3, service]
+    reasoning_levels: [low, medium, high, max]
+    capabilities: [image]
+    settings:
+      temperature: 1.0
+      top_p: 1.0
+
+# The names usage is reported under: every provider model that has run, as
+# <provider>/<model> in Bifrost's logs, old ones included. Each may be listed
+# once. Usage of models that aren't listed is "Other", and the server logs them.
+model_reporting_mappings:
+  - alias: DeepSeek Turbo
+    models:
+      - mistral/deepseek-v4-1-flash-1017
+      - azure/DeepSeek-V4.1-Flash
+
+# The MCP servers whose tools people can use. Without this key there are none.
+# Header values may contain:
+# - ${env.NAME}: an environment variable, which must be set when Spark starts.
+# - ${req.gateway_user_api_key}: the user's own Bifrost key. Only send it to
+#   servers you trust as much as Bifrost: it can be used to spend as that user.
+# - ${needs.NAME}: each user's own value for a name in the server's needs. They
+#   can't turn the tool on until they have set it, in Settings -> Tools. Servers
+#   that need the same name share its value.
+# The tools run without asking, so prefer servers that can only read.
+# Copy to config.yml (git-ignored) and point SPARK_CONFIG_FILE to it.
+mcp_servers:
+  # Everyone shares this key, so it must be a read-only one.
+  wiki_read_only:
+    type: http
+    url: https://wiki.example.com/mcp
+    headers:
+      Authorization: Bearer ${env.WIKI_API_KEY}
+  # Each person adds their own token.
+  github:
+    type: http
+    url: https://api.githubcopilot.com/mcp/readonly
+    needs:
+      - GITHUB_TOKEN
+    headers:
+      Authorization: Bearer ${needs.GITHUB_TOKEN}
+  # Lightpanda, a headless browser. Without --tools it also offers tools that
+  # write files and read environment variables. The timeout only cleans up after
+  # a crash. Keep it above 10 minutes: it also runs while the model thinks
+  # between calls.
+  #   lightpanda mcp --port 8789 --block-private-networks --http-session-timeout 900 \
+  #     --tools goto,getUrl,markdown,links,tree,structuredData,extract,interactiveElements,findElement,click,fill,press,hover,scroll,selectOption,setChecked,waitForSelector,waitForState
+  # browser:
+  #   type: http
+  #   url: http://127.0.0.1:8789/mcp
+  #   # Keep the page open for the whole turn, then close it (the default).
+  #   session: turn

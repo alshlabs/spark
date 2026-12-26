@@ -1,337 +1,415 @@
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
-use tokio_util::sync::CancellationToken;
-use tokio_util::task::TaskTracker;
+use sqlx::AnyPool;
+use sqlx::any::AnyPoolOptions;
 use uhttp::file_server::FileServer;
 use uhttp::file_server::TranspileOptions;
 
-use super::config;
-use super::cron_scheduler;
-use super::git_sync;
+use super::app_icon;
+use super::app_icon::AppIcon;
+use super::config::Config;
 use super::handlers;
-use super::log_expiry;
-use super::middleware::auth;
-use crate::platform::prompt_stream::PromptStream;
-use crate::platform::quickjs;
-use crate::platform::repository;
-use crate::platform::repository::Role;
-use crate::platform::workflow::ConcurrencyKeys;
+use crate::platform::bifrost::VirtualKeys;
+use crate::platform::chat::Conversations;
+use crate::platform::chat::LiveChats;
+use crate::platform::chat::PendingToolCalls;
+use crate::platform::chat::TurnConfig;
+use crate::platform::token_cipher::TokenCipher;
+use crate::repository;
+
+/// Sent as `User-Agent` on every outgoing request (Bifrost, MCP servers).
+const USER_AGENT: &str = "Spark Chat";
 
 #[derive(Debug, clap::Parser)]
 pub struct ServeCommand {
-  /// Address to bind the HTTP server to
-  #[clap(long, default_value = "0.0.0.0")]
+  /// Address to bind the HTTP server to. Only the authenticating proxy may reach it: `X-Forwarded-Email` is trusted from anyone who can
+  #[clap(long, default_value = "127.0.0.1")]
   pub address: std::net::IpAddr,
   /// Port to bind the HTTP server to
-  #[clap(long, default_value_t = 8088)]
+  #[clap(long, default_value_t = 8080)]
   pub port: u16,
-  /// Spark home directory, containing `config.yml` [default: $HOME/.spark]
-  #[clap(long, env = "SPARK_HOME")]
-  pub spark_home_dir: Option<std::path::PathBuf>,
-  /// Username of root, the user with every permission
-  #[clap(long, env = "SPARK_ROOT_USERNAME", default_value = "root")]
-  pub root_username: String,
-  /// Password of root
-  #[clap(long, env = "SPARK_ROOT_PASSWORD", hide_env_values = true)]
-  pub root_password: String,
-  /// Postgres database URL [default: SQLite at `data.db` in the Spark home directory]
-  #[clap(long, env = "SPARK_DATABASE_URL", hide_env_values = true)]
-  pub database_url: Option<String>,
+  /// Bifrost base URL (inference and the admin API)
+  #[clap(
+    long,
+    env = "SPARK_BIFROST_URL",
+    default_value = "http://localhost:5050"
+  )]
+  pub bifrost_url: String,
+  /// Bifrost admin username, to find and create users' virtual keys
+  #[clap(long, env = "SPARK_BIFROST_ADMIN_USERNAME")]
+  pub bifrost_admin_username: String,
+  /// Bifrost admin password
+  #[clap(long, env = "SPARK_BIFROST_ADMIN_PASSWORD", hide_env_values = true)]
+  pub bifrost_admin_password: String,
+  /// Email domain users must belong to
+  #[clap(long, env = "SPARK_ALLOWED_EMAIL_DOMAIN")]
+  pub allowed_email_domain: String,
+  /// YAML file with the app's name and icon (`app`), the models to offer (`model_config`; none without it), the names to report usage under (`model_reporting_mappings`), the MCP servers (`mcp_servers`; none without it), those on by default (`default_enabled_mcps`) and the model that names new chats and summarizes tool calls (`naming_model`)
+  #[clap(long, env = "SPARK_CONFIG_FILE")]
+  pub config_file: Option<PathBuf>,
+  /// MCP servers host pages may request: names in the config file (comma-separated)
+  #[clap(long, env = "SPARK_MCP_CLIENTS", default_value = "")]
+  pub mcp_clients: String,
+  /// Most tool rounds per turn
+  #[clap(long, env = "SPARK_MAX_TOOL_ROUNDS", default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..))]
+  pub max_tool_rounds: u32,
+  /// Tool results longer than this many bytes are truncated
+  #[clap(long, env = "SPARK_MAX_TOOL_RESULT_CHARS", default_value_t = 20000, value_parser = clap::value_parser!(u32).range(1..))]
+  pub max_tool_result_chars: u32,
+  /// Database for saved conversations (`postgres://…` or `sqlite:…`); the default keeps them in memory until exit
+  #[clap(
+    long,
+    env = "SPARK_DATABASE_URL",
+    default_value = IN_MEMORY_DATABASE
+  )]
+  pub database_url: String,
+  /// File holding the database password, used in place of one in the URL
+  #[clap(long, env = "SPARK_DATABASE_PASSWORD_FILE")]
+  pub database_password_file: Option<PathBuf>,
+  /// File holding the key that encrypts the values users save for MCP servers that need them (32 bytes in base64). Required if a server does, except with the default in-memory database
+  #[clap(long, env = "SPARK_TOKEN_KEY_FILE")]
+  pub token_key_file: Option<PathBuf>,
+  /// Days a saved conversation is kept after its last message, or after it was unpinned if later; pinned ones don't expire
+  #[clap(long, env = "SPARK_HISTORY_TTL_DAYS", default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..))]
+  pub history_ttl_days: u16,
+  /// Treat every request as this user whatever the proxy says (local testing only)
+  #[clap(long, env = "SPARK_DEBUG_USER_EMAIL")]
+  pub debug_user_email: Option<String>,
 }
+
+const IN_MEMORY_DATABASE: &str = "sqlite::memory:";
+const CONVERSATION_TTL: Duration = Duration::from_hours(6);
+const REAP_INTERVAL: Duration = Duration::from_mins(10);
+const DB_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 
 // Initialization and orchestration stay inline so the whole startup reads in one place.
 #[allow(clippy::too_many_lines)]
 pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
-  let home_dir = match &args.spark_home_dir {
-    Some(dir) => dir.clone(),
-    None => std::env::home_dir()
-      .context("Cannot resolve home directory, set SPARK_HOME")?
-      .join(".spark"),
+  let bifrost_url = args.bifrost_url.trim_end_matches('/').to_owned();
+  let domain = args
+    .allowed_email_domain
+    .trim()
+    .trim_start_matches('@')
+    .to_lowercase();
+  let mcp_clients: Vec<String> = args
+    .mcp_clients
+    .split(',')
+    .map(str::trim)
+    .filter(|c| !c.is_empty())
+    .map(str::to_owned)
+    .collect();
+  let debug_user_email = args
+    .debug_user_email
+    .as_deref()
+    .map(|e| e.trim().to_lowercase())
+    .filter(|e| !e.is_empty());
+
+  let short_http = reqwest::Client::builder()
+    .user_agent(USER_AGENT)
+    .timeout(Duration::from_secs(30))
+    .build()?;
+  let long_http = reqwest::Client::builder()
+    .user_agent(USER_AGENT)
+    .timeout(Duration::from_mins(10))
+    .build()?;
+
+  let history_ttl = Duration::from_hours(u64::from(args.history_ttl_days).saturating_mul(24));
+  let db = connect_database(&args.database_url, args.database_password_file.as_deref()).await?;
+
+  let config = match &args.config_file {
+    Some(path) => {
+      let yaml = tokio::fs::read_to_string(path)
+        .await
+        .with_context(|| format!("reading {}", path.display()))?;
+      Config::from_yaml(&yaml).with_context(|| path.display().to_string())?
+    }
+    None => Config::default(),
+  };
+  for name in &mcp_clients {
+    anyhow::ensure!(
+      config.mcp_servers.contains(name),
+      "--mcp-clients: {name} is not in the config file"
+    );
+  }
+  let token_cipher = match &args.token_key_file {
+    Some(path) => {
+      let key = tokio::fs::read_to_string(path)
+        .await
+        .with_context(|| format!("reading {}", path.display()))?;
+      Some(TokenCipher::from_base64(&key).with_context(|| path.display().to_string())?)
+    }
+    None if args.database_url == IN_MEMORY_DATABASE => Some(TokenCipher::random()?),
+    None => None,
   };
 
-  let workflows_dir = home_dir.join("workflows");
-  tokio::fs::create_dir_all(&workflows_dir)
-    .await
-    .with_context(|| format!("creating workflows directory {}", workflows_dir.display()))?;
+  for tool in config.mcp_servers.tools() {
+    if !tool.needs.is_empty() {
+      anyhow::ensure!(
+        token_cipher.is_some(),
+        "{} has `needs` in the config file, so --token-key-file is required",
+        tool.server
+      );
+      anyhow::ensure!(
+        !mcp_clients.iter().any(|name| name == tool.server),
+        "--mcp-clients: {} has `needs`, which host pages can't ask for",
+        tool.server
+      );
+    }
+  }
 
-  write_typescript_statics(&home_dir).await?;
-
-  let config_path = home_dir.join("config.yml");
-  let config_yaml = tokio::fs::read_to_string(&config_path)
-    .await
-    .with_context(|| format!("reading config {}", config_path.display()))?;
-  let config = config::load(config_yaml)
-    .await
-    .with_context(|| format!("parsing config {}", config_path.display()))?;
-
-  let db = if let Some(url) = &args.database_url {
-    // Not the URL, which contains a password.
-    repository::open_url(url)
-      .await
-      .context("opening the database at the configured URL")?
-  } else {
-    let db_path = home_dir.join("data.db");
-    repository::open(&db_path)
-      .await
-      .with_context(|| format!("opening database {}", db_path.display()))?
+  let icon = match (&args.config_file, &config.icon_path) {
+    (Some(config_file), Some(path)) => {
+      let path = config_file.with_file_name("").join(path);
+      let bytes = tokio::fs::read(&path)
+        .await
+        .with_context(|| format!("reading the app icon {}", path.display()))?;
+      Some(AppIcon::new(bytes).with_context(|| format!("the app icon {}", path.display()))?)
+    }
+    _ => None,
   };
-  repository::migrate_all(&db)
-    .await
-    .context("migrating database")?;
-  repository::fail_interrupted_workflow_runs(&db)
-    .await
-    .context("failing workflow runs the last shutdown interrupted")?;
+  let manifest = app_icon::manifest(&config.title, icon.as_ref())?;
 
-  let root_password_hash = repository::hash_password(&args.root_password)
-    .await
-    .context("hashing the root password")?;
-
-  let runs = TaskTracker::new();
+  let conversations = Arc::new(Conversations::default());
   let ctx = handlers::HandlerContext {
-    skills_dir: Arc::new(home_dir.join("skills")),
-    system_prompts_dir: Arc::new(home_dir.join("system_prompts")),
-    home_dir: Arc::new(home_dir),
-    workflows_dir: Arc::new(workflows_dir),
-    config: Arc::new(parking_lot::RwLock::new(Arc::new(config))),
-    prompts: PromptStream::default(),
-    db,
-    runs: runs.clone(),
-    concurrency_keys: ConcurrencyKeys::default(),
-    model_api_calls: Arc::default(),
-    workflow_runs: Arc::default(),
-    sync_git_home: Arc::default(),
-    root_username: Arc::from(args.root_username.as_str()),
-    root_password_hash: Arc::from(root_password_hash),
+    domain: Arc::from(domain.as_str()),
+    keys: Arc::new(VirtualKeys::new(
+      short_http,
+      bifrost_url.clone(),
+      args.bifrost_admin_username.clone(),
+      args.bifrost_admin_password.clone(),
+      config.models,
+    )),
+    conversations: Arc::clone(&conversations),
+    live: Arc::new(LiveChats::default()),
+    pending: Arc::new(PendingToolCalls::default()),
+    turn: Arc::new(TurnConfig {
+      http: long_http,
+      bifrost_url,
+      mcp_clients: mcp_clients.clone(),
+      mcp_servers: config.mcp_servers,
+      max_tool_rounds: args.max_tool_rounds,
+      max_result_chars: usize::try_from(args.max_tool_result_chars)?,
+    }),
+    naming_model: config.naming_model.map(Arc::from),
+    title: Arc::from(config.title),
+    db: db.clone(),
+    token_cipher: token_cipher.map(Arc::new),
+    history_ttl,
+    debug_user_email: debug_user_email.as_deref().map(Arc::from),
+    files: Arc::new(web_files()?),
   };
-  let scheduler_ctx = ctx.clone();
-  let git_sync_ctx = ctx.clone();
-  let log_expiry_ctx = ctx.clone();
 
   let mut app = uhttp::Router::new(ctx).with(uhttp::middleware::logger_default);
 
   app.get("/api/healthy/live", handlers::api_health_live_get);
-  app.post("/api/login", handlers::api_login_post);
-  app.post("/api/webhooks/:token", handlers::api_webhooks_token_post);
-  app.get("/api/embed/prompts/:id", handlers::api_embed_prompts_id_get);
+  app.get("/api/config", handlers::api_config_get);
+  app.get("/api/me", handlers::api_me_get);
+  app.patch("/api/me", handlers::api_me_patch);
+  app.get("/api/models", handlers::api_models_get);
+  app.get("/api/tools", handlers::api_tools_get);
+  app.get("/api/usage", handlers::api_usage_get);
+  app.put("/api/variables/:name", handlers::api_variables_name_put);
+  app.delete("/api/variables/:name", handlers::api_variables_name_delete);
+  app.post("/api/chat", handlers::api_chat_post);
+  app.get("/api/events", handlers::api_events_get);
+  app.get("/api/conversations", handlers::api_conversations_get);
+  app.get("/api/conversations/:id", handlers::api_conversations_id_get);
+  app.patch(
+    "/api/conversations/:id",
+    handlers::api_conversations_id_patch,
+  );
+  app.delete(
+    "/api/conversations/:id",
+    handlers::api_conversations_id_delete,
+  );
+  app.post("/api/search", handlers::api_search_post);
+  app.get("/iframe", handlers::iframe_get);
+  app.get("/iframe/", handlers::iframe_files_get);
+  #[cfg(debug_assertions)]
+  app.get("/iframe/debug", handlers::iframe_debug_get);
+  app.get("/iframe/api/config", handlers::iframe_api_config_get);
+  app.get("/iframe/api/me", handlers::iframe_api_me_get);
+  app.post("/iframe/api/chat", handlers::iframe_api_chat_post);
+  app.post(
+    "/iframe/api/tool-result",
+    handlers::iframe_api_tool_result_post,
+  );
   app.get(
-    "/api/embed/workflow-runs/:id",
-    handlers::api_embed_workflow_runs_id_get,
+    "/iframe/api/conversations",
+    handlers::iframe_api_conversations_get,
   );
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/me", handlers::api_me_get);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .post("/api/logout", handlers::api_logout_post);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .put("/api/me/password", handlers::api_me_password_put);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/me/tokens", handlers::api_me_tokens_get);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .post("/api/me/tokens", handlers::api_me_tokens_post);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .delete("/api/me/tokens/:id", handlers::api_me_tokens_id_delete);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .post("/api/prompts", handlers::api_prompts_post);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/prompts", handlers::api_prompts_get);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/prompts/:id", handlers::api_prompts_id_get);
-  app
-    .with(auth(&[Role::Write, Role::Admin]))
-    .delete("/api/prompts/:id", handlers::api_prompts_id_delete);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .post(
-      "/api/prompts/:id/cancel",
-      handlers::api_prompts_id_cancel_post,
-    );
-  app
-    .with(auth(&[Role::Write, Role::Admin]))
-    .post("/api/system-prompts", handlers::api_system_prompts_post);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/system-prompts", handlers::api_system_prompts_get);
-  app.with(auth(&[Role::Read, Role::Write, Role::Admin])).get(
-    "/api/system-prompts/:id",
-    handlers::api_system_prompts_id_get,
+  app.get(
+    "/iframe/api/conversations/:id",
+    handlers::iframe_api_conversations_id_get,
   );
-  app.with(auth(&[Role::Write, Role::Admin])).patch(
-    "/api/system-prompts/:id",
-    handlers::api_system_prompts_id_patch,
+  app.delete(
+    "/iframe/api/conversations/:id",
+    handlers::iframe_api_conversations_id_delete,
   );
-  app.with(auth(&[Role::Write, Role::Admin])).delete(
-    "/api/system-prompts/:id",
-    handlers::api_system_prompts_id_delete,
+  if let Some(icon) = icon {
+    for path in ["/favicon.ico", "/iframe/favicon.ico"] {
+      app.get(
+        path,
+        uhttp::without_context(fixed_file(icon.content_type, icon.bytes.clone())),
+      );
+    }
+  }
+  app.get(
+    "/manifest.json",
+    uhttp::without_context(fixed_file("application/manifest+json", manifest)),
   );
-  app
-    .with(auth(&[Role::Write, Role::Admin]))
-    .post("/api/skills", handlers::api_skills_post);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/skills", handlers::api_skills_get);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/skills/:id", handlers::api_skills_id_get);
-  app
-    .with(auth(&[Role::Write, Role::Admin]))
-    .patch("/api/skills/:id", handlers::api_skills_id_patch);
-  app
-    .with(auth(&[Role::Write, Role::Admin]))
-    .delete("/api/skills/:id", handlers::api_skills_id_delete);
-  app
-    .with(auth(&[Role::Write, Role::Admin]))
-    .post("/api/workflows", handlers::api_workflows_post);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/workflows", handlers::api_workflows_get);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/workflows/:id", handlers::api_workflows_id_get);
-  app
-    .with(auth(&[Role::Write, Role::Admin]))
-    .patch("/api/workflows/:id", handlers::api_workflows_id_patch);
-  app
-    .with(auth(&[Role::Write, Role::Admin]))
-    .delete("/api/workflows/:id", handlers::api_workflows_id_delete);
-  app.with(auth(&[Role::Write, Role::Admin])).post(
-    "/api/workflows/:id/run",
-    handlers::api_workflows_id_run_post,
-  );
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/workflow-runs", handlers::api_workflow_runs_get);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/tasks", handlers::api_tasks_get);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/workflow-runs/:id", handlers::api_workflow_runs_id_get);
-  app.with(auth(&[Role::Write, Role::Admin])).delete(
-    "/api/workflow-runs/:id",
-    handlers::api_workflow_runs_id_delete,
-  );
-  app.with(auth(&[Role::Write, Role::Admin])).post(
-    "/api/workflow-runs/:id/cancel",
-    handlers::api_workflow_runs_id_cancel_post,
-  );
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/harnesses", handlers::api_harnesses_get);
-  app
-    .with(auth(&[Role::Read, Role::Write, Role::Admin]))
-    .get("/api/model-apis", handlers::api_model_apis_get);
-  app
-    .with(auth(&[Role::Admin]))
-    .get("/api/config", handlers::api_config_get);
-  app
-    .with(auth(&[Role::Admin]))
-    .put("/api/config", handlers::api_config_put);
-  app
-    .with(auth(&[Role::Admin]))
-    .get("/api/users", handlers::api_users_get);
-  app
-    .with(auth(&[Role::Admin]))
-    .post("/api/users", handlers::api_users_post);
-  app
-    .with(auth(&[Role::Admin]))
-    .get("/api/users/:id", handlers::api_users_id_get);
-  app
-    .with(auth(&[Role::Admin]))
-    .patch("/api/users/:id", handlers::api_users_id_patch);
-  app
-    .with(auth(&[Role::Admin]))
-    .delete("/api/users/:id", handlers::api_users_id_delete);
-  app.get("/*", uhttp::without_context(file_server()?));
-
-  let stop_serving = CancellationToken::new();
-  let stop_scheduling = CancellationToken::new();
+  app.get("/iframe/*", handlers::iframe_files_get);
+  app.get("/*", uhttp::without_context(web_files()?));
 
   let server = uhttp::Server::builder()
-    .cancellation_token(stop_serving.clone())
     .handler(app.handler())
     .bind((args.address, args.port))
     .await?;
 
-  println!("Serving on http://{}", server.local_addr());
+  println!(
+    "Serving on http://{} (mcp clients {:?}, identity from X-Forwarded-Email, domain {})",
+    server.local_addr(),
+    mcp_clients,
+    domain
+  );
+  if let Some(email) = &debug_user_email {
+    eprintln!(
+      "WARNING: --debug-user-email is set: every request is treated as {email} whatever the proxy says. Never use this in production."
+    );
+  }
 
-  // The server keeps running until the remaining runs finish, so clients can follow and cancel them.
-  let shutdown = async {
-    shutdown_signal()
-      .await
-      .context("listening for shutdown signals")?;
-    runs.close();
-    stop_scheduling.cancel();
-    eprintln!("Shutting down once {} running prompt(s) finish", runs.len());
-    runs.wait().await;
-    stop_serving.cancel();
-    anyhow::Ok(())
-  };
+  tokio::select! {
+    result = server.serve() => result?,
+    () = remove_old_conversations(&conversations, &db, history_ttl) => {}
+  }
 
-  let scheduling = async {
-    cron_scheduler::run(scheduler_ctx, stop_scheduling.clone()).await;
-    anyhow::Ok(())
-  };
-
-  let syncing = async {
-    git_sync::run(git_sync_ctx, stop_scheduling.clone()).await;
-    anyhow::Ok(())
-  };
-
-  let expiring = async {
-    log_expiry::run(log_expiry_ctx, stop_scheduling.clone()).await;
-    anyhow::Ok(())
-  };
-
-  tokio::try_join!(server.serve(), shutdown, scheduling, syncing, expiring)?;
   Ok(())
 }
 
-/// Writes the TypeScript editor files into `home_dir` when missing or different.
-async fn write_typescript_statics(home_dir: &std::path::Path) -> anyhow::Result<()> {
-  for (name, contents) in [
-    ("tsconfig.json", quickjs::TS_CONFIG),
-    ("tstypes.d.ts", quickjs::TS_TYPES),
-  ] {
-    let path = home_dir.join(name);
-    match tokio::fs::read_to_string(&path).await {
-      Ok(existing) if existing == contents => continue,
-      Ok(_) => {}
-      Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-      Err(error) => return Err(error).with_context(|| format!("reading {}", path.display())),
-    }
-    tokio::fs::write(&path, contents)
+/// Connects to `url` (with the password in `password_file`, if given) and
+/// migrates the schema.
+async fn connect_database(
+  url: &str,
+  password_file: Option<&Path>,
+) -> anyhow::Result<AnyPool> {
+  sqlx::any::install_default_drivers();
+  let mut url = url.to_owned();
+  if let Some(path) = password_file {
+    let password = tokio::fs::read_to_string(path)
       .await
-      .with_context(|| format!("writing {}", path.display()))?;
+      .with_context(|| format!("reading {}", path.display()))?;
+    let mut parsed = reqwest::Url::parse(&url).context("parsing --database-url")?;
+    parsed
+      .set_password(Some(password.trim_end()))
+      .map_err(|()| anyhow::anyhow!("--database-url cannot carry a password"))?;
+    url = parsed.into();
   }
-  Ok(())
+  // An in-memory SQLite database lives as long as its connection, so keep exactly one open.
+  let options = if url.starts_with("sqlite:") {
+    AnyPoolOptions::new()
+      .max_connections(1)
+      .min_connections(1)
+      .idle_timeout(None)
+      .max_lifetime(None)
+  } else {
+    AnyPoolOptions::new().max_connections(5)
+  };
+  let db = options
+    .acquire_timeout(DB_ACQUIRE_TIMEOUT)
+    .connect(&url)
+    .await
+    .context("connecting to the database")?;
+  let mut tx = db.begin().await?;
+  repository::migrate_all(&mut tx).await?;
+  tx.commit().await?;
+  Ok(db)
 }
 
-/// Resolves on Ctrl-C or, on Unix, `SIGTERM`.
-async fn shutdown_signal() -> std::io::Result<()> {
-  #[cfg(unix)]
-  {
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
-    tokio::select! {
-      result = tokio::signal::ctrl_c() => result,
-      _ = terminate.recv() => Ok(()),
+/// Every 10 minutes: drops idle conversations from memory and deletes saved
+/// ones older than `history_ttl`.
+async fn remove_old_conversations(
+  conversations: &Conversations,
+  db: &AnyPool,
+  history_ttl: Duration,
+) {
+  let mut interval = tokio::time::interval(REAP_INTERVAL);
+  loop {
+    interval.tick().await;
+    if let Err(err) = conversations.remove_idle(CONVERSATION_TTL) {
+      eprintln!("removing idle conversations: {err}");
+    }
+    match delete_expired(db, history_ttl).await {
+      Ok(0) => {}
+      Ok(n) => println!("deleted {n} expired conversations"),
+      Err(err) => eprintln!("deleting expired conversations: {err:#}"),
     }
   }
-  #[cfg(not(unix))]
-  tokio::signal::ctrl_c().await
+}
+
+async fn delete_expired(
+  db: &AnyPool,
+  history_ttl: Duration,
+) -> anyhow::Result<u64> {
+  let before = handlers::history_cutoff(history_ttl)?;
+  let mut tx = db.begin().await?;
+  let n = repository::delete_conversations_before(&mut tx, before).await?;
+  tx.commit().await?;
+  Ok(n)
+}
+
+/// Serves `bytes`, which only change when the server restarts.
+fn fixed_file(
+  content_type: &'static str,
+  bytes: Vec<u8>,
+) -> uhttp::HandleFunc {
+  Box::new(move |_req, res| {
+    let bytes = bytes.clone();
+    Box::pin(async move {
+      res
+        .status(uhttp::StatusCode::OK)
+        .header(uhttp::headers::CONTENT_TYPE, content_type)
+        .header(uhttp::headers::CACHE_CONTROL, "no-cache")
+        .body(bytes)
+    })
+  })
+}
+
+/// The files of `web/`. Browsers keep vendored ones for good: their names
+/// change with their content.
+fn web_files() -> anyhow::Result<uhttp::HandleFunc> {
+  let files = file_server()?;
+  Ok(Box::new(move |req, res| {
+    let path = req.uri.path();
+    // Licences have no extension, and no hash.
+    let hashed = path.starts_with("/vendor/") && Path::new(path).extension().is_some();
+    let response = files(req, res);
+    Box::pin(async move {
+      let mut response = response.await?;
+      // Unknown paths get index.html.
+      let found = !response
+        .headers()
+        .get(uhttp::headers::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/html"));
+      if hashed && found {
+        response.headers_mut().insert(
+          reqwest::header::CACHE_CONTROL,
+          reqwest::header::HeaderValue::from_static("max-age=31536000, immutable"),
+        );
+      }
+      Ok(response)
+    })
+  }))
 }
 
 #[cfg(not(debug_assertions))]
 fn file_server() -> anyhow::Result<uhttp::HandleFunc> {
   use uhttp::file_server::AsyncIncludeDirFileSystem;
+  use uhttp::file_server::ETagStrategy;
   use uhttp::file_server::SourceMapMode;
 
   static STATIC_DIR: include_dir::Dir<'static> =
@@ -340,6 +418,8 @@ fn file_server() -> anyhow::Result<uhttp::HandleFunc> {
   FileServer::builder()
     .file_system(AsyncIncludeDirFileSystem::new(STATIC_DIR.clone()))
     .root_dir("")
+    // Embedded files have no modification time.
+    .etag(ETagStrategy::Hash)
     .compress(true)
     .implicit_extensions(true)
     .fallback_route("index.html")

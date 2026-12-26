@@ -1,0 +1,97 @@
+.tool-menu {
+  min-width: 0;
+  color: var(--muted);
+  line-height: 28px;
+
+  > button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .icon {
+      flex: none;
+    }
+  }
+
+  .tool-menu-count {
+    display: none;
+  }
+
+  .option-menu-items {
+    line-height: 20px;
+
+    @supports (position-area: bottom) {
+      position-area: bottom span-right;
+    }
+
+    button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+
+      // A switch.
+      &::after {
+        content: "";
+        width: 26px;
+        height: 16px;
+        border-radius: 8px;
+        background: radial-gradient(circle at 8px, #fff 5px, transparent 5.5px)
+          var(--placeholder);
+      }
+
+      &.tool-menu-set-up {
+        color: var(--placeholder);
+
+        &::after {
+          display: none;
+        }
+      }
+
+      &.tool-menu-set-up:hover {
+        color: var(--text);
+      }
+
+      &[aria-checked="true"] {
+        &:not(:hover) {
+          background: none;
+        }
+
+        &::after {
+          background: radial-gradient(
+              circle at 18px,
+              #fff 5px,
+              transparent 5.5px
+            )
+            var(--send);
+        }
+      }
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .tool-menu {
+    .tool-menu-names {
+      display: none;
+    }
+
+    .tool-menu-count {
+      display: inline;
+    }
+
+    .option-menu-items {
+      position-area: none;
+    }
+  }
+}

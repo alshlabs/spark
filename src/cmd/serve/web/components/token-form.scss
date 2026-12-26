@@ -1,0 +1,57 @@
+.token-form,
+.rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+
+    &::placeholder {
+      color: var(--placeholder);
+    }
+  }
+
+  button {
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--send);
+    color: #fff;
+  }
+
+  [role="alert"] {
+    width: 100%;
+    margin: 0;
+    color: var(--danger);
+    font-size: 13px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+  }
+
+  // The input is required, so the form is invalid while it is empty.
+  &:invalid button,
+  button:disabled {
+    background: var(--selected);
+    color: var(--placeholder);
+    cursor: default;
+  }
+}
+
+.rename-form {
+  padding: 15px;
+}
+
+@media (max-width: 768px) {
+  .token-form input,
+  .rename-form input {
+    font-size: 16px; // smaller makes iOS zoom in on focus
+  }
+}

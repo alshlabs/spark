@@ -1,202 +1,395 @@
+mod api_chat_post;
 mod api_config_get;
-mod api_config_put;
-mod api_embed_prompts_id_get;
-mod api_embed_workflow_runs_id_get;
-mod api_harnesses_get;
+mod api_conversations_get;
+mod api_conversations_id_delete;
+mod api_conversations_id_get;
+mod api_conversations_id_patch;
+mod api_events_get;
 mod api_health_live_get;
-mod api_login_post;
-mod api_logout_post;
 mod api_me_get;
-mod api_me_password_put;
-mod api_me_tokens_get;
-mod api_me_tokens_id_delete;
-mod api_me_tokens_post;
-mod api_model_apis_get;
-mod api_prompts_get;
-mod api_prompts_id_cancel_post;
-mod api_prompts_id_delete;
-mod api_prompts_id_get;
-mod api_prompts_post;
-mod api_skills_get;
-mod api_skills_id_delete;
-mod api_skills_id_get;
-mod api_skills_id_patch;
-mod api_skills_post;
-mod api_system_prompts_get;
-mod api_system_prompts_id_delete;
-mod api_system_prompts_id_get;
-mod api_system_prompts_id_patch;
-mod api_system_prompts_post;
-mod api_tasks_get;
-mod api_users_get;
-mod api_users_id_delete;
-mod api_users_id_get;
-mod api_users_id_patch;
-mod api_users_post;
-mod api_webhooks_token_post;
-mod api_workflow_runs_get;
-mod api_workflow_runs_id_cancel_post;
-mod api_workflow_runs_id_delete;
-mod api_workflow_runs_id_get;
-mod api_workflows_get;
-mod api_workflows_id_delete;
-mod api_workflows_id_get;
-mod api_workflows_id_patch;
-mod api_workflows_id_run_post;
-mod api_workflows_post;
+mod api_me_patch;
+mod api_models_get;
+mod api_search_post;
+mod api_tools_get;
+mod api_usage_get;
+mod api_variables_name_delete;
+mod api_variables_name_put;
+mod iframe_api_chat_post;
+mod iframe_api_config_get;
+mod iframe_api_conversations_get;
+mod iframe_api_conversations_id_delete;
+mod iframe_api_conversations_id_get;
+mod iframe_api_me_get;
+mod iframe_api_tool_result_post;
+#[cfg(debug_assertions)]
+mod iframe_debug_get;
+mod iframe_files_get;
+mod iframe_get;
 
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
-use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
+use std::time::SystemTime;
 
+pub use api_chat_post::api_chat_post;
 pub use api_config_get::api_config_get;
-pub use api_config_put::api_config_put;
-pub use api_embed_prompts_id_get::api_embed_prompts_id_get;
-pub use api_embed_workflow_runs_id_get::api_embed_workflow_runs_id_get;
-pub use api_harnesses_get::api_harnesses_get;
+pub use api_conversations_get::api_conversations_get;
+pub use api_conversations_id_delete::api_conversations_id_delete;
+pub use api_conversations_id_get::api_conversations_id_get;
+pub use api_conversations_id_patch::api_conversations_id_patch;
+pub use api_events_get::api_events_get;
 pub use api_health_live_get::api_health_live_get;
-pub use api_login_post::api_login_post;
-pub use api_logout_post::api_logout_post;
 pub use api_me_get::api_me_get;
-pub use api_me_password_put::api_me_password_put;
-pub use api_me_tokens_get::api_me_tokens_get;
-pub use api_me_tokens_id_delete::api_me_tokens_id_delete;
-pub use api_me_tokens_post::api_me_tokens_post;
-pub use api_model_apis_get::api_model_apis_get;
-pub use api_prompts_get::api_prompts_get;
-pub use api_prompts_id_cancel_post::api_prompts_id_cancel_post;
-pub use api_prompts_id_delete::api_prompts_id_delete;
-pub use api_prompts_id_get::api_prompts_id_get;
-pub use api_prompts_post::api_prompts_post;
-pub use api_skills_get::api_skills_get;
-pub use api_skills_id_delete::api_skills_id_delete;
-pub use api_skills_id_get::api_skills_id_get;
-pub use api_skills_id_patch::api_skills_id_patch;
-pub use api_skills_post::api_skills_post;
-pub use api_system_prompts_get::api_system_prompts_get;
-pub use api_system_prompts_id_delete::api_system_prompts_id_delete;
-pub use api_system_prompts_id_get::api_system_prompts_id_get;
-pub use api_system_prompts_id_patch::api_system_prompts_id_patch;
-pub use api_system_prompts_post::api_system_prompts_post;
-pub use api_tasks_get::api_tasks_get;
-pub use api_users_get::api_users_get;
-pub use api_users_id_delete::api_users_id_delete;
-pub use api_users_id_get::api_users_id_get;
-pub use api_users_id_patch::api_users_id_patch;
-pub use api_users_post::api_users_post;
-pub use api_webhooks_token_post::api_webhooks_token_post;
-pub(crate) use api_webhooks_token_post::start_workflow_run;
-pub use api_workflow_runs_get::api_workflow_runs_get;
-pub use api_workflow_runs_id_cancel_post::api_workflow_runs_id_cancel_post;
-pub use api_workflow_runs_id_delete::api_workflow_runs_id_delete;
-pub use api_workflow_runs_id_get::api_workflow_runs_id_get;
-pub use api_workflows_get::api_workflows_get;
-pub use api_workflows_id_delete::api_workflows_id_delete;
-pub use api_workflows_id_get::api_workflows_id_get;
-pub use api_workflows_id_patch::api_workflows_id_patch;
-pub use api_workflows_id_run_post::api_workflows_id_run_post;
-pub use api_workflows_post::api_workflows_post;
-use tokio_util::sync::CancellationToken;
+pub use api_me_patch::api_me_patch;
+pub use api_models_get::api_models_get;
+pub use api_search_post::api_search_post;
+pub use api_tools_get::api_tools_get;
+pub use api_usage_get::api_usage_get;
+pub use api_variables_name_delete::api_variables_name_delete;
+pub use api_variables_name_put::api_variables_name_put;
+pub use iframe_api_chat_post::iframe_api_chat_post;
+pub use iframe_api_config_get::iframe_api_config_get;
+pub use iframe_api_conversations_get::iframe_api_conversations_get;
+pub use iframe_api_conversations_id_delete::iframe_api_conversations_id_delete;
+pub use iframe_api_conversations_id_get::iframe_api_conversations_id_get;
+pub use iframe_api_me_get::iframe_api_me_get;
+pub use iframe_api_tool_result_post::iframe_api_tool_result_post;
+#[cfg(debug_assertions)]
+pub use iframe_debug_get::iframe_debug_get;
+pub use iframe_files_get::iframe_files_get;
+pub use iframe_get::iframe_get;
+use reqwest::header::HeaderMap;
+use sqlx::AnyPool;
+use tokio::io::AsyncRead;
+use tokio::io::AsyncReadExt;
 
-use crate::cmd::serve::config::LoadedConfig;
-use crate::platform::prompt_stream::PromptStream;
-use crate::platform::repository;
-use crate::platform::repository::RepositoryError;
-use crate::platform::repository::Role;
-use crate::platform::workflow::ConcurrencyKeys;
-use crate::platform::workflow_files::TRIGGER_WEBHOOK;
-use crate::platform::workflow_files::Workflow;
-use crate::platform::workflow_files::WorkflowFilesError;
+use crate::platform::bifrost::VirtualKeys;
+use crate::platform::chat;
+use crate::platform::chat::ChatRequest;
+use crate::platform::chat::Conversations;
+use crate::platform::chat::LiveChats;
+use crate::platform::chat::LiveEvent;
+use crate::platform::chat::PendingToolCalls;
+use crate::platform::chat::Steps;
+use crate::platform::chat::TurnConfig;
+use crate::platform::identity::IdentityError;
+use crate::platform::identity::email_from;
+use crate::platform::token_cipher::TokenCipher;
+use crate::repository;
+use crate::repository::UserVariable;
 
+const NAMING_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Simple object passed into handlers as state.
 #[derive(Clone)]
 pub struct HandlerContext {
-  pub home_dir: Arc<PathBuf>,
-  /// Directory the workflows are read from and written to.
-  pub workflows_dir: Arc<PathBuf>,
-  /// Directory the saved skills are read from and written to.
-  pub skills_dir: Arc<PathBuf>,
-  /// Directory the saved system prompts are read from and written to.
-  pub system_prompts_dir: Arc<PathBuf>,
-  /// Replaced whenever the config is saved.
-  pub config: Arc<parking_lot::RwLock<Arc<LoadedConfig>>>,
-  pub prompts: PromptStream,
-  pub db: sqlx::AnyPool,
-  pub runs: tokio_util::task::TaskTracker,
-  pub concurrency_keys: ConcurrencyKeys,
-  /// The workflow run id and node id of each model API call in flight.
-  pub model_api_calls: Arc<parking_lot::Mutex<BTreeSet<(String, u64)>>>,
-  /// The cancel token of each workflow run in progress, by run id.
-  pub workflow_runs: Arc<parking_lot::Mutex<HashMap<String, CancellationToken>>>,
-  /// Wakes the git sync of the Spark home directory ahead of its next scheduled run.
-  pub sync_git_home: Arc<tokio::sync::Notify>,
-  /// Username of root, the user defined by the environment.
-  pub root_username: Arc<str>,
-  /// Root's password, hashed for `repository::verify_password`.
-  pub root_password_hash: Arc<str>,
+  /// Email domain users must belong to, lowercase without `@`.
+  pub domain: Arc<str>,
+  pub keys: Arc<VirtualKeys>,
+  pub conversations: Arc<Conversations>,
+  pub live: Arc<LiveChats>,
+  pub pending: Arc<PendingToolCalls>,
+  pub turn: Arc<TurnConfig>,
+  /// Names new chats and summarizes tool calls; `None` leaves chats named after
+  /// their first message.
+  pub naming_model: Option<Arc<str>>,
+  /// The app's name, shown in the browser tab and the sidebar at `/`.
+  pub title: Arc<str>,
+  pub db: AnyPool,
+  /// `None` when users can't save variables, for lack of a key.
+  pub token_cipher: Option<Arc<TokenCipher>>,
+  /// Saved conversations expire this long after their last turn.
+  pub history_ttl: Duration,
+  /// Every request is this user, whatever the proxy says (local testing).
+  pub debug_user_email: Option<Arc<str>>,
+  pub files: Arc<uhttp::HandleFunc>,
 }
 
-impl HandlerContext {
-  /// The config as last loaded.
-  pub fn config(&self) -> Arc<LoadedConfig> {
-    Arc::clone(&self.config.read())
+/// A failure answered with a status and a plain-text message.
+pub struct Refusal {
+  pub status: uhttp::StatusCode,
+  pub message: String,
+}
+
+/// The caller's email, from the `X-Forwarded-Email` header the proxy sets.
+pub fn session_email(
+  ctx: &HandlerContext,
+  headers: &HeaderMap,
+) -> Result<String, Refusal> {
+  if let Some(email) = &ctx.debug_user_email {
+    return Ok(email.to_string());
+  }
+  email_from(headers, &ctx.domain).map_err(|err| {
+    println!("identity: {err}");
+    Refusal {
+      status: match err {
+        IdentityError::NoSession => uhttp::StatusCode::UNAUTHORIZED,
+        IdentityError::Ambiguous | IdentityError::Domain { .. } => uhttp::StatusCode::FORBIDDEN,
+      },
+      message: err.to_string(),
+    }
+  })
+}
+
+/// The caller's email, Bifrost key, and whether the key was just created.
+pub async fn session_user(
+  ctx: &HandlerContext,
+  headers: &HeaderMap,
+) -> Result<(String, String, bool), Refusal> {
+  let email = session_email(ctx, headers)?;
+  match ctx.keys.key_for(&email).await {
+    Ok((key, created)) => Ok((email, key, created)),
+    Err(err) => {
+      println!("key for {email}: {err}");
+      Err(Refusal {
+        status: uhttp::StatusCode::BAD_GATEWAY,
+        message: err.to_string(),
+      })
+    }
   }
 }
 
-/// `error` and its causes, for telling a client why a workflow folder cannot be read.
-fn error_chain(error: WorkflowFilesError) -> String {
-  format!("{:#}", anyhow::Error::from(error))
+/// The variables `email` has set, decrypted. Those saved with another key are
+/// left out, so that the user sets them again.
+pub async fn user_variables(
+  ctx: &HandlerContext,
+  email: &str,
+) -> anyhow::Result<Vec<UserVariable>> {
+  let Some(cipher) = &ctx.token_cipher else {
+    return Ok(Vec::new());
+  };
+  let mut variables = Vec::new();
+  for saved in repository::list_user_variables(&mut *ctx.db.acquire().await?, email).await? {
+    match cipher.open(email, &saved.name, &saved.value) {
+      Ok(value) => variables.push(UserVariable { value, ..saved }),
+      Err(err) => eprintln!("{} of {email}: {err}", saved.name),
+    }
+  }
+  Ok(variables)
 }
 
-/// A workflow as the API returns it: with the token of each webhook trigger node by node id, which
-/// are stored apart from it.
-#[derive(serde::Serialize)]
-struct WorkflowResponse {
-  #[serde(flatten)]
-  workflow: Workflow,
-  webhook_tokens: BTreeMap<u64, String>,
+/// Reads at most `limit` bytes of a request body; `None` if it is longer.
+pub async fn read_body(
+  body: &mut (impl AsyncRead + Unpin),
+  limit: u64,
+) -> std::io::Result<Option<Vec<u8>>> {
+  let mut buf = Vec::new();
+  body
+    .take(limit.saturating_add(1))
+    .read_to_end(&mut buf)
+    .await?;
+  if u64::try_from(buf.len()).map_or(true, |len| len > limit) {
+    return Ok(None);
+  }
+  Ok(Some(buf))
 }
 
-impl WorkflowResponse {
-  async fn new(
-    db: &sqlx::AnyPool,
-    workflow: Workflow,
-  ) -> Result<Self, RepositoryError> {
-    let mut webhook_tokens = BTreeMap::new();
-    for node in &workflow.nodes {
-      if node.kind == TRIGGER_WEBHOOK {
-        let token = repository::get_or_create_webhook_token(db, &workflow.id, node.id).await?;
-        webhook_tokens.insert(node.id, token);
+/// A plain-text response.
+pub fn text(
+  res: uhttp::Response,
+  status: uhttp::StatusCode,
+  message: &str,
+) -> uhttp::HandlerResult {
+  res
+    .status(status)
+    .header(uhttp::headers::CONTENT_TYPE, "text/plain; charset=utf-8")
+    .body(format!("{message}\n"))
+}
+
+/// Unix seconds before which a conversation last updated and unpinned has expired.
+pub fn history_cutoff(ttl: Duration) -> anyhow::Result<i64> {
+  let now = unix_now()?;
+  now
+    .checked_sub(i64::try_from(ttl.as_secs())?)
+    .ok_or_else(|| anyhow::anyhow!("history ttl out of range"))
+}
+
+/// The current time in Unix seconds.
+pub fn unix_now() -> anyhow::Result<i64> {
+  Ok(i64::try_from(
+    SystemTime::now()
+      .duration_since(SystemTime::UNIX_EPOCH)?
+      .as_secs(),
+  )?)
+}
+
+/// The host that chats at `/` are saved under.
+pub const PAGE_HOST: &str = "";
+
+/// Whose chats an `/iframe` request is about: the embedding page's host, as
+/// the frame reports it (host proxies replace `Host`).
+pub fn conversation_host(req: &uhttp::Request) -> Result<String, Refusal> {
+  req
+    .headers
+    .get("x-chat-host")
+    .and_then(|v| v.to_str().ok())
+    .map(str::to_ascii_lowercase)
+    .filter(|host| {
+      (1..=260).contains(&host.len())
+        && host
+          .bytes()
+          .all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))
+    })
+    .ok_or_else(|| Refusal {
+      status: uhttp::StatusCode::BAD_REQUEST,
+      message: "bad request: X-Chat-Host must be the embedding page's host".to_owned(),
+    })
+}
+
+/// The in-memory key of `email`'s conversation `id` on `host`.
+pub fn conversation_key(
+  email: &str,
+  host: &str,
+  id: &str,
+) -> String {
+  format!("{email}/{host}/{id}")
+}
+
+/// A name for the new chat that `request` starts; `None` without a naming
+/// model or if it fails.
+pub async fn generate_title(
+  ctx: &HandlerContext,
+  email: &str,
+  key: &str,
+  request: &ChatRequest,
+) -> Option<String> {
+  let model = ctx.naming_model.as_deref()?;
+  let naming = async {
+    let naming = naming_request(ctx, email, request, model).await;
+    chat::name_conversation(&ctx.turn, key, &naming).await
+  };
+  match tokio::time::timeout(NAMING_TIMEOUT, naming).await {
+    Ok(Ok(title)) => Some(title),
+    Ok(Err(err)) => {
+      eprintln!("naming chat {email} {}: {err}", request.conversation);
+      None
+    }
+    Err(_) => {
+      eprintln!("naming chat {email} {}: timed out", request.conversation);
+      None
+    }
+  }
+}
+
+/// One line that says what `steps` of the reply to `request` did; `None`
+/// without a naming model or if it fails.
+pub async fn generate_summary(
+  ctx: &HandlerContext,
+  email: &str,
+  key: &str,
+  request: &ChatRequest,
+  steps: &Steps,
+) -> Option<String> {
+  let model = ctx.naming_model.as_deref()?;
+  let summarizing = async {
+    let naming = naming_request(ctx, email, request, model).await;
+    chat::summarize_steps(&ctx.turn, key, &naming, steps).await
+  };
+  match tokio::time::timeout(NAMING_TIMEOUT, summarizing).await {
+    Ok(Ok(summary)) => Some(summary),
+    Ok(Err(err)) => {
+      eprintln!("summarizing steps {email} {}: {err}", request.conversation);
+      None
+    }
+    Err(_) => {
+      eprintln!(
+        "summarizing steps {email} {}: timed out",
+        request.conversation
+      );
+      None
+    }
+  }
+}
+
+/// A request to the naming `model` about the chat of `request`, with the model's settings.
+async fn naming_request(
+  ctx: &HandlerContext,
+  email: &str,
+  request: &ChatRequest,
+  model: &str,
+) -> ChatRequest {
+  let mut naming = ChatRequest {
+    conversation: request.conversation.clone(),
+    message: request.message.clone(),
+    model: model.to_owned(),
+    ..ChatRequest::default()
+  };
+  match ctx.keys.models_for(email).await {
+    Ok(models) => {
+      if let Some(listed) = models.into_iter().find(|m| m.name == model) {
+        naming.temperature = listed.settings.temperature;
+        naming.top_p = listed.settings.top_p;
+        // The config lists the lowest level first, and one line needs no more.
+        naming.reasoning_level = listed
+          .reasoning_levels
+          .into_iter()
+          .next()
+          .unwrap_or_default();
       }
     }
-    Ok(Self {
-      workflow,
-      webhook_tokens,
-    })
+    Err(err) => eprintln!("naming model settings for {email}: {err}"),
+  }
+  naming
+}
+
+/// Gives the saved chat that `request` started its generated `title`, unless
+/// the user renamed or deleted it; whether it did.
+pub async fn save_title(
+  ctx: &HandlerContext,
+  email: &str,
+  host: &str,
+  request: &ChatRequest,
+  title: &str,
+) -> bool {
+  let renamed = async {
+    let mut tx = ctx.db.begin().await?;
+    let renamed = repository::rename_conversation_from(
+      &mut tx,
+      email,
+      host,
+      &request.conversation,
+      &chat::conversation_title(&request.message),
+      title,
+    )
+    .await?;
+    tx.commit().await?;
+    anyhow::Ok(renamed)
+  };
+  match renamed.await {
+    Ok(renamed) => renamed,
+    Err(err) => {
+      eprintln!(
+        "chat {email} {}: saving its name: {err:#}",
+        request.conversation
+      );
+      false
+    }
   }
 }
 
-/// Why a stored user cannot have `username`, `password` or `role`, if they cannot. Fields that are
-/// `None` are not checked.
-fn invalid_user_field(
-  root_username: &str,
-  username: Option<&str>,
-  password: Option<&str>,
-  role: Option<Role>,
-) -> Option<String> {
-  match username {
-    Some("") => return Some("the username is empty".to_owned()),
-    Some(username) if username == root_username => {
-      return Some(format!("username {username:?} is reserved for root"));
+/// Tells `email`'s open tabs that their saved chat `id` at `/` is new or changed.
+pub async fn publish_chat(
+  ctx: &HandlerContext,
+  email: &str,
+  id: &str,
+) {
+  let publish = async {
+    let mut conn = ctx.db.acquire().await?;
+    if let Some(chat) =
+      repository::get_conversation_summary(&mut conn, email, PAGE_HOST, id).await?
+    {
+      ctx.live.publish(
+        email,
+        LiveEvent::Chat {
+          id: chat.id,
+          title: chat.title,
+          updated_at: chat.updated_at,
+          pinned: chat.pinned,
+        },
+      )?;
     }
-    _ => {}
+    anyhow::Ok(())
+  };
+  if let Err(err) = publish.await {
+    eprintln!("chat {email} {id}: telling open tabs: {err:#}");
   }
-  if password == Some("") {
-    return Some("the password is empty".to_owned());
-  }
-  if role == Some(Role::Root) {
-    return Some("only the user defined by the environment can be root".to_owned());
-  }
-  None
 }

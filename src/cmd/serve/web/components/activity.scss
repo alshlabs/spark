@@ -1,0 +1,61 @@
+.activity {
+  color: var(--muted);
+
+  summary {
+    -webkit-user-select: none;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    max-width: 100%;
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      color: var(--text);
+    }
+
+    .icon {
+      flex: none;
+      transform: rotate(-90deg);
+    }
+  }
+
+  &[open] > summary .icon {
+    transform: none;
+  }
+}
+
+.activity-body {
+  display: grid;
+  // Let long output scroll or wrap instead of widening the box.
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 11px 0 0 -4px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.activity-output {
+  padding: 7px 10px 8px;
+  border-radius: 4px;
+  background: var(--code-block);
+  font-size: 13px;
+
+  pre {
+    max-height: 320px;
+    margin: 3px 0 0;
+    overflow: auto;
+    color: var(--text);
+    font: 500 13px/19px var(--mono);
+    font-variant-ligatures: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

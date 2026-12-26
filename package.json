@@ -1,15 +1,17 @@
 {
+  "name": "spark",
+  "private": true,
   "scripts": {
-    "typecheck": "cd ./src/cmd/serve/web && npx tsc --noEmit",
-    "format": "cd ./src/cmd/serve/web && npx prettier --write ."
+    "typecheck": "tsc -p ./src/cmd/serve/web --noEmit",
+    "format": "cd ./src/cmd/serve/web && prettier --write ."
   },
   "devDependencies": {
-    "@alshdavid/rx": "^0.0.3",
-    "@comfyorg/litegraph": "^0.17.2",
-    "fflate": "^0.8.3",
-    "marked": "^18.3.0",
-    "preact": "^11.2.0",
-    "prettier": "^3.10.1",
-    "typescript": "^7.0.2"
+    "chart.js": "^4.6.4",
+    "dompurify": "^3.5.2",
+    "marked": "^18.4.4",
+    "mermaid": "^13.0.0",
+    "preact": "^11.3.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
   }
 }

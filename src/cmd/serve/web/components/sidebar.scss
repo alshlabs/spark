@@ -1,0 +1,239 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 276px;
+  height: 100%;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  white-space: nowrap;
+
+  .icon {
+    flex: none;
+  }
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 7px;
+  height: 60px;
+  padding-left: 17px;
+}
+
+.sidebar-toggle {
+  display: flex;
+  color: #b1b1b1;
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.sidebar-title {
+  padding-bottom: 2px;
+  font: 500 21.5px/26px var(--serif);
+  font-variation-settings: "opsz" 14;
+  letter-spacing: -0.4px;
+  color: inherit;
+  text-decoration: none;
+  user-select: none;
+}
+
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 9px;
+  height: 32px;
+  margin: 0 10px 2px 8px;
+  padding: 0 0 0 9px;
+  border-radius: 8px;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--hover);
+  }
+
+  &.selected {
+    background: var(--selected);
+  }
+}
+
+.sidebar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-recents {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+
+  .sidebar-item {
+    padding-left: 10px;
+  }
+
+  // The link inside fills the row, so it has the padding.
+  .sidebar-item:has(.sidebar-chat) {
+    padding: 0;
+  }
+}
+
+.sidebar-chat {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 9px;
+  min-width: 0;
+  height: 100%;
+  padding-left: 10px;
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.sidebar .chat-menu {
+  margin: 0 2px;
+}
+
+// Shrunk rather than not displayed, so that Tab can still reach it.
+.sidebar-item:not(.selected, :hover, :has(:focus-visible, :popover-open))
+  .chat-menu-button {
+  width: 0;
+  padding-inline: 0;
+  overflow: hidden;
+}
+
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 32px;
+  margin: 18px 18px 2px;
+  font-size: 13px;
+  color: var(--muted);
+
+  a {
+    color: inherit;
+    text-decoration: none;
+
+    &:hover,
+    &[aria-current] {
+      color: var(--text);
+    }
+  }
+}
+
+.sidebar-pinned {
+  display: flex;
+  margin-left: auto;
+  color: var(--muted);
+  rotate: 45deg;
+}
+
+.sidebar-unread {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--unread);
+}
+
+.sidebar-error {
+  margin: 0 18px 8px;
+  color: var(--danger);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sidebar-more {
+  color: var(--muted);
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 45px;
+  padding: 0 15px 0 16px;
+  border-top: 1px solid #3a3a3a;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--hover);
+  }
+}
+
+.sidebar-user {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-avatar {
+  flex: none;
+  width: 20px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--avatar);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+}
+
+// Collapsed: a rail with only the icons.
+.sidebar.collapsed {
+  width: 53px;
+
+  .sidebar-title,
+  .sidebar-label,
+  .sidebar-heading,
+  .sidebar-recents,
+  .sidebar-user,
+  .sidebar-footer .icon {
+    display: none;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+  }
+}
+
+// Narrow screens: the sidebar covers the page. Collapsed, only its toggle shows.
+@media (max-width: 768px) {
+  .sidebar {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    width: auto;
+    height: auto;
+    border: 0;
+  }
+
+  .sidebar.collapsed {
+    inset: 0 auto auto 0;
+    background: none;
+
+    > :not(.sidebar-header) {
+      display: none;
+    }
+
+    .sidebar-header {
+      height: 48px;
+    }
+
+    .sidebar-toggle {
+      color: var(--text);
+    }
+  }
+}

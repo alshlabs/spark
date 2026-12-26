@@ -1,0 +1,9 @@
+.effort-menu {
+  color: var(--muted);
+}
+
+@media (min-width: 769px) {
+  .effort-menu .option-menu-items {
+    width: 160px;
+  }
+}

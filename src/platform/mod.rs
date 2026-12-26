@@ -1,15 +1,5 @@
-pub mod cron;
-pub mod gitea;
-pub mod harness_event;
-pub mod harnesses;
-pub mod model_api;
-pub mod process;
-pub mod prompt_stream;
-#[allow(dead_code, reason = "not wired into a command yet")]
-pub mod quickjs;
-pub mod repository;
-pub mod skill;
-pub mod skill_files;
-pub mod system_prompt_files;
-pub mod workflow;
-pub mod workflow_files;
+pub mod bifrost;
+pub mod chat;
+pub mod identity;
+pub mod mcp;
+pub mod token_cipher;

@@ -1,0 +1,117 @@
+.usage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 16px 0 20px;
+}
+
+.usage-options {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--hover);
+  border-radius: 9px;
+
+  button {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 7px;
+    color: var(--muted);
+    font-size: 13px;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    &[aria-pressed="true"] {
+      background: var(--selected);
+      color: var(--text);
+    }
+  }
+}
+
+.usage-loading {
+  opacity: 0.5;
+}
+
+.usage-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 0;
+
+  dt {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  dd {
+    margin: 4px 0 0;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 30px;
+  }
+}
+
+.usage-model {
+  justify-content: flex-start;
+  min-height: 45px;
+  font-variant-numeric: tabular-nums;
+
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+
+  > small {
+    width: 36px;
+    text-align: right;
+  }
+}
+
+.usage-model-value {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  text-align: right;
+
+  span {
+    min-width: 80px;
+
+    &[data-selected="false"] {
+      color: var(--muted);
+    }
+  }
+}
+
+// Narrow screens: three periods per row.
+@media (max-width: 768px) {
+  .usage-options:first-child {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+  }
+}
+
+// Narrow screens: the selected value goes above the other and the cache ratio.
+@media (max-width: 768px) {
+  .usage-model-value {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 10px;
+
+    span {
+      min-width: 0;
+
+      &[data-selected="true"] {
+        order: -1;
+        grid-column: 1 / -1;
+      }
+
+      &[data-selected="false"] {
+        font-size: 13px;
+      }
+    }
+  }
+}
