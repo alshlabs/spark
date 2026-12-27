@@ -252,6 +252,7 @@ mcp_servers:
     url: https://api.githubcopilot.com/mcp/readonly
     needs: # optional: variables that each user sets for themselves
       - key: GITHUB_TOKEN
+        description: "[Create a token](https://github.com/settings/tokens)" # optional: Markdown shown with it in Settings → Tools
     headers:
       Authorization: Bearer ${needs.GITHUB_TOKEN}
   gitea:
@@ -276,8 +277,9 @@ mcp_servers:
   - `${base64(x)}`: `x` in standard base64, with padding, over its UTF-8 bytes. Spark's own function.
   - `${format('template', x, …)}`: `template` with `{n}` replaced by the n-th argument, counted from 0. `{{` and `}}` are literal braces, and surplus arguments are allowed. The template must be a quoted string, not a variable.
   - Functions go inside `${…}`, in GitHub Actions' call style. Arguments are variables, quoted strings or calls. A string is in single quotes, and `''` is a quote. Names are case-sensitive, and there is no `+`. Jira's basic auth: `Authorization: Basic ${base64(format('{0}:{1}', user.email, needs.JIRA_TOKEN))}`.
-- `needs` is a list of `- key: <NAME>` entries, each with an optional `default`. The key must match `[A-Za-z0-9_]{1,64}` and be used in a header, and may be listed once per server, or the startup stops. So does a server with `needs` without `--token-key-file`. Frames use the values the user set at `/`, and can't ask for them: if one is missing and has no `default`, the turn goes on without the server's tools.
+- `needs` is a list of `- key: <NAME>` entries, each with an optional `default` and `description`. The key must match `[A-Za-z0-9_]{1,64}` and be used in a header, and may be listed once per server, or the startup stops. So does a server with `needs` without `--token-key-file`. Frames use the values the user set at `/`, and can't ask for them: if one is missing and has no `default`, the turn goes on without the server's tools.
 - `default` is a shared value that everyone uses until they set their own, which then replaces it. The user's value always wins, and a rejected one is not retried with the default. It holds text and `${env.<NAME>}` only, read at startup. It must not be empty and must be a valid header value. An unset or empty environment variable stops the startup, and so does any other `${…}`, such as `${needs.…}`, `${user.email}`, `${user.gateway_user_api_key}` or a function. Errors name the server and key, never the value. The shared token must be read-only and see only what every user may see.
+- `description` is Markdown that tells people how to get a value, such as a link to where they create the token. Settings → Tools shows it below the name; links open in a new tab. It is shown as written: `${…}` has no meaning in it. If several servers need the same name, the first description is shown, by tool name.
 - A tool can be turned on only when each of its `needs` has the user's value or a `default`; `hasDefault` in [`GET /api/tools`](api.md#get-apitools) says which needs have one.
 - `name` is what people see at `/`, on the tool's toggle and in Settings → Tools. Without it, or with a blank one, it is made from the key. Everything else uses the key: `mcpServers`, `default_enabled_mcps` and the names of tools.
 - `allowed_users` lists the emails (case-insensitive) of those who may use the server, at `/` and in frames; `[]` is nobody. For anyone else it is left out of `GET /api/tools`, ignored in a chat's `mcpServers`, and its `needs` don't count for `PUT /api/variables/<name>`. Without the key everyone may use it. `GET /iframe/api/config` still names the server.

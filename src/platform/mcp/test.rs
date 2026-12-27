@@ -257,7 +257,7 @@ fn tools_from_config() {
   gitea:
     type: http
     url: http://x
-    needs: [{key: TOKEN}, {key: ORG}]
+    needs: [{key: TOKEN, description: '[Create one](https://x/tokens)'}, {key: ORG}]
     headers:
       Authorization: Bearer ${needs.TOKEN}
       X-Org: ${needs.ORG}
@@ -273,6 +273,9 @@ fn tools_from_config() {
     tools,
     [("Gitea", "gitea", 2), ("Web Search", "web_search", 0)]
   );
+  let needs = &servers.tools()[0].needs;
+  assert_eq!(needs[0].description, None);
+  assert_eq!(needs[1].description, Some("[Create one](https://x/tokens)"));
   assert!(matches!(
     server(&servers, "wiki", "", &[]),
     Err(McpError::NotConfigured)

@@ -13,6 +13,8 @@ pub struct Need<'a> {
   pub name: &'a str,
   /// Whether the server has a shared value to use until the user sets their own.
   pub has_default: bool,
+  /// Markdown that tells people how to get a value.
+  pub description: Option<&'a str>,
 }
 
 impl McpServers {
@@ -30,9 +32,10 @@ impl McpServers {
         needs: configured
           .needs
           .iter()
-          .map(|(name, default)| Need {
+          .map(|(name, need)| Need {
             name,
-            has_default: default.is_some(),
+            has_default: need.default.is_some(),
+            description: need.description.as_deref(),
           })
           .collect(),
       })

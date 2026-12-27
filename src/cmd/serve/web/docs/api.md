@@ -56,14 +56,14 @@ Read from Bifrost (admin API) on every request:
 
 The tools to offer the caller, alphabetically by `name`: every server in the [config file](iframe.md#mcp-servers) except those whose `allowed_users` leaves the caller out. `server` is what to send in a chat's `mcpServers`. `Cache-Control: no-store`.
 
-- `200` `[{"name": "Gitea", "server": "gitea", "enabled": true, "needs": [{"name": "GITEA_TOKEN", "hasDefault": true, "account": null}]}, {"name": "Github", "server": "github", "enabled": false, "needs": [{"name": "GITHUB_TOKEN", "hasDefault": false, "account": null}]}, {"name": "Web Search", "server": "web_search", "enabled": true, "needs": []}]`
+- `200` `[{"name": "Gitea", "server": "gitea", "enabled": true, "needs": [{"name": "GITEA_TOKEN", "hasDefault": true, "description": null, "account": null}]}, {"name": "Github", "server": "github", "enabled": false, "needs": [{"name": "GITHUB_TOKEN", "hasDefault": false, "description": "[Create a token](https://github.com/settings/tokens)", "account": null}]}, {"name": "Web Search", "server": "web_search", "enabled": true, "needs": []}]`
 - Errors are plain text: `401`/`403` as `GET /api/models`, and `500 unable to read your settings`.
 
 `name` is the server's `name` in the config file. Without one, it is `server` split on `_`, each word capitalized.
 
 `enabled` is whether a new chat should start with the tool on: those in the `mcpServers` of the caller's most recently started saved chat at `/`. If that chat had none, every tool is off. Without such a chat, those in [`default_enabled_mcps`](iframe.md#mcp-servers). Servers the caller can't use, or no longer in the config file, are ignored, and a tool is off while some variable it needs has neither the caller's value nor a default.
 
-`needs` holds the [variables](iframe.md#mcp-servers) the tool uses. `hasDefault` is `true` if the server has a shared value for it, used until the caller sets their own, so the tool can be on without one. `account` is the account the caller's value belongs to, an empty string if the service doesn't tell, or `null` if they haven't set one. Also `null` if the saved value can't be decrypted because the key changed. Turning on a tool in the page that has a `needs` entry with neither an `account` nor `hasDefault: true` opens Settings → Tools (`(settings/tools)`).
+`needs` holds the [variables](iframe.md#mcp-servers) the tool uses. `hasDefault` is `true` if the server has a shared value for it, used until the caller sets their own, so the tool can be on without one. `description` is the config file's Markdown on how to get a value, or `null`. `account` is the account the caller's value belongs to, an empty string if the service doesn't tell, or `null` if they haven't set one. Also `null` if the saved value can't be decrypted because the key changed. Turning on a tool in the page that has a `needs` entry with neither an `account` nor `hasDefault: true` opens Settings → Tools (`(settings/tools)`).
 
 ## `PUT /api/variables/<name>`
 

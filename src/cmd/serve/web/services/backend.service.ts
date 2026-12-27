@@ -66,6 +66,8 @@ export type Need = {
   account: string | null;
   /** Whether the server has a shared value to use until the user sets their own. */
   hasDefault: boolean;
+  /** Markdown that tells people how to get a value. */
+  description: string | null;
 };
 export type Tool = {
   name: string;

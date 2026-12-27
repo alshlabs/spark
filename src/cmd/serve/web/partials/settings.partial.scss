@@ -73,7 +73,8 @@
     border-top: 1px solid var(--hover);
   }
 
-  small {
+  small,
+  .md {
     display: block;
     color: var(--muted);
     font-size: 13px;

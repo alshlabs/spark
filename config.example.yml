@@ -117,6 +117,8 @@ mcp_servers:
     url: https://jira.example.com/mcp
     needs:
       - key: JIRA_TOKEN
+        # Optional Markdown, shown with the token in Settings → Tools.
+        description: "[Create an API token](https://id.atlassian.com/manage-profile/security/api-tokens?autofillToken&expiryDays=max&appId=mcp-v2&selectedScopes=all)"
     headers:
       Authorization: Basic ${base64(format('{0}:{1}', user.email, needs.JIRA_TOKEN))}
 

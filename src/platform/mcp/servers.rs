@@ -74,6 +74,8 @@ struct NeedConfig {
   key: String,
   /// The shared value, used until the user sets their own.
   default: Option<String>,
+  /// Markdown that tells people how to get a value.
+  description: Option<String>,
 }
 
 /// Keeps `allowed_users:` without a value from meaning everyone.
@@ -129,12 +131,17 @@ enum Part {
   Format(Vec<Part>),
 }
 
+pub(super) struct ConfiguredNeed {
+  pub(super) default: Option<String>,
+  pub(super) description: Option<String>,
+}
+
 pub(super) struct ConfiguredServer {
   /// `None` to make one from the key.
   pub(super) display_name: Option<String>,
   url: reqwest::Url,
   headers: Vec<(HeaderName, Vec<Part>)>,
-  pub(super) needs: BTreeMap<String, Option<String>>,
+  pub(super) needs: BTreeMap<String, ConfiguredNeed>,
   /// Lowercase emails; `None` for everyone.
   pub(super) allowed_users: Option<BTreeSet<String>>,
   session: SessionScope,
@@ -171,7 +178,11 @@ impl McpServers {
           Some(value) => Some(resolve_default(&name, &need.key, &value)?),
           None => None,
         };
-        if needs.insert(need.key.clone(), default).is_some() {
+        let configured = ConfiguredNeed {
+          default,
+          description: need.description,
+        };
+        if needs.insert(need.key.clone(), configured).is_some() {
           return Err(McpServersError::DuplicateNeed {
             server: name,
             variable: need.key,
@@ -305,7 +316,7 @@ fn uses(
 /// which only checks that the value is well formed.
 fn render(
   parts: &[Part],
-  needs: &BTreeMap<String, Option<String>>,
+  needs: &BTreeMap<String, ConfiguredNeed>,
   user: Option<UserValues<'_>>,
 ) -> Result<String, McpError> {
   let mut value = String::new();
@@ -321,7 +332,7 @@ fn render(
           None => value.push_str(
             needs
               .get(name)
-              .and_then(Option::as_deref)
+              .and_then(|need| need.default.as_deref())
               .ok_or_else(|| McpError::Missing(name.clone()))?,
           ),
         },
@@ -367,7 +378,7 @@ fn resolve_default(
 struct Scope<'a> {
   server: &'a str,
   place: &'a str,
-  needs: &'a BTreeMap<String, Option<String>>,
+  needs: &'a BTreeMap<String, ConfiguredNeed>,
 }
 
 impl Scope<'_> {
@@ -385,7 +396,7 @@ fn split_value(
   server: &str,
   place: &str,
   value: &str,
-  needs: &BTreeMap<String, Option<String>>,
+  needs: &BTreeMap<String, ConfiguredNeed>,
 ) -> Result<Vec<Part>, McpServersError> {
   let scope = Scope {
     server,

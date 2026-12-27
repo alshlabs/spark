@@ -1,6 +1,7 @@
 import { h, type ComponentChildren } from "preact";
 import { Dialog } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
+import { Markdown } from "../components/markdown.tsx";
 import { RenameForm } from "../components/rename-form.tsx";
 import { TokenForm } from "../components/token-form.tsx";
 import {
@@ -137,24 +138,31 @@ function ToolsPanel({ vm }: { vm: SettingsViewModel }) {
         <p role="alert">Unable to load the tools: {tools.error}</p>
       )}
       {vm.removeError && <p role="alert">{vm.removeError}</p>}
-      {tools.needs.map(({ name, account, tools: users, shared }) => (
-        <Row key={name} name={name} detail={needDetail(account, users, shared)}>
-          {account === null ? (
-            <TokenForm
-              name={name}
-              onSave={(value) => tools.save(name, value)}
-            />
-          ) : (
-            <button
-              className="settings-button"
-              aria-label={`Remove ${name}`}
-              onClick={() => vm.removeVariable(name)}
-            >
-              Remove
-            </button>
-          )}
-        </Row>
-      ))}
+      {tools.needs.map(
+        ({ name, account, description, tools: users, shared }) => (
+          <Row
+            key={name}
+            name={name}
+            detail={needDetail(account, users, shared)}
+            description={description}
+          >
+            {account === null ? (
+              <TokenForm
+                name={name}
+                onSave={(value) => tools.save(name, value)}
+              />
+            ) : (
+              <button
+                className="settings-button"
+                aria-label={`Remove ${name}`}
+                onClick={() => vm.removeVariable(name)}
+              >
+                Remove
+              </button>
+            )}
+          </Row>
+        ),
+      )}
     </section>
   );
 }
@@ -179,10 +187,13 @@ function needDetail(
 function Row({
   name,
   detail,
+  description,
   children,
 }: {
   name: string;
   detail?: string;
+  /** Markdown. */
+  description?: string | null;
   children: ComponentChildren;
 }) {
   return (
@@ -190,6 +201,7 @@ function Row({
       <div>
         {name}
         {detail && <small>{detail}</small>}
+        {description && <Markdown text={description} />}
       </div>
       <div className="settings-value">{children}</div>
     </div>

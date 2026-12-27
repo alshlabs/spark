@@ -1,7 +1,7 @@
 import { rx } from "../libs/rx.ts";
 import type { BackendService, Need, Tool } from "./backend.service.ts";
 
-type NeedSummary = Pick<Need, "name" | "account"> & {
+type NeedSummary = Pick<Need, "name" | "account" | "description"> & {
   /** Names of the tools that need the user's own value. */
   tools: string[];
   /** Names of the tools that have a shared value. */
@@ -56,9 +56,11 @@ export class ToolsService {
         const entry = needs.get(need.name) ?? {
           name: need.name,
           account: need.account,
+          description: null,
           tools: [],
           shared: [],
         };
+        entry.description ??= need.description;
         if (need.hasDefault) entry.shared.push(tool.name);
         else entry.tools.push(tool.name);
         needs.set(need.name, entry);

@@ -21,6 +21,8 @@ struct Need<'a> {
   name: &'a str,
   /// Whether the server has a shared value to use until the user sets their own.
   has_default: bool,
+  /// Markdown that tells people how to get a value.
+  description: Option<&'a str>,
   /// The account that the user's value belongs to, empty if it isn't known;
   /// `None` until they set one.
   account: Option<&'a str>,
@@ -66,6 +68,7 @@ pub async fn api_tools_get(
       .map(|need| Need {
         name: need.name,
         has_default: need.has_default,
+        description: need.description,
         account: saved
           .iter()
           .find(|variable| variable.name == need.name)
