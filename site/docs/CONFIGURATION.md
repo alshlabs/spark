@@ -262,7 +262,7 @@ mcp_servers:
 | Variable | Value |
 | --- | --- |
 | `${env.NAME}` | An environment variable of the server. If it is unset or empty, the server doesn't start. |
-| `${req.gateway_user_api_key}` | The user's own Bifrost key. Its receiver can spend as that user, so only send it to servers you trust as much as Bifrost. |
+| `${user.gateway_user_api_key}` | The user's own Bifrost key. Its receiver can spend as that user, so only send it to servers you trust as much as Bifrost. |
 | `${needs.NAME}` | The user's own value for a name in `needs`, or else its `default`. |
 | `${user.email}` | The email the user signs in to Spark with. If the server knows the user by another address, use a name in `needs` instead. |
 

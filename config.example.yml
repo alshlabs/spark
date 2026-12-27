@@ -60,7 +60,7 @@ model_reporting_mappings:
 # The MCP servers whose tools people can use. Without this key there are none.
 # Header values may contain:
 # - ${env.NAME}: an environment variable, which must be set when Spark starts.
-# - ${req.gateway_user_api_key}: the user's own Bifrost key. Only send it to
+# - ${user.gateway_user_api_key}: the user's own Bifrost key. Only send it to
 #   servers you trust as much as Bifrost: it can be used to spend as that user.
 # - ${needs.NAME}: each user's own value for a name in the server's needs.
 # - ${user.email}: the email the user signs in to Spark with. Use a name in needs

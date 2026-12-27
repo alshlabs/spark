@@ -115,7 +115,7 @@ fn server(
 
 fn servers(url: &str) -> McpServers {
   parse(&format!(
-    "  wiki:\n    type: http\n    url: {url}\n    headers:\n      Authorization: Bearer ${{req.gateway_user_api_key}}\n      X-Extra: \"1\"\n"
+    "  wiki:\n    type: http\n    url: {url}\n    headers:\n      Authorization: Bearer ${{user.gateway_user_api_key}}\n      X-Extra: \"1\"\n"
   ))
   .unwrap()
 }
@@ -349,7 +349,7 @@ fn needs_invalid_defaults() {
     "''",
     "\"secret\\nvalue\"",
     "'${needs.TOKEN}'",
-    "'${req.gateway_user_api_key}'",
+    "'${user.gateway_user_api_key}'",
     "'a${secret'",
     "'${env.}'",
     "'${user.email}'",
@@ -445,12 +445,12 @@ fn header_variables() {
   for (value, expected) in [
     ("plain $5 {a}", "plain $5 {a}".to_owned()),
     (
-      "Bearer ${req.gateway_user_api_key}",
+      "Bearer ${user.gateway_user_api_key}",
       "Bearer sk-1".to_owned(),
     ),
     ("Bearer ${env.CARGO_PKG_NAME}", format!("Bearer {package}")),
     (
-      "${env.CARGO_PKG_NAME}:${req.gateway_user_api_key}/${req.gateway_user_api_key}",
+      "${env.CARGO_PKG_NAME}:${user.gateway_user_api_key}/${user.gateway_user_api_key}",
       format!("{package}:sk-1/sk-1"),
     ),
     ("${user.email}", EMAIL.to_owned()),
@@ -473,7 +473,7 @@ fn header_variables() {
     assert_eq!(server.headers["x-test"], expected.as_str(), "{value}");
     assert!(server.headers["x-test"].is_sensitive());
   }
-  let servers = with_header("${req.gateway_user_api_key}").unwrap();
+  let servers = with_header("${user.gateway_user_api_key}").unwrap();
   let other = server(&servers, "wiki", "sk-2", &[]).unwrap();
   assert_eq!(other.headers["x-test"], "sk-2");
   assert!(matches!(

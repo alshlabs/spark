@@ -11,7 +11,7 @@ use reqwest::header::HeaderValue;
 use super::McpError;
 
 const MAX_NAME: usize = 64;
-const GATEWAY_KEY: &str = "req.gateway_user_api_key";
+const GATEWAY_KEY: &str = "user.gateway_user_api_key";
 const ENABLED_BY_DEFAULT: [&str; 2] = ["web_search", "wiki_read_only"];
 
 /// An invalid server config. Messages never quote it: it holds credentials.
@@ -24,7 +24,7 @@ pub enum McpServersError {
   #[error("mcp_servers.{server}: invalid header {header:?}")]
   Header { server: String, header: String },
   #[error(
-    "mcp_servers.{server}: {place} may only use ${{env.<NAME>}}, ${{req.gateway_user_api_key}}, ${{user.email}}, ${{needs.<NAME>}} with a name in needs, and the functions base64() and format()"
+    "mcp_servers.{server}: {place} may only use ${{env.<NAME>}}, ${{user.gateway_user_api_key}}, ${{user.email}}, ${{needs.<NAME>}} with a name in needs, and the functions base64() and format()"
   )]
   Variable { server: String, place: String },
   #[error(

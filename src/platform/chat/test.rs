@@ -91,7 +91,7 @@ async fn fake_model(replies: &'static [&'static str]) -> (String, Arc<Mutex<Reco
 fn config(url: String) -> TurnConfig {
   let servers = ["web_search", "gitea_read_only"]
     .iter()
-    .map(|name| format!("{name}:\n  type: http\n  url: {url}/mcp/{name}\n  headers:\n    x-bf-vk: ${{req.gateway_user_api_key}}\n"))
+    .map(|name| format!("{name}:\n  type: http\n  url: {url}/mcp/{name}\n  headers:\n    x-bf-vk: ${{user.gateway_user_api_key}}\n"))
     .collect::<Vec<_>>()
     .concat();
   TurnConfig {
