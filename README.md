@@ -46,3 +46,5 @@ curl http://localhost:8080/api/healthy/live
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md): free for noncommercial use.
+
+For commercial use, contact me to arrange something. Just something like $1 per user per month is fine to help support this project.
