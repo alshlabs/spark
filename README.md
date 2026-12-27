@@ -2,7 +2,7 @@
 
 A web GUI for LLMs: a Rust web server with a Preact front end, shipped as a single binary.
 
-![Spark home page with the chat sidebar and message box](site/assets/screenshot-home.b23b410b.png)
+![Spark home page with the chat sidebar and message box](site/assets/screenshot-home.d1d3e2f8.png)
 
 ![A Spark conversation showing a rendered flowchart](site/assets/screenshot-chat.c0bdea2d.png)
 
