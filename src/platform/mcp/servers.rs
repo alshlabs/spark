@@ -51,8 +51,18 @@ pub struct McpServerConfig {
   /// Variables that each user sets for themselves.
   #[serde(default)]
   needs: BTreeSet<String>,
+  /// The emails of those who may use it; `None` for everyone.
+  #[serde(default, deserialize_with = "present")]
+  allowed_users: Option<Vec<String>>,
   #[serde(default)]
   session: SessionScope,
+}
+
+/// Keeps `allowed_users:` without a value from meaning everyone.
+fn present<'de, D: serde::Deserializer<'de>>(
+  deserializer: D
+) -> Result<Option<Vec<String>>, D::Error> {
+  serde::Deserialize::deserialize(deserializer).map(Some)
 }
 
 #[derive(serde::Deserialize)]
@@ -98,6 +108,8 @@ pub(super) struct ConfiguredServer {
   url: reqwest::Url,
   headers: Vec<(HeaderName, Vec<Part>)>,
   pub(super) needs: BTreeSet<String>,
+  /// Lowercase emails; `None` for everyone.
+  pub(super) allowed_users: Option<BTreeSet<String>>,
   session: SessionScope,
 }
 
@@ -162,6 +174,12 @@ impl McpServers {
           url,
           headers,
           needs: server.needs,
+          allowed_users: server.allowed_users.map(|emails| {
+            emails
+              .iter()
+              .map(|email| email.trim().to_lowercase())
+              .collect()
+          }),
           session: server.session,
         },
       );
@@ -209,6 +227,20 @@ impl McpServers {
     name: &str,
   ) -> bool {
     self.servers.contains_key(name)
+  }
+
+  /// Whether the user with the lowercase `email` may use the server called `name`.
+  pub fn allows(
+    &self,
+    name: &str,
+    email: &str,
+  ) -> bool {
+    self.servers.get(name).is_some_and(|server| {
+      server
+        .allowed_users
+        .as_ref()
+        .is_none_or(|emails| emails.contains(email))
+    })
   }
 
   pub fn names(&self) -> impl Iterator<Item = &str> {

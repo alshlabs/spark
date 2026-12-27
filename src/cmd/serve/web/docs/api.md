@@ -54,14 +54,14 @@ Read from Bifrost (admin API) on every request:
 
 ## `GET /api/tools`
 
-The tools to offer the caller, alphabetically by `name`: every server in the [config file](iframe.md#mcp-servers), the same for everyone. `server` is what to send in a chat's `mcpServers`. `Cache-Control: no-store`.
+The tools to offer the caller, alphabetically by `name`: every server in the [config file](iframe.md#mcp-servers) except those whose `allowed_users` leaves the caller out. `server` is what to send in a chat's `mcpServers`. `Cache-Control: no-store`.
 
 - `200` `[{"name": "Github", "server": "github", "enabled": false, "needs": [{"name": "GITHUB_TOKEN", "account": null}]}, {"name": "Web Search", "server": "web_search", "enabled": true, "needs": []}]`
 - Errors are plain text: `401`/`403` as `GET /api/models`, and `500 unable to read your settings`.
 
 `name` is the server's, split on `_`, each word capitalized.
 
-`enabled` is whether a new chat should start with the tool on: those in the `mcpServers` of the caller's most recently started saved chat at `/`. If that chat had none, every tool is off. Without such a chat, those in [`default_enabled_mcps`](iframe.md#mcp-servers). Servers no longer in the config file are ignored, and a tool is off while the caller hasn't set everything it needs.
+`enabled` is whether a new chat should start with the tool on: those in the `mcpServers` of the caller's most recently started saved chat at `/`. If that chat had none, every tool is off. Without such a chat, those in [`default_enabled_mcps`](iframe.md#mcp-servers). Servers the caller can't use, or no longer in the config file, are ignored, and a tool is off while the caller hasn't set everything it needs.
 
 `needs` holds the [variables](iframe.md#mcp-servers) the caller has to set. `account` is the account their value belongs to, an empty string if the service doesn't tell, or `null` if they haven't set one. Also `null` if the saved value can't be decrypted because the key changed. Turning on such a tool in the page opens Settings → Tools (`(settings/tools)`).
 
@@ -70,7 +70,7 @@ The tools to offer the caller, alphabetically by `name`: every server in the [co
 Saves the caller's own value for `<name>` (a `needs` name from `GET /api/tools`), replacing the one they had. Every tool that needs that name uses it. Body: `{"value": "…"}`, at most 1024 visible ASCII characters; surrounding whitespace is trimmed. The value is first tried out with every tool that needs it, except those that need another value the caller hasn't set: by connecting to the server and, if it has a `get_me` tool (GitHub, Gitea), calling that.
 
 - `200` `{"account": "jane"}`: saved.
-- Errors are plain text: `400` malformed, `401`/`403`/`502` as [`/iframe/api/me`](iframe.md#get-iframeapime), `404` if no server needs `<name>`, `422 Github refused this: <reason>`, `502 unable to check this with Github, try again later`, `500 unable to save it`.
+- Errors are plain text: `400` malformed, `401`/`403`/`502` as [`/iframe/api/me`](iframe.md#get-iframeapime), `404` if no server the caller may use needs `<name>`, `422 Github refused this: <reason>`, `502 unable to check this with Github, try again later`, `500 unable to save it`.
 
 Values are stored encrypted (AES-256-GCM, bound to the user and name) in the table `user_variables`, and no endpoint returns them. They are kept until removed.
 

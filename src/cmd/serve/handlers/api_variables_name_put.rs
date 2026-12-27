@@ -47,7 +47,8 @@ pub async fn api_variables_name_put(
 
   let name = req.params.get("name").map_or("", String::as_str);
   let mut tools = ctx.turn.mcp_servers.tools();
-  tools.retain(|tool| tool.needs.contains(name));
+  tools
+    .retain(|tool| tool.needs.contains(name) && ctx.turn.mcp_servers.allows(tool.server, &email));
   let (false, Some(cipher)) = (tools.is_empty(), &ctx.token_cipher) else {
     return text(res, uhttp::StatusCode::NOT_FOUND, "not found");
   };

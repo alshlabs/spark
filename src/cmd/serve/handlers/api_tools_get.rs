@@ -54,6 +54,9 @@ pub async fn api_tools_get(
 
   let mut tools = Vec::new();
   for tool in ctx.turn.mcp_servers.tools() {
+    if !ctx.turn.mcp_servers.allows(tool.server, &email) {
+      continue;
+    }
     let needs: Vec<_> = tool
       .needs
       .iter()

@@ -409,7 +409,7 @@ Response `200`: `{ "account": "jane" }`. No endpoint returns the value.
 Errors:
 
 - `400`: a malformed body or value.
-- `404`: no server needs this name.
+- `404`: no server the caller can use needs this name.
 - `422`: the tool's server refused the value.
 - `502`: the tool's server couldn't be reached, or the caller's Bifrost key can't be used.
 

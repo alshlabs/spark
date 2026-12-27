@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -6,6 +7,7 @@ use std::time::Duration;
 use super::McpConnection;
 use super::McpError;
 use super::McpServer;
+use super::McpServerConfig;
 use super::McpServers;
 use super::McpServersError;
 use super::McpSession;
@@ -300,6 +302,36 @@ fn needs_match_headers() {
     with_needs("[A, 'B C']").err(),
     Some(McpServersError::NeedName { .. })
   ));
+}
+
+#[test]
+fn allowed_users() {
+  let with_users = |users: &str| {
+    parse(&format!(
+      "  wiki:\n    type: http\n    url: http://x\n{users}"
+    ))
+    .unwrap()
+  };
+  for (users, jane, joe) in [
+    ("", true, true),
+    ("    allowed_users: [' Jane@Example.com ']\n", true, false),
+    ("    allowed_users: []\n", false, false),
+  ] {
+    let servers = with_users(users);
+    assert_eq!(servers.allows("wiki", "jane@example.com"), jane, "{users}");
+    assert_eq!(servers.allows("wiki", "joe@example.com"), joe, "{users}");
+    assert_eq!(servers.tools()[0].restricted, !users.is_empty());
+    assert!(!servers.allows("other", "jane@example.com"));
+  }
+
+  let empty: Result<BTreeMap<String, McpServerConfig>, _> =
+    serde_saphyr::from_str("wiki:\n  type: http\n  url: http://x\n  allowed_users:\n");
+  let open = empty.is_ok_and(|configs| {
+    McpServers::new(configs, None)
+      .unwrap()
+      .allows("wiki", "jane@example.com")
+  });
+  assert!(!open);
 }
 
 fn with_header(value: &str) -> Result<McpServers, McpServersError> {

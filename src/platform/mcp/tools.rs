@@ -8,10 +8,12 @@ pub struct Tool<'a> {
   pub server: &'a str,
   /// The variables each user has to set before they can use it.
   pub needs: &'a BTreeSet<String>,
+  /// Whether only the server's `allowed_users` may use it.
+  pub restricted: bool,
 }
 
 impl McpServers {
-  /// The tools on offer, by name.
+  /// The tools of every server, by name, whoever may use them.
   pub fn tools(&self) -> Vec<Tool<'_>> {
     let mut tools: Vec<_> = self
       .servers
@@ -20,6 +22,7 @@ impl McpServers {
         name: display_name(server),
         server,
         needs: &configured.needs,
+        restricted: configured.allowed_users.is_some(),
       })
       .collect();
     tools.sort_by(|a, b| a.name.cmp(&b.name));

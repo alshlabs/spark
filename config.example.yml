@@ -63,6 +63,8 @@ model_reporting_mappings:
 # - ${needs.NAME}: each user's own value for a name in the server's needs. They
 #   can't turn the tool on until they have set it, in Settings -> Tools. Servers
 #   that need the same name share its value.
+# allowed_users: optional. The emails of the only people who see the server and
+# can use it. Without it, everyone. Not for servers in --mcp-clients.
 # The tools run without asking, so prefer servers that can only read.
 # Copy to config.yml (git-ignored) and point SPARK_CONFIG_FILE to it.
 mcp_servers:
@@ -76,6 +78,8 @@ mcp_servers:
   github:
     type: http
     url: https://api.githubcopilot.com/mcp/readonly
+    # allowed_users:
+    #   - jane@example.com
     needs:
       - GITHUB_TOKEN
     headers:

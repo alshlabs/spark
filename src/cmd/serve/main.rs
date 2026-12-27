@@ -139,6 +139,11 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   };
 
   for tool in config.mcp_servers.tools() {
+    anyhow::ensure!(
+      !tool.restricted || !mcp_clients.iter().any(|name| name == tool.server),
+      "--mcp-clients: {} has `allowed_users`, which isn't supported for host pages",
+      tool.server
+    );
     if !tool.needs.is_empty() {
       anyhow::ensure!(
         token_cipher.is_some(),

@@ -56,7 +56,13 @@ pub async fn api_chat_post(
     Ok(user) => user,
     Err(refusal) => return text(res, refusal.status, &refusal.message),
   };
-  let accessible: Vec<String> = ctx.turn.mcp_servers.names().map(str::to_owned).collect();
+  let accessible: Vec<String> = ctx
+    .turn
+    .mcp_servers
+    .names()
+    .filter(|server| ctx.turn.mcp_servers.allows(server, &email))
+    .map(str::to_owned)
+    .collect();
   // A server can be removed while a page that offers it is open.
   request
     .mcp_servers

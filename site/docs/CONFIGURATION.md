@@ -235,6 +235,7 @@ mcp_servers:
 | `url` | yes | An `http` or `https` URL. |
 | `headers` | no | Sent with every request. Values may contain [variables](#variables-in-headers). |
 | `needs` | no | Names of [values that each user sets](#values-that-users-set). |
+| `allowed_users` | no | Emails of the [users who can use it](#who-can-use-a-server). Without it, everyone can. |
 | `session` | no | `turn` (default) keeps one MCP session for a whole reply. `call` opens a new one for each tool call. A browser needs `turn`. |
 
 - **Tools run without asking the user.** Prefer servers and credentials that can only read.
@@ -243,8 +244,8 @@ mcp_servers:
 
 ### Who can use a server
 
-- **At `/`:** every user can turn on every server in the file.
-- **In embedded chats:** only the servers named in `--mcp-clients`, and only those the page asks for. A name that isn't in the config file stops the startup.
+- **At `/`:** every user, or only those in the server's `allowed_users` if it has that field. Others don't see the server and can't use it. Emails are case-insensitive, and `[]` means nobody.
+- **In embedded chats:** only the servers named in `--mcp-clients`, and only those the page asks for. A name that isn't in the config file, or whose server has `allowed_users`, stops the startup.
 
 ### Variables in headers
 
