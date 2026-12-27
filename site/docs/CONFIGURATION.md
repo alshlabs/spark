@@ -120,7 +120,6 @@ Spark uses Bifrost at `--bifrost-url` for model calls and for its admin API.
 | `--bifrost-admin-username` | `SPARK_BIFROST_ADMIN_USERNAME` | required | Bifrost admin username. |
 | `--bifrost-admin-password` | `SPARK_BIFROST_ADMIN_PASSWORD` | required | Bifrost admin password. Prefer the variable. |
 | `--config-file` | `SPARK_CONFIG_FILE` | none | The [config file](#6-the-config-file). |
-| `--mcp-clients` | `SPARK_MCP_CLIENTS` | none | Comma-separated [MCP servers](#8-mcp-servers) that embedding pages may use. |
 | `--max-tool-rounds` | `SPARK_MAX_TOOL_ROUNDS` | `10` | Most rounds of tool calls in one reply. |
 | `--max-tool-result-chars` | `SPARK_MAX_TOOL_RESULT_CHARS` | `20000` | Tool results longer than this many bytes are cut. |
 | `--database-url` | `SPARK_DATABASE_URL` | `sqlite::memory:` | The [database](#9-database-and-saved-chats). |
@@ -255,8 +254,8 @@ mcp_servers:
 
 ### Who can use a server
 
-- **At `/`:** every user, or only those in the server's `allowed_users` if it has that field. Others don't see the server and can't use it. Emails are case-insensitive, and `[]` means nobody.
-- **In embedded chats:** only the servers named in `--mcp-clients`, and only those the page asks for. A name that isn't in the config file, or whose server has `allowed_users`, stops the startup.
+- Every user, or only those in the server's `allowed_users` if it has that field, at `/` and in embedded chats. Others can't use the server, and don't see it at `/`. Emails are case-insensitive, and `[]` means nobody.
+- Embedded chats use only the servers the page asks for. `GET /iframe/api/config` lists the names of all servers without sign-in, including those with `allowed_users`.
 
 ### Variables in headers
 
@@ -274,7 +273,7 @@ A server with `needs` can't be turned on until the user has set each value in Se
 
 - Every name in `needs` must be used in a header of that server, and listed once.
 - A `default` is a shared value that everyone uses until they set their own. Their own value always wins. A value the service rejects is not replaced by the default. The default holds text and `${env.NAME}` only, read when Spark starts. It can't be empty. The shared token must be read-only and see only what every user may see.
-- Such a server can't be in `--mcp-clients`.
+- Embedded chats use the same values, but can't ask for them. If one is missing and has no `default`, the reply goes on without the server's tools.
 - Values are stored encrypted. The key comes from `--token-key-file`, which is required unless the database is the default in-memory one. Create it once, and back it up apart from the database:
 
   ```sh

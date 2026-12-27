@@ -62,7 +62,7 @@ Each user chats with the Bifrost virtual key whose name equals their email (case
 
 ### `GET /iframe/api/config`
 
-No session needed. `Cache-Control: no-store`. `200` `{"name": "Spark", "mcpServers": ["web_search", "gitea_read_only"]}`. `name` is the name the frame shows: `iframe.name` in the config file, else `app.title`, else `Spark`. `mcpServers` is the `--mcp-clients` list, in that order. The frame reads it to check the host's `mcpServers` at `start()`.
+No session needed. `Cache-Control: no-store`. `200` `{"name": "Spark", "mcpServers": ["web_search", "gitea_read_only"]}`. `name` is the name the frame shows: `iframe.name` in the config file, else `app.title`, else `Spark`. `mcpServers` is the name of every [MCP server](#mcp-servers) in the config file, alphabetically, including those whose `allowed_users` leaves some users out. The frame reads it to check the host's `mcpServers` at `start()`.
 
 ### `GET /iframe/api/me`
 
@@ -114,14 +114,14 @@ Body (JSON, ≤ 1 MiB):
 | `temperature`    | no       | 0–2                                                                                                                                                                         |
 | `top_p`          | no       | 0–1                                                                                                                                                                         |
 | `tools`          | no       | Client tools run in the browser: ≤ 32, `name` `[A-Za-z0-9_]{1,64}` and unique, `inputSchema` an object with `"type": "object"`, descriptions + schemas ≤ 64 KiB             |
-| `mcpServers`     | no       | MCP servers whose tools the model gets: ≤ 16, `[A-Za-z0-9_]{1,64}`, unique, each in `--mcp-clients` (else `400 bad request: mcpServers: …`). Omitted or empty: no MCP tools |
+| `mcpServers`     | no       | MCP servers whose tools the model gets: ≤ 16, `[A-Za-z0-9_]{1,64}`, unique (else `400 bad request: …`). Names that aren't in the config file, or whose `allowed_users` leaves the caller out, are ignored. Omitted or empty: no MCP tools |
 | `keepTurns`      | no       | To retry a message: the number of turns to keep before it, ≥ 0. Later ones are replaced when the new reply completes; if it fails, the history is unchanged                 |
 
 `images` and `files` are only for [`/api/chat`](api.md#chats): here they are refused with `400`.
 
 Unset optional fields are not sent to the model.
 
-Errors before the stream are plain text: `400 bad request: <reason>` (e.g. `bad request: model is required`), then the `401`/`403`/`502` cases of `/iframe/api/me` with the message as the body.
+Errors before the stream are plain text: `400 bad request: <reason>` (e.g. `bad request: model is required`), then the `401`/`403`/`502` cases of `/iframe/api/me` with the message as the body, then `500 unable to read your settings`.
 
 Otherwise `200`, `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`. Each event is `data: <json>\n\n`; empty fields are omitted. `: keep-alive` comments are sent every 15 s while idle.
 
@@ -272,12 +272,12 @@ mcp_servers:
   - `${env.<NAME>}`: an environment variable of the server, read at startup. An unset or empty one stops the startup.
   - `${req.gateway_user_api_key}`: the Bifrost virtual key of the user the request is for. The server that gets it can spend as that user, so only send it to servers you trust as much as Bifrost.
   - `${needs.<NAME>}`: the user's own value for a name in the server's `needs`, which they set in Settings → Tools ([`PUT /api/variables/<name>`](api.md#put-apivariablesname)). Without one, the name's `default`, if it has one. Servers that need the same name share its value, so only repeat a name for servers that may all see it.
-- `needs` is a list of `- key: <NAME>` entries, each with an optional `default`. The key must match `[A-Za-z0-9_]{1,64}` and be used in a header, and may be listed once per server, or the startup stops. So does a server with `needs` in `--mcp-clients` (host pages can't ask for values), or without `--token-key-file`.
+- `needs` is a list of `- key: <NAME>` entries, each with an optional `default`. The key must match `[A-Za-z0-9_]{1,64}` and be used in a header, and may be listed once per server, or the startup stops. So does a server with `needs` without `--token-key-file`. Frames use the values the user set at `/`, and can't ask for them: if one is missing and has no `default`, the turn goes on without the server's tools.
 - `default` is a shared value that everyone uses until they set their own, which then replaces it. The user's value always wins, and a rejected one is not retried with the default. It holds text and `${env.<NAME>}` only, read at startup. It must not be empty and must be a valid header value. An unset or empty environment variable stops the startup, and so does any other `${…}`, such as `${needs.…}` or `${req.gateway_user_api_key}`. Errors name the server and key, never the value. The shared token must be read-only and see only what every user may see.
 - A tool can be turned on only when each of its `needs` has the user's value or a `default`; `hasDefault` in [`GET /api/tools`](api.md#get-apitools) says which needs have one.
-- `name` is what people see at `/`, on the tool's toggle and in Settings → Tools. Without it, or with a blank one, it is made from the key. Everything else uses the key: `mcpServers`, `--mcp-clients`, `default_enabled_mcps` and the names of tools.
-- `allowed_users` lists the emails (case-insensitive) of those who may use the server at `/`; `[]` is nobody. For anyone else it is left out of `GET /api/tools`, ignored in a chat's `mcpServers`, and its `needs` don't count for `PUT /api/variables/<name>`. Without the key everyone may use it. A server with the key in `--mcp-clients` stops the startup.
-- Host pages may only use servers in `--mcp-clients`, with the configured headers: don't list one there whose headers allow changes.
+- `name` is what people see at `/`, on the tool's toggle and in Settings → Tools. Without it, or with a blank one, it is made from the key. Everything else uses the key: `mcpServers`, `default_enabled_mcps` and the names of tools.
+- `allowed_users` lists the emails (case-insensitive) of those who may use the server, at `/` and in frames; `[]` is nobody. For anyone else it is left out of `GET /api/tools`, ignored in a chat's `mcpServers`, and its `needs` don't count for `PUT /api/variables/<name>`. Without the key everyone may use it. `GET /iframe/api/config` still names the server.
+- Host pages may use every server, with the configured headers and the user's own values: only list sites you trust with that in `iframe.allowed_origins`.
 - If a server can't be reached or refuses the headers, the turn goes on without its tools, the model is told in the system prompt, and the log says why.
 
 ## Models
@@ -321,7 +321,6 @@ With `naming_model` in the [config file](#mcp-servers), that model names each ne
 | `--bifrost-admin-username` | `SPARK_BIFROST_ADMIN_USERNAME` | required                                                                                                                                                                                                                                                                      |
 | `--bifrost-admin-password` | `SPARK_BIFROST_ADMIN_PASSWORD` | required                                                                                                                                                                                                                                                                      |
 | `--config-file`            | `SPARK_CONFIG_FILE`            | unset. YAML file with the [app's name and icon](api.md#get-apiconfig), the [models](#models) to offer and report usage under, the [MCP servers](#mcp-servers), those on by default, the [naming model](#chat-names) and the [sites that may embed the chat](#embedding-sites) |
-| `--mcp-clients`            | `SPARK_MCP_CLIENTS`            | empty: [MCP servers](#mcp-servers) host pages may select (comma-separated). A name that isn't in the config file stops the startup                                                                                                                                            |
 | `--max-tool-rounds`        | `SPARK_MAX_TOOL_ROUNDS`        | `10` (≥ 1)                                                                                                                                                                                                                                                                    |
 | `--max-tool-result-chars`  | `SPARK_MAX_TOOL_RESULT_CHARS`  | `20000` bytes (≥ 1)                                                                                                                                                                                                                                                           |
 | `--database-url`           | `SPARK_DATABASE_URL`           | `sqlite::memory:` (saved chats last until exit). `postgres://user@host/db` or `sqlite://<file>?mode=rwc`; the schema is created at startup, and startup fails if the database can't be reached                                                                                |

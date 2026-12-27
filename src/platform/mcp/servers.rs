@@ -261,13 +261,6 @@ impl McpServers {
     })
   }
 
-  pub fn contains(
-    &self,
-    name: &str,
-  ) -> bool {
-    self.servers.contains_key(name)
-  }
-
   /// Whether the user with the lowercase `email` may use the server called `name`.
   pub fn allows(
     &self,

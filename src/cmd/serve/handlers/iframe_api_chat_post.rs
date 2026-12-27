@@ -14,6 +14,7 @@ use super::save_title;
 use super::session_user;
 use super::text;
 use super::unix_now;
+use super::user_variables;
 use crate::platform::chat;
 use crate::platform::chat::ChatRequest;
 use crate::platform::chat::Message;
@@ -57,7 +58,7 @@ pub async fn iframe_api_chat_post(
       "bad request: files are not supported here",
     );
   }
-  if let Err(err) = request.validate(&ctx.turn.mcp_clients) {
+  if let Err(err) = request.validate() {
     return text(
       res,
       uhttp::StatusCode::BAD_REQUEST,
@@ -68,6 +69,22 @@ pub async fn iframe_api_chat_post(
     Ok(user) => user,
     Err(refusal) => return text(res, refusal.status, &refusal.message),
   };
+  request
+    .mcp_servers
+    .retain(|server| ctx.turn.mcp_servers.allows(server, &email));
+  if !request.mcp_servers.is_empty() {
+    request.variables = match user_variables(&ctx, &email).await {
+      Ok(saved) => saved.into_iter().map(|v| (v.name, v.value)).collect(),
+      Err(err) => {
+        eprintln!("variables of {email}: {err:#}");
+        return text(
+          res,
+          uhttp::StatusCode::INTERNAL_SERVER_ERROR,
+          "unable to read your settings",
+        );
+      }
+    };
+  }
   request.system_prompt = chat::with_chart_instructions(&request.system_prompt);
 
   let (body, out) = uhttp::ResponseBody::chunked(STREAM_BUFFER);

@@ -32,7 +32,6 @@ SPARK_BIFROST_ADMIN_USERNAME=...
 SPARK_BIFROST_ADMIN_PASSWORD=...
 SPARK_BIFROST_URL=https://bifrost.example.com   # or http://localhost:5050, see below
 # Optional (defaults shown):
-# SPARK_MCP_CLIENTS=   # what host pages may select with mcpServers
 # SPARK_MAX_TOOL_ROUNDS=10
 # SPARK_MAX_TOOL_RESULT_CHARS=20000
 # SPARK_HISTORY_TTL_DAYS=30

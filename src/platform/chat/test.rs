@@ -88,12 +88,8 @@ async fn fake_model(replies: &'static [&'static str]) -> (String, Arc<Mutex<Reco
   (url, recorded)
 }
 
-fn mcp_clients() -> Vec<String> {
-  vec!["web_search".to_owned(), "gitea_read_only".to_owned()]
-}
-
 fn config(url: String) -> TurnConfig {
-  let servers = mcp_clients()
+  let servers = ["web_search", "gitea_read_only"]
     .iter()
     .map(|name| format!("{name}:\n  type: http\n  url: {url}/mcp/{name}\n  headers:\n    x-bf-vk: ${{req.gateway_user_api_key}}\n"))
     .collect::<Vec<_>>()
@@ -104,7 +100,6 @@ fn config(url: String) -> TurnConfig {
       .build()
       .unwrap(),
     bifrost_url: url,
-    mcp_clients: mcp_clients(),
     mcp_servers: McpServers::new(serde_saphyr::from_str(&servers).unwrap(), None).unwrap(),
     max_tool_rounds: 3,
     max_result_chars: 1000,
@@ -711,7 +706,7 @@ async fn files_sent_and_shown() {
     { "name": "empty.csv", "text": "" },
   ]);
   let mut req = file_request(&files);
-  assert!(req.validate(&[]).is_ok());
+  assert!(req.validate().is_ok());
   req.images = vec![PNG.to_owned()];
   req.reads_images = true;
   let (url, recorded) = fake_model(&[TEXT_REPLY]).await;
@@ -749,17 +744,17 @@ fn validate_files() {
     (vec![file(&"a".repeat(256), 1)], false),
   ] {
     let req = file_request(&files.into());
-    assert_eq!(req.validate(&[]).is_ok(), ok);
+    assert_eq!(req.validate().is_ok(), ok);
   }
 }
 
 #[test]
 fn validate_images() {
-  assert!(image_request(6).validate(&[]).is_ok());
-  assert!(image_request(7).validate(&[]).is_err());
+  assert!(image_request(6).validate().is_ok());
+  assert!(image_request(7).validate().is_err());
   let mut unread = image_request(1);
   unread.reads_images = false;
-  assert!(unread.validate(&[]).is_err());
+  assert!(unread.validate().is_err());
   for url in [
     "https://example.com/a.png",
     "data:image/svg+xml;base64,AAAA",
@@ -769,19 +764,19 @@ fn validate_images() {
   ] {
     let mut req = image_request(1);
     req.images = vec![url.to_owned()];
-    assert!(req.validate(&[]).is_err(), "{url}");
+    assert!(req.validate().is_err(), "{url}");
   }
   let claimed = serde_json::json!({
     "conversation": "c", "message": "look", "model": "m", "images": [PNG], "reads_images": true,
   });
-  assert!(request(claimed).validate(&[]).is_err());
+  assert!(request(claimed).validate().is_err());
 }
 
 #[test]
 fn validate_requests() {
   let ok =
     serde_json::json!({ "conversation": "c-1", "message": "hi", "model": "sail/glm-latest" });
-  assert!(request(ok.clone()).validate(&mcp_clients()).is_ok());
+  assert!(request(ok.clone()).validate().is_ok());
   for (field, value) in [
     ("model", serde_json::json!("")),
     ("model", serde_json::json!("bad model")),
@@ -792,7 +787,6 @@ fn validate_requests() {
     ("reasoningLevel", serde_json::json!("High")),
     ("temperature", serde_json::json!(2.5)),
     ("top_p", serde_json::json!(-0.1)),
-    ("mcpServers", serde_json::json!(["ai_gateway"])),
     ("mcpServers", serde_json::json!(["a-b"])),
     (
       "mcpServers",
@@ -802,17 +796,14 @@ fn validate_requests() {
   ] {
     let mut json = ok.clone();
     json[field] = value;
-    assert!(
-      request(json).validate(&mcp_clients()).is_err(),
-      "{field} accepted"
-    );
+    assert!(request(json).validate().is_err(), "{field} accepted");
   }
   let mut selected = ok.clone();
   selected["mcpServers"] = serde_json::json!(["web_search", "gitea_read_only"]);
-  assert!(request(selected).validate(&mcp_clients()).is_ok());
+  assert!(request(selected).validate().is_ok());
   let mut missing = ok;
   missing.as_object_mut().unwrap().remove("model");
-  assert!(request(missing).validate(&mcp_clients()).is_err());
+  assert!(request(missing).validate().is_err());
 }
 
 #[test]
@@ -821,7 +812,7 @@ fn validate_tools() {
     request(
       serde_json::json!({ "conversation": "c", "message": "hi", "model": "m", "tools": tools }),
     )
-    .validate(&mcp_clients())
+    .validate()
   };
   let object = serde_json::json!({ "type": "object" });
   let many: Vec<_> = (0..33)

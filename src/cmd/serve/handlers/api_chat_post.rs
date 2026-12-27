@@ -56,19 +56,12 @@ pub async fn api_chat_post(
     Ok(user) => user,
     Err(refusal) => return text(res, refusal.status, &refusal.message),
   };
-  let accessible: Vec<String> = ctx
-    .turn
-    .mcp_servers
-    .names()
-    .filter(|server| ctx.turn.mcp_servers.allows(server, &email))
-    .map(str::to_owned)
-    .collect();
   // A server can be removed while a page that offers it is open.
   request
     .mcp_servers
-    .retain(|server| accessible.contains(server));
+    .retain(|server| ctx.turn.mcp_servers.allows(server, &email));
   request.reads_images = ctx.keys.has_capability(&request.model, Capability::Image);
-  if let Err(err) = request.validate(&accessible) {
+  if let Err(err) = request.validate() {
     return text(
       res,
       uhttp::StatusCode::BAD_REQUEST,

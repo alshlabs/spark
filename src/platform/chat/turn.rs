@@ -42,8 +42,6 @@ pub struct TurnConfig {
   pub http: reqwest::Client,
   /// Bifrost base URL without a trailing `/`.
   pub bifrost_url: String,
-  /// The MCP servers a host page may select in `mcpServers`.
-  pub mcp_clients: Vec<String>,
   /// The MCP servers in the server config.
   pub mcp_servers: McpServers,
   pub max_tool_rounds: u32,

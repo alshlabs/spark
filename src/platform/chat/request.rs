@@ -81,12 +81,9 @@ pub struct ChatRequest {
 }
 
 impl ChatRequest {
-  /// Checks every field against its pattern and range, and that every
-  /// `mcpServers` entry is one of `mcp_clients`.
-  pub fn validate(
-    &self,
-    mcp_clients: &[String],
-  ) -> Result<(), ChatError> {
+  /// Checks every field against its pattern and range. Whether the user may use
+  /// the `mcpServers` is for the caller to check.
+  pub fn validate(&self) -> Result<(), ChatError> {
     let bad = |reason: &str| Err(ChatError::BadRequest(reason.to_owned()));
     if !valid_conversation_id(&self.conversation) {
       return bad("conversation must match [A-Za-z0-9._:-]{1,128}");
@@ -129,15 +126,7 @@ impl ChatRequest {
     }
     validate_files(&self.files)?;
     validate_client_tools(&self.tools)?;
-    validate_mcp_servers(&self.mcp_servers)?;
-    for server in &self.mcp_servers {
-      if !mcp_clients.contains(server) {
-        return Err(ChatError::BadRequest(format!(
-          "mcpServers: {server:?} is not available on this server"
-        )));
-      }
-    }
-    Ok(())
+    validate_mcp_servers(&self.mcp_servers)
   }
 
   /// The user's message as the history keeps it: the text, a text part per

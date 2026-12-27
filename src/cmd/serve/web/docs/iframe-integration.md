@@ -87,7 +87,7 @@ Throws `TypeError` if `baseUrl` is missing, `historyKey` is missing or invalid, 
 
 ### `ctx.start({ timeout = 15000 })` → `Promise<void>`
 
-Waits for the chat to load, sends your configuration, resolves once the chat has applied it, and then makes the iframe visible. Call it **after** adding the iframe to the page (it rejects otherwise). Rejects on timeout (usually a wrong `baseUrl`, or your origin isn't in `iframe.allowed_origins`), on a protocol mismatch, and when `mcpServers` is invalid or names one the chat server doesn't allow (`Spark Chat: mcpServers: not available on this server: gitea_read_only (available: web_search)`; the chat stays hidden). Calling it again while running returns the same promise; after a failure you can call it again.
+Waits for the chat to load, sends your configuration, resolves once the chat has applied it, and then makes the iframe visible. Call it **after** adding the iframe to the page (it rejects otherwise). Rejects on timeout (usually a wrong `baseUrl`, or your origin isn't in `iframe.allowed_origins`), on a protocol mismatch, and when `mcpServers` is invalid or names one the chat server doesn't have (`Spark Chat: mcpServers: not available on this server: gitea_read_only (available: web_search)`; the chat stays hidden). Calling it again while running returns the same promise; after a failure you can call it again.
 
 If the frame reloads later, the script sends the configuration again by itself; a failure then is reported as an `error` event.
 
@@ -231,7 +231,9 @@ createSparkFrame({
 });
 ```
 
-- The chat server allows a fixed list (`GET <baseUrl>/api/config` → `{"name": "Spark", "mcpServers": [...]}`; ask the AI server admins to add one). A name outside it makes `start()` reject.
+- You can use every MCP server in the chat server's config file (`GET <baseUrl>/api/config` → `{"name": "Spark", "mcpServers": [...]}`; ask the AI server admins to add one). Any other name makes `start()` reject.
+- Some servers are only for certain users. For anyone else, the chat works without that server's tools.
+- Some servers need a value from each user, such as a token, which they set in the chat server's own UI (Settings → Tools), not in the frame. Until then the server's tools are left out, and the model is told they are unavailable, unless the server has a shared default.
 - If a server can't be reached, its tools are left out, and the model is told they are unavailable.
 - Calls and results show in the chat and stay in the conversation history, like your own tools. They run without asking the user.
 
@@ -293,6 +295,6 @@ Both sides check versions; a mismatch is reported as an `error`.
 - Your page can't read the conversation, but your tools see the arguments the model sends them.
 - `historyKey` doesn't protect chats; see [History key](#history-key).
 - Who the user is and which Bifrost key they use are decided by the chat server from the session, never by the host page. The host chooses the look, the models, its own [tools](#5-tools) and [server tools](#server-tools) from the server's list; the gateway and the user's key still decide which models actually run.
-- The server's `--mcp-clients` list is the boundary for server tools, not your page: anyone who can send a chat request can select any name on it. A tool call for a name the request didn't select is refused.
+- The server's config file and each server's `allowed_users` are the boundary for server tools, not your page: anyone who can send a chat request can select any server they are allowed to use. The tools run with the values the user saved for them, such as their own tokens. A tool call for a name the request didn't select is refused.
 - Your tools run in your page with your page's permissions; see the warning in [Tools](#5-tools). A tool result is only accepted from the signed-in user whose reply is waiting for it.
 - Without the script (a plain `<iframe src="https://chat.example.com/iframe/">`, or the address opened in a tab) the chat stays blank: it has no configuration. To try it on its own, use the debug page, `/iframe/debug`.

@@ -413,7 +413,6 @@ fn allowed_users() {
     let servers = with_users(users);
     assert_eq!(servers.allows("wiki", "jane@example.com"), jane, "{users}");
     assert_eq!(servers.allows("wiki", "joe@example.com"), joe, "{users}");
-    assert_eq!(servers.tools()[0].restricted, !users.is_empty());
     assert!(!servers.allows("other", "jane@example.com"));
   }
 

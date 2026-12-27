@@ -6,8 +6,6 @@ pub struct Tool<'a> {
   pub server: &'a str,
   /// The variables its headers use that each user can set for themselves.
   pub needs: Vec<Need<'a>>,
-  /// Whether only the server's `allowed_users` may use it.
-  pub restricted: bool,
 }
 
 /// A variable that a tool needs.
@@ -37,7 +35,6 @@ impl McpServers {
             has_default: default.is_some(),
           })
           .collect(),
-        restricted: configured.allowed_users.is_some(),
       })
       .collect();
     tools.sort_by(|a, b| a.name.cmp(&b.name));

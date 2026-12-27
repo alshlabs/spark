@@ -478,7 +478,7 @@ The API behind the frame that [EMBEDDING.md](./EMBEDDING.md) describes.
 
 ### `GET /iframe/api/config`
 
-Public. Response `200`: `{ "name": "Spark", "mcpServers": ["web_search"] }`, the name the chat shows (`iframe.name`) and the servers from `--mcp-clients`.
+Public. Response `200`: `{ "name": "Spark", "mcpServers": ["web_search"] }`, the name the chat shows (`iframe.name`) and the names of all MCP servers in the config file.
 
 ### `GET /iframe/api/me`
 
@@ -492,7 +492,6 @@ Errors are JSON, `{ "error": "..." }`: `401`, `403`, or `502` if the key can't b
 
 Like [`POST /api/chat`](#post-apichat), with these differences:
 
-- `mcpServers` may only name servers from `GET /iframe/api/config`. Any other returns `400`.
 - `images` and `files` return `400`.
 - The body may be at most 1 MiB.
 - The stream has no `title` or `summary` events, and ends after `done`.

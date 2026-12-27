@@ -48,9 +48,6 @@ pub struct ServeCommand {
   /// YAML file with the app's name and icon (`app`), the models to offer (`model_config`; none without it), the names to report usage under (`model_reporting_mappings`), the MCP servers (`mcp_servers`; none without it), those on by default (`default_enabled_mcps`), the model that names new chats and summarizes tool calls (`naming_model`), and the embedded chat's name and the sites that may embed it (`iframe`)
   #[clap(long, env = "SPARK_CONFIG_FILE")]
   pub config_file: Option<PathBuf>,
-  /// MCP servers host pages may request: names in the config file (comma-separated)
-  #[clap(long, env = "SPARK_MCP_CLIENTS", default_value = "")]
-  pub mcp_clients: String,
   /// Most tool rounds per turn
   #[clap(long, env = "SPARK_MAX_TOOL_ROUNDS", default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..))]
   pub max_tool_rounds: u32,
@@ -87,13 +84,6 @@ const DB_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 #[allow(clippy::too_many_lines)]
 pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   let bifrost_url = args.bifrost_url.trim_end_matches('/').to_owned();
-  let mcp_clients: Vec<String> = args
-    .mcp_clients
-    .split(',')
-    .map(str::trim)
-    .filter(|c| !c.is_empty())
-    .map(str::to_owned)
-    .collect();
   let debug_user_email = args
     .debug_user_email
     .as_deref()
@@ -121,12 +111,6 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     }
     None => Config::default(),
   };
-  for name in &mcp_clients {
-    anyhow::ensure!(
-      config.mcp_servers.contains(name),
-      "--mcp-clients: {name} is not in the config file"
-    );
-  }
   let token_cipher = match &args.token_key_file {
     Some(path) => {
       let key = tokio::fs::read_to_string(path)
@@ -140,22 +124,10 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
 
   for tool in config.mcp_servers.tools() {
     anyhow::ensure!(
-      !tool.restricted || !mcp_clients.iter().any(|name| name == tool.server),
-      "--mcp-clients: {} has `allowed_users`, which isn't supported for host pages",
+      tool.needs.is_empty() || token_cipher.is_some(),
+      "{} has `needs` in the config file, so --token-key-file is required",
       tool.server
     );
-    if !tool.needs.is_empty() {
-      anyhow::ensure!(
-        token_cipher.is_some(),
-        "{} has `needs` in the config file, so --token-key-file is required",
-        tool.server
-      );
-      anyhow::ensure!(
-        !mcp_clients.iter().any(|name| name == tool.server),
-        "--mcp-clients: {} has `needs`, which host pages can't ask for",
-        tool.server
-      );
-    }
   }
 
   let icon = match (&args.config_file, &config.icon_path) {
@@ -185,7 +157,6 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     turn: Arc::new(TurnConfig {
       http: long_http,
       bifrost_url,
-      mcp_clients: mcp_clients.clone(),
       mcp_servers: config.mcp_servers,
       max_tool_rounds: args.max_tool_rounds,
       max_result_chars: usize::try_from(args.max_tool_result_chars)?,
@@ -268,9 +239,8 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     .await?;
 
   println!(
-    "Serving on http://{} (mcp clients {:?}, identity from X-Forwarded-Email)",
-    server.local_addr(),
-    mcp_clients
+    "Serving on http://{} (identity from X-Forwarded-Email)",
+    server.local_addr()
   );
   if let Some(email) = &debug_user_email {
     eprintln!(

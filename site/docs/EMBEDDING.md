@@ -182,13 +182,15 @@ Limits: 32 tools, 64 KiB of descriptions and schemas together, and results of 20
 createSparkFrame({ ...options, mcpServers: ["web_search"] });
 ```
 
-The chat server's admins decide which names are allowed, with `--mcp-clients`. List them:
+You can use every server in the chat server's config file. List them:
 
 ```sh
 curl https://chat.example.com/iframe/api/config   # {"mcpServers":["web_search"],"name":"Spark"}
 ```
 
 `ctx.start()` rejects if you name another one.
+
+The chat works without a server's tools for users who [aren't allowed to use it](./CONFIGURATION.md#who-can-use-a-server), or who haven't set a [value it needs](./CONFIGURATION.md#values-that-users-set). They set values at `/`, in Settings → Tools, not in the frame.
 
 ---
 
@@ -218,7 +220,7 @@ Unknown names, and values that load something (such as `url(`), are ignored with
 
 ## 9. Security
 
-- Only sites in `iframe.allowed_origins` can show the chat. Such a site learns the user's email and can offer tools to the model, so admins should list only sites they trust.
+- Only sites in `iframe.allowed_origins` can show the chat. Such a site learns the user's email, can offer tools to the model and can use every MCP server the user can, with the values they saved, so admins should list only sites they trust.
 - Your page can't read the conversation. Your tools see the arguments the model sends them.
 - The chat server decides who the user is. Your page can't.
 - A system prompt is not a security boundary. It passes through the browser, and users can ask for anything their key allows.
@@ -230,7 +232,7 @@ Unknown names, and values that load something (such as `url(`), are ignored with
 | Symptom | Cause |
 | --- | --- |
 | `start()` rejects with `the chat did not load` | `baseUrl` is wrong, or your origin isn't in `iframe.allowed_origins`. |
-| `start()` rejects with `mcpServers: not available on this server` | A name isn't in the server's `--mcp-clients`. |
+| `start()` rejects with `mcpServers: not available on this server` | A name isn't in `mcp_servers` in the server's config file. |
 | `start()` rejects with `add the iframe to the page before calling start()` | The iframe wasn't in the document yet. |
 | The message box is disabled with "No model configured by the host page" | `availableModels` has no valid entry. See the console. |
 | The user has signed in, but the chat still asks them to | The page and the chat are not on the same site. |

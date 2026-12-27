@@ -70,7 +70,8 @@ model_reporting_mappings:
 #   Spark starts. Servers that need the same key share its value.
 # name: optional. What people see. Without it, web_search is shown as Web Search.
 # allowed_users: optional. The emails of the only people who see the server and
-# can use it. Without it, everyone. Not for servers in --mcp-clients.
+# can use it. Without it, everyone.
+# Pages that embed the chat can use all of these servers, as the signed-in user.
 # The tools run without asking, so prefer servers that can only read.
 # Copy to config.yml (git-ignored) and point SPARK_CONFIG_FILE to it.
 mcp_servers:
