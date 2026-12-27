@@ -2,6 +2,10 @@
 
 A web GUI for LLMs: a Rust web server with a Preact front end, shipped as a single binary.
 
+![Spark home page with the chat sidebar and message box](site/assets/screenshot-home.b23b410b.png)
+
+![A Spark conversation showing a rendered flowchart](site/assets/screenshot-chat.c0bdea2d.png)
+
 - `spark serve` runs an HTTP API under `/api/*` and serves the web UI for every other path.
 - `spark upgrade` replaces the binary with the latest [release](https://github.com/alshlabs/spark/releases); `--check` only reports whether there is one.
 
