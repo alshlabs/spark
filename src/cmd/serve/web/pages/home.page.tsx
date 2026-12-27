@@ -20,6 +20,8 @@ const GREETINGS = [
   "Great to have you here",
 ];
 
+const MODIFIER = /Mac|iP/.test(navigator.platform) ? "Cmd" : "Ctrl";
+
 export class HomePageViewModel {
   @rx accessor draft = "";
   @rx accessor attachments = new Attachments();
@@ -71,6 +73,9 @@ export function HomePage() {
 
   return (
     <main className="home-main">
+      <a className="home-hint" href={router.href({ overlay: "search" })}>
+        Command palette <kbd>{MODIFIER} + Shift + P</kbd>
+      </a>
       <h1 className="home-greeting">{vm.greeting}</h1>
       <Composer
         placeholder="How can I help you today?"

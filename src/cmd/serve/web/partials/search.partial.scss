@@ -1,7 +1,8 @@
 .search {
+  --search-top: 38vh; // fixed, so the input stays put as results change
   width: min(672px, 100vw - 32px);
   max-width: none;
-  margin-top: 15vh;
+  margin-top: var(--search-top);
   padding: 0;
   overflow: hidden;
   background: var(--raised);
@@ -44,7 +45,9 @@
 }
 
 .search-items {
-  max-height: calc(85vh - 116px); // the rest of the palette and a gap below it
+  max-height: calc(
+    100vh - var(--search-top) - 116px
+  ); // the rest of the palette and a gap below it
   padding: 8px;
   overflow: hidden auto;
 
@@ -110,8 +113,13 @@
   }
 }
 
-// Narrow screens: rarely a keyboard, so no hints.
+// Narrow screens: rarely a keyboard, so no hints. Higher up, to leave room for
+// results above the on-screen keyboard.
 @media (max-width: 768px) {
+  .search {
+    --search-top: 15vh;
+  }
+
   .search-header {
     border-bottom: 0;
   }

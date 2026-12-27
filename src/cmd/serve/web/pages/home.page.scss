@@ -1,4 +1,5 @@
 .home-main {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6,6 +7,28 @@
   flex: 1;
   min-width: 0;
   padding: 0 16px 42px;
+}
+
+.home-hint {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  color: #b1b1b1;
+  font-size: 12.5px;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  kbd {
+    margin-left: 4px;
+    padding: 2px 5px;
+    border: 1px solid #505050;
+    border-radius: 4px;
+    font: inherit;
+    line-height: 1;
+  }
 }
 
 .home-greeting {
@@ -35,6 +58,11 @@
 @media (max-width: 768px) {
   .home-main {
     padding: 48px 16px 16px;
+  }
+
+  // Rarely a keyboard, so no hint.
+  .home-hint {
+    display: none;
   }
 
   .home-greeting {
