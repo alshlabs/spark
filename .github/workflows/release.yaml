@@ -328,6 +328,27 @@ jobs:
 
           gh release edit "$VERSION" --draft=false
 
+  deploy_pages:
+    name: 🌐 Deploy Github Pages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    needs:
+      - publish_github_release
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
   # changelog:
   #   name: "📝 Generate Changelog"
   #   runs-on: ubuntu-latest
