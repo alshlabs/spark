@@ -19,7 +19,9 @@ sparkw serve          # restart on .rs changes (needs watchexec)
 
 `serve` takes `--address` (default `127.0.0.1`) and `--port` (default `8080`), plus the Spark Chat (`/iframe`) settings in [docs/iframe.md](src/cmd/serve/web/docs/iframe.md#serve-flags). The Bifrost admin credentials are required.
 
-The server doesn't sign users in: it trusts the `X-Forwarded-Email` header of an authenticating reverse proxy, which must be the only thing that can reach it. See [DEPLOY.md](DEPLOY.md#6-sign-in-and-nginx). Local run without a proxy:
+The server doesn't sign users in: it trusts the `X-Forwarded-Email` header of an authenticating reverse proxy, which must be the only thing that can reach it. We recommend [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), which works with Entra ID, Google, Keycloak and other providers; Spark's **Log out** button uses its sign-out path. Restrict who can sign in there, because Spark accepts any email the proxy sends. [DEPLOY.md](DEPLOY.md#6-sign-in-and-nginx) has a complete setup with nginx.
+
+Local run without a proxy:
 
 ```bash
 export SPARK_BIFROST_URL="https://bifrost.example.com"
