@@ -19,7 +19,10 @@ impl McpServers {
       .servers
       .iter()
       .map(|(server, configured)| Tool {
-        name: display_name(server),
+        name: configured
+          .display_name
+          .clone()
+          .unwrap_or_else(|| display_name(server)),
         server,
         needs: &configured.needs,
         restricted: configured.allowed_users.is_some(),

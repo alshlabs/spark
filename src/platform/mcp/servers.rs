@@ -45,6 +45,8 @@ pub enum McpServersError {
 pub struct McpServerConfig {
   #[serde(rename = "type")]
   _transport: Transport,
+  /// What people see instead of the name made from the key.
+  name: Option<String>,
   url: String,
   #[serde(default)]
   headers: BTreeMap<String, String>,
@@ -105,6 +107,8 @@ enum Part {
 }
 
 pub(super) struct ConfiguredServer {
+  /// `None` to make one from the key.
+  pub(super) display_name: Option<String>,
   url: reqwest::Url,
   headers: Vec<(HeaderName, Vec<Part>)>,
   pub(super) needs: BTreeSet<String>,
@@ -171,6 +175,10 @@ impl McpServers {
       servers.insert(
         name,
         ConfiguredServer {
+          display_name: server
+            .name
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty()),
           url,
           headers,
           needs: server.needs,

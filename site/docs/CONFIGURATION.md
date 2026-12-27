@@ -235,6 +235,7 @@ mcp_servers:
 | `url` | yes | An `http` or `https` URL. |
 | `headers` | no | Sent with every request. Values may contain [variables](#variables-in-headers). |
 | `needs` | no | Names of [values that each user sets](#values-that-users-set). |
+| `name` | no | The name users see, such as `Team Wiki`. Without it, it is made from the key: `wiki_read_only` is shown as `Wiki Read Only`. |
 | `allowed_users` | no | Emails of the [users who can use it](#who-can-use-a-server). Without it, everyone can. |
 | `session` | no | `turn` (default) keeps one MCP session for a whole reply. `call` opens a new one for each tool call. A browser needs `turn`. |
 

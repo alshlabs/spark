@@ -237,6 +237,7 @@ default_enabled_mcps: [web_search, wiki_read_only] # optional, this is the defau
 mcp_servers:
   wiki_read_only: # [A-Za-z0-9_]{1,64}
     type: http # streamable HTTP, the only type
+    name: Wiki # optional, default: Wiki Read Only (from the key)
     url: https://wiki.example.com/mcp
     headers: # optional, sent with every request
       Authorization: Bearer ${env.WIKI_API_KEY}
@@ -260,6 +261,7 @@ mcp_servers:
   - `${req.gateway_user_api_key}`: the Bifrost virtual key of the user the request is for. The server that gets it can spend as that user, so only send it to servers you trust as much as Bifrost.
   - `${needs.<NAME>}`: the user's own value for a name in the server's `needs`, which they set in Settings → Tools ([`PUT /api/variables/<name>`](api.md#put-apivariablesname)). Servers that need the same name share its value, so only repeat a name for servers that may all see it.
 - Every name in `needs` must match `[A-Za-z0-9_]{1,64}` and be used in a header, or the startup stops. So does a server with `needs` in `--mcp-clients` (host pages can't ask for values), or without `--token-key-file`.
+- `name` is what people see at `/`, on the tool's toggle and in Settings → Tools. Without it, or with a blank one, it is made from the key. Everything else uses the key: `mcpServers`, `--mcp-clients`, `default_enabled_mcps` and the names of tools.
 - `allowed_users` lists the emails (case-insensitive) of those who may use the server at `/`; `[]` is nobody. For anyone else it is left out of `GET /api/tools`, ignored in a chat's `mcpServers`, and its `needs` don't count for `PUT /api/variables/<name>`. Without the key everyone may use it. A server with the key in `--mcp-clients` stops the startup.
 - Host pages may only use servers in `--mcp-clients`, with the configured headers: don't list one there whose headers allow changes.
 - If a server can't be reached or refuses the headers, the turn goes on without its tools, the model is told in the system prompt, and the log says why.

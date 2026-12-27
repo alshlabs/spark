@@ -305,6 +305,31 @@ fn needs_match_headers() {
 }
 
 #[test]
+fn configured_names() {
+  let servers = parse(
+    "  a_wiki:
+    type: http
+    name: ' Team Wiki '
+    url: http://x
+  blank_name:
+    type: http
+    name: ' '
+    url: http://x
+",
+  )
+  .unwrap();
+  let tools = servers.tools();
+  let tools: Vec<_> = tools
+    .iter()
+    .map(|tool| (tool.name.as_str(), tool.server))
+    .collect();
+  assert_eq!(
+    tools,
+    [("Blank Name", "blank_name"), ("Team Wiki", "a_wiki")]
+  );
+}
+
+#[test]
 fn allowed_users() {
   let with_users = |users: &str| {
     parse(&format!(

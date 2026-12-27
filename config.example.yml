@@ -14,6 +14,7 @@ iframe:
   allowed_origins:
     - https://wiki.example.com
     - https://example.com
+  name: Spark
 
 # The model that names new chats, from their first message, and sums up the tool
 # calls of a reply in one line. Everyone must be
@@ -63,6 +64,7 @@ model_reporting_mappings:
 # - ${needs.NAME}: each user's own value for a name in the server's needs. They
 #   can't turn the tool on until they have set it, in Settings -> Tools. Servers
 #   that need the same name share its value.
+# name: optional. What people see. Without it, web_search is shown as Web Search.
 # allowed_users: optional. The emails of the only people who see the server and
 # can use it. Without it, everyone. Not for servers in --mcp-clients.
 # The tools run without asking, so prefer servers that can only read.
@@ -71,6 +73,7 @@ mcp_servers:
   # Everyone shares this key, so it must be a read-only one.
   wiki_read_only:
     type: http
+    name: Wiki
     url: https://wiki.example.com/mcp
     headers:
       Authorization: Bearer ${env.WIKI_API_KEY}

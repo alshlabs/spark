@@ -59,7 +59,7 @@ The tools to offer the caller, alphabetically by `name`: every server in the [co
 - `200` `[{"name": "Github", "server": "github", "enabled": false, "needs": [{"name": "GITHUB_TOKEN", "account": null}]}, {"name": "Web Search", "server": "web_search", "enabled": true, "needs": []}]`
 - Errors are plain text: `401`/`403` as `GET /api/models`, and `500 unable to read your settings`.
 
-`name` is the server's, split on `_`, each word capitalized.
+`name` is the server's `name` in the config file. Without one, it is `server` split on `_`, each word capitalized.
 
 `enabled` is whether a new chat should start with the tool on: those in the `mcpServers` of the caller's most recently started saved chat at `/`. If that chat had none, every tool is off. Without such a chat, those in [`default_enabled_mcps`](iframe.md#mcp-servers). Servers the caller can't use, or no longer in the config file, are ignored, and a tool is off while the caller hasn't set everything it needs.
 
