@@ -221,7 +221,6 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
   app.post("/api/search", handlers::api_search_post);
   app.get("/iframe", handlers::iframe_get);
   app.get("/iframe/", handlers::iframe_files_get);
-  #[cfg(debug_assertions)]
   app.get("/iframe/debug", handlers::iframe_debug_get);
   app.get("/iframe/api/config", handlers::iframe_api_config_get);
   app.get("/iframe/api/me", handlers::iframe_api_me_get);
