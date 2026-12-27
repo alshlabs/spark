@@ -18,7 +18,6 @@
     margin: 0;
     overflow: hidden;
     font: inherit;
-    font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -37,7 +36,6 @@
 
 .conversation-share {
   margin-left: auto;
-  font-weight: 500;
 }
 
 .conversation-scroll {
@@ -204,10 +202,6 @@
   th {
     border-bottom: 1px solid var(--border);
   }
-}
-
-.conversation-user .md {
-  font-weight: 300;
 }
 
 .conversation-user .md p + p {

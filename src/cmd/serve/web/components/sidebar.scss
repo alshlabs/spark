@@ -6,7 +6,6 @@
   height: 100%;
   background: var(--sidebar);
   border-right: 1px solid var(--border);
-  font-weight: 300;
   white-space: nowrap;
 
   .icon {
@@ -102,7 +101,6 @@
 
 .sidebar .chat-menu {
   margin: 0 2px;
-  font-weight: 430; // the body's, for its menu and dialogs
 }
 
 // Shrunk rather than not displayed, so that Tab can still reach it.
