@@ -83,7 +83,7 @@
   margin-bottom: 42px;
 
   .md {
-    font: 410 15px/21px var(--serif);
+    font: 300 15px/21px var(--serif);
     font-variation-settings: "opsz" 16;
     letter-spacing: -0.15px;
   }
@@ -204,6 +204,10 @@
   th {
     border-bottom: 1px solid var(--border);
   }
+}
+
+.conversation-user .md {
+  font-weight: 300;
 }
 
 .conversation-user .md p + p {
