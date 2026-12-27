@@ -160,7 +160,7 @@ pub async fn run_turn(
 
   let mut tools = tool_definitions(request)?;
   let mut system = request.system_prompt.clone();
-  let connections = connect(config, request, key, &mut tools, &mut system).await;
+  let connections = connect(config, request, key, email, &mut tools, &mut system).await;
   let params = extra_params(request);
 
   let mut round: u32 = 0;
@@ -274,6 +274,7 @@ async fn connect<'a>(
   config: &TurnConfig,
   request: &'a ChatRequest,
   key: &str,
+  email: &str,
   tools: &mut Vec<Arc<ToolDefinition>>,
   system: &mut String,
 ) -> Vec<(&'a str, McpSession)> {
@@ -281,6 +282,7 @@ async fn connect<'a>(
     let opened = async {
       let values = UserValues {
         gateway_key: key,
+        email,
         variables: &request.variables,
       };
       let server = config.mcp_servers.server(name, values)?;

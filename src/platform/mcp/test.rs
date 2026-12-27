@@ -87,6 +87,8 @@ async fn fake_server() -> (String, Arc<Mutex<Vec<String>>>) {
   (url, calls)
 }
 
+const EMAIL: &str = "jane@example.com";
+
 fn parse(yaml: &str) -> Result<McpServers, McpServersError> {
   McpServers::new(serde_saphyr::from_str(yaml).unwrap(), None)
 }
@@ -105,6 +107,7 @@ fn server(
     name,
     UserValues {
       gateway_key,
+      email: EMAIL,
       variables: &variables,
     },
   )
@@ -349,6 +352,9 @@ fn needs_invalid_defaults() {
     "'${req.gateway_user_api_key}'",
     "'a${secret'",
     "'${env.}'",
+    "'${user.email}'",
+    "'${base64(''a'')}'",
+    "'${format(''{0}'', ''a'')}'",
   ] {
     let err = with_default(default).err().expect(default);
     assert!(
@@ -428,7 +434,8 @@ fn allowed_users() {
 
 fn with_header(value: &str) -> Result<McpServers, McpServersError> {
   parse(&format!(
-    "  wiki:\n    type: http\n    url: http://x\n    headers:\n      X-Test: '{value}'\n"
+    "  wiki:\n    type: http\n    url: http://x\n    headers:\n      X-Test: '{}'\n",
+    value.replace('\'', "''")
   ))
 }
 
@@ -445,6 +452,20 @@ fn header_variables() {
     (
       "${env.CARGO_PKG_NAME}:${req.gateway_user_api_key}/${req.gateway_user_api_key}",
       format!("{package}:sk-1/sk-1"),
+    ),
+    ("${user.email}", EMAIL.to_owned()),
+    (
+      "${base64(user.email)}",
+      "amFuZUBleGFtcGxlLmNvbQ==".to_owned(),
+    ),
+    ("Basic ${base64('ab')}", "Basic YWI=".to_owned()),
+    ("${'a}, (b)''c'}", "a}, (b)'c".to_owned()),
+    ("${base64('a}, (b)''c')}", "YX0sIChiKSdj".to_owned()),
+    ("${format('{{{0}}}', 'x')}", "{x}".to_owned()),
+    ("${format('{0}-{0}', 'a', 'b')}", "a-a".to_owned()),
+    (
+      "${ base64 ( format ( '{1}{0}', 'a', 'b' ) ) }",
+      "YmE=".to_owned(),
     ),
   ] {
     let servers = with_header(value).unwrap();
@@ -466,6 +487,26 @@ fn header_variables() {
     "secret ${env.}",
     "secret ${env.A B}",
     "secret ${env.PATH",
+    "secret ${user.name}",
+    "secret ${ }",
+    "secret ${user.email",
+    "secret ${base64('a'}",
+    "secret ${base64('a', 'b')}",
+    "secret ${base64()}",
+    "secret ${BASE64('a')}",
+    "secret ${upper('a')}",
+    "secret ${'a' 'b'}",
+    "secret ${'a' + 'b'}",
+    "secret ${'abc}",
+    "secret ${base64(user.email}",
+    "secret ${format(user.email)}",
+    "secret ${format('{1}', 'a')}",
+    "secret ${format('{x}', 'a')}",
+    "secret ${format('{', 'a')}",
+    "secret ${format('}', 'a')}",
+    "secret ${format('{0}')}",
+    "secret ${format('{0}', 'a'}",
+    "secret ${format('{+0}', 'a')}",
   ] {
     let err = with_header(value).err().expect(value);
     assert!(matches!(err, McpServersError::Variable { .. }), "{value}");
@@ -474,6 +515,36 @@ fn header_variables() {
   let err = with_header("secret ${env.SPARK_TEST_UNSET}").err().unwrap();
   assert!(err.to_string().contains("\"SPARK_TEST_UNSET\""), "{err}");
   assert!(!err.to_string().contains("secret"), "{err}");
+  let err = with_header("secret ${base64(env.SPARK_TEST_UNSET)}")
+    .err()
+    .unwrap();
+  assert!(matches!(err, McpServersError::Environment { .. }), "{err}");
+}
+
+#[test]
+fn needs_in_calls() {
+  let jira = "  jira:\n    type: http\n    url: http://x\n    needs: [{key: JIRA_TOKEN}]\n    headers:\n      Authorization: Basic ${base64(format('{0}:{1}', user.email, needs.JIRA_TOKEN))}\n";
+  let servers = parse(jira).unwrap();
+  let own = server(&servers, "jira", "", &[("JIRA_TOKEN", "t")]).unwrap();
+  assert_eq!(
+    own.headers["authorization"],
+    "Basic amFuZUBleGFtcGxlLmNvbTp0"
+  );
+  assert!(matches!(
+    server(&servers, "jira", "", &[]),
+    Err(McpError::Missing(name)) if name == "JIRA_TOKEN"
+  ));
+
+  let used = |needs: &str| {
+    parse(&format!(
+      "  wiki:\n    type: http\n    url: http://x\n    needs: {needs}\n    headers:\n      X-Test: ${{base64(needs.A)}}\n"
+    ))
+  };
+  assert!(used("[{key: A}]").is_ok());
+  assert!(matches!(
+    used("[{key: A}, {key: B}]").err(),
+    Some(McpServersError::UnusedNeed { variable, .. }) if variable == "B"
+  ));
 }
 
 #[tokio::test]

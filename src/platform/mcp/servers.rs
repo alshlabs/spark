@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use reqwest::header::HeaderMap;
 use reqwest::header::HeaderName;
 use reqwest::header::HeaderValue;
@@ -22,7 +24,7 @@ pub enum McpServersError {
   #[error("mcp_servers.{server}: invalid header {header:?}")]
   Header { server: String, header: String },
   #[error(
-    "mcp_servers.{server}: {place} may only use ${{env.<NAME>}}, ${{req.gateway_user_api_key}} and ${{needs.<NAME>}} with a name in needs"
+    "mcp_servers.{server}: {place} may only use ${{env.<NAME>}}, ${{req.gateway_user_api_key}}, ${{user.email}}, ${{needs.<NAME>}} with a name in needs, and the functions base64() and format()"
   )]
   Variable { server: String, place: String },
   #[error(
@@ -109,15 +111,22 @@ pub struct McpServer {
 #[derive(Clone, Copy)]
 pub struct UserValues<'a> {
   pub gateway_key: &'a str,
+  /// The email of the signed-in user.
+  pub email: &'a str,
   /// The variables the user has set.
   pub variables: &'a HashMap<String, String>,
 }
 
 /// A piece of a header's value.
+#[derive(Clone)]
 enum Part {
   Text(String),
   GatewayKey,
+  Email,
   Need(String),
+  Base64(Vec<Part>),
+  /// The template with its arguments in place.
+  Format(Vec<Part>),
 }
 
 pub(super) struct ConfiguredServer {
@@ -177,10 +186,8 @@ impl McpServers {
       for (header, value) in server.headers {
         let place = format!("header {header:?}");
         let parts = split_value(&name, &place, &value, &needs)?;
-        let (Ok(key), Ok(_)) = (
-          HeaderName::try_from(header.as_str()),
-          HeaderValue::try_from(sample(&parts)),
-        ) else {
+        let sample = render(&parts, &needs, None).map(HeaderValue::try_from);
+        let (Ok(key), Ok(Ok(_))) = (HeaderName::try_from(header.as_str()), sample) else {
           return Err(McpServersError::Header {
             server: name,
             header,
@@ -188,12 +195,7 @@ impl McpServers {
         };
         headers.push((key, parts));
       }
-      let used = |need: &str| {
-        headers
-          .iter()
-          .flat_map(|(_, parts)| parts)
-          .any(|part| matches!(part, Part::Need(name) if name == need))
-      };
+      let used = |need: &str| headers.iter().any(|(_, parts)| uses(parts, need));
       if let Some(variable) = needs.keys().find(|need| !used(need)) {
         return Err(McpServersError::UnusedNeed {
           server: name,
@@ -235,21 +237,7 @@ impl McpServers {
     let server = self.servers.get(name).ok_or(McpError::NotConfigured)?;
     let mut headers = HeaderMap::with_capacity(server.headers.len());
     for (header, parts) in &server.headers {
-      let value: String = parts
-        .iter()
-        .map(|part| match part {
-          Part::Text(text) => Ok(text.as_str()),
-          Part::GatewayKey => Ok(values.gateway_key),
-          Part::Need(name) => match values.variables.get(name) {
-            Some(value) => Ok(value.as_str()),
-            None => server
-              .needs
-              .get(name)
-              .and_then(Option::as_deref)
-              .ok_or_else(|| McpError::Missing(name.clone())),
-          },
-        })
-        .collect::<Result<_, _>>()?;
+      let value = render(parts, &server.needs, Some(values))?;
       let mut value = HeaderValue::try_from(value).map_err(McpError::Token)?;
       value.set_sensitive(true);
       headers.insert(header, value);
@@ -296,15 +284,53 @@ fn valid_name(name: &str) -> bool {
     && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-/// The value with `x` for what isn't known until there is a user.
-fn sample(parts: &[Part]) -> String {
-  parts
-    .iter()
-    .map(|part| match part {
-      Part::Text(text) => text,
-      Part::GatewayKey | Part::Need(_) => "x",
-    })
-    .collect()
+fn uses(
+  parts: &[Part],
+  need: &str,
+) -> bool {
+  for part in parts {
+    let found = match part {
+      Part::Need(name) => name == need,
+      Part::Base64(inner) | Part::Format(inner) => uses(inner, need),
+      Part::Text(_) | Part::GatewayKey | Part::Email => false,
+    };
+    if found {
+      return true;
+    }
+  }
+  false
+}
+
+/// The value of `parts`. Without a `user`, what depends on the user is `x`,
+/// which only checks that the value is well formed.
+fn render(
+  parts: &[Part],
+  needs: &BTreeMap<String, Option<String>>,
+  user: Option<UserValues<'_>>,
+) -> Result<String, McpError> {
+  let mut value = String::new();
+  for part in parts {
+    match part {
+      Part::Text(text) => value.push_str(text),
+      Part::GatewayKey => value.push_str(user.map_or("x", |user| user.gateway_key)),
+      Part::Email => value.push_str(user.map_or("x", |user| user.email)),
+      Part::Need(name) => match user {
+        None => value.push('x'),
+        Some(user) => match user.variables.get(name) {
+          Some(own) => value.push_str(own),
+          None => value.push_str(
+            needs
+              .get(name)
+              .and_then(Option::as_deref)
+              .ok_or_else(|| McpError::Missing(name.clone()))?,
+          ),
+        },
+      },
+      Part::Base64(inner) => value.push_str(&STANDARD.encode(render(inner, needs, user)?)),
+      Part::Format(inner) => value.push_str(&render(inner, needs, user)?),
+    }
+  }
+  Ok(value)
 }
 
 /// The resolved default of `variable`: not empty, only text and `${env.<NAME>}`, and a valid header value.
@@ -326,13 +352,31 @@ fn resolve_default(
   for part in &parts {
     match part {
       Part::Text(text) => resolved.push_str(text),
-      Part::GatewayKey | Part::Need(_) => return Err(invalid()),
+      Part::GatewayKey | Part::Email | Part::Need(_) | Part::Base64(_) | Part::Format(_) => {
+        return Err(invalid());
+      }
     }
   }
   if resolved.is_empty() || HeaderValue::try_from(resolved.as_str()).is_err() {
     return Err(invalid());
   }
   Ok(resolved)
+}
+
+/// Where a value is, for its errors.
+struct Scope<'a> {
+  server: &'a str,
+  place: &'a str,
+  needs: &'a BTreeMap<String, Option<String>>,
+}
+
+impl Scope<'_> {
+  fn invalid(&self) -> McpServersError {
+    McpServersError::Variable {
+      server: self.server.to_owned(),
+      place: self.place.to_owned(),
+    }
+  }
 }
 
 /// Splits a value at its variables, and fills in the `${env.<NAME>}`. `place` names
@@ -343,40 +387,171 @@ fn split_value(
   value: &str,
   needs: &BTreeMap<String, Option<String>>,
 ) -> Result<Vec<Part>, McpServersError> {
-  let invalid = || McpServersError::Variable {
-    server: server.to_owned(),
-    place: place.to_owned(),
+  let scope = Scope {
+    server,
+    place,
+    needs,
   };
   let mut parts = Vec::new();
   let mut rest = value;
   while let Some((text, after)) = rest.split_once("${") {
     parts.push(Part::Text(text.to_owned()));
-    let (variable, after) = after.split_once('}').ok_or_else(invalid)?;
-    if variable == GATEWAY_KEY {
-      parts.push(Part::GatewayKey);
-    } else if let Some(name) = variable.strip_prefix("needs.") {
-      if !needs.contains_key(name) {
-        return Err(invalid());
-      }
-      parts.push(Part::Need(name.to_owned()));
-    } else {
-      let name = variable
-        .strip_prefix("env.")
-        .filter(|name| valid_name(name))
-        .ok_or_else(invalid)?;
-      match std::env::var(name) {
-        Ok(value) if !value.is_empty() => parts.push(Part::Text(value)),
-        _ => {
-          return Err(McpServersError::Environment {
-            server: server.to_owned(),
-            place: place.to_owned(),
-            variable: name.to_owned(),
-          });
-        }
-      }
-    }
-    rest = after;
+    let (part, after) = term(&scope, after)?;
+    parts.push(part);
+    rest = after
+      .trim_start()
+      .strip_prefix('}')
+      .ok_or_else(|| scope.invalid())?;
   }
   parts.push(Part::Text(rest.to_owned()));
+  Ok(parts)
+}
+
+fn term<'a>(
+  scope: &Scope<'_>,
+  input: &'a str,
+) -> Result<(Part, &'a str), McpServersError> {
+  let input = input.trim_start();
+  if input.starts_with('\'') {
+    let (text, rest) = literal(scope, input)?;
+    return Ok((Part::Text(text), rest));
+  }
+  let end = input
+    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+    .unwrap_or(input.len());
+  let (name, rest) = input.split_at_checked(end).ok_or_else(|| scope.invalid())?;
+  let rest = rest.trim_start();
+  if let Some(args) = rest.strip_prefix('(') {
+    return call(scope, name, args);
+  }
+  if !rest.starts_with(['}', ',', ')']) {
+    return Err(scope.invalid());
+  }
+  Ok((variable(scope, name)?, rest))
+}
+
+fn call<'a>(
+  scope: &Scope<'_>,
+  name: &str,
+  input: &'a str,
+) -> Result<(Part, &'a str), McpServersError> {
+  match name {
+    "base64" => {
+      let (arg, rest) = term(scope, input)?;
+      let rest = rest
+        .trim_start()
+        .strip_prefix(')')
+        .ok_or_else(|| scope.invalid())?;
+      Ok((Part::Base64(vec![arg]), rest))
+    }
+    "format" => {
+      let (template, mut rest) = literal(scope, input)?;
+      let mut args = Vec::new();
+      loop {
+        let after = rest.trim_start();
+        if let Some(after) = after.strip_prefix(')') {
+          return Ok((Part::Format(expand(scope, &template, &args)?), after));
+        }
+        let (arg, after) = term(
+          scope,
+          after.strip_prefix(',').ok_or_else(|| scope.invalid())?,
+        )?;
+        args.push(arg);
+        rest = after;
+      }
+    }
+    _ => Err(scope.invalid()),
+  }
+}
+
+/// The text of the single-quoted string at the start of `input`, where `''` is a quote.
+fn literal<'a>(
+  scope: &Scope<'_>,
+  input: &'a str,
+) -> Result<(String, &'a str), McpServersError> {
+  let mut text = String::new();
+  let mut rest = input
+    .trim_start()
+    .strip_prefix('\'')
+    .ok_or_else(|| scope.invalid())?;
+  loop {
+    let (chunk, after) = rest.split_once('\'').ok_or_else(|| scope.invalid())?;
+    text.push_str(chunk);
+    let Some(more) = after.strip_prefix('\'') else {
+      return Ok((text, after));
+    };
+    text.push('\'');
+    rest = more;
+  }
+}
+
+fn variable(
+  scope: &Scope<'_>,
+  name: &str,
+) -> Result<Part, McpServersError> {
+  if name == "user.email" {
+    Ok(Part::Email)
+  } else if name == GATEWAY_KEY {
+    Ok(Part::GatewayKey)
+  } else if let Some(need) = name.strip_prefix("needs.") {
+    if scope.needs.contains_key(need) {
+      Ok(Part::Need(need.to_owned()))
+    } else {
+      Err(scope.invalid())
+    }
+  } else {
+    let key = name
+      .strip_prefix("env.")
+      .filter(|key| valid_name(key))
+      .ok_or_else(|| scope.invalid())?;
+    match std::env::var(key) {
+      Ok(value) if !value.is_empty() => Ok(Part::Text(value)),
+      _ => Err(McpServersError::Environment {
+        server: scope.server.to_owned(),
+        place: scope.place.to_owned(),
+        variable: key.to_owned(),
+      }),
+    }
+  }
+}
+
+/// The parts of a `format` template, with each `{n}` replaced by the n-th argument.
+fn expand(
+  scope: &Scope<'_>,
+  template: &str,
+  args: &[Part],
+) -> Result<Vec<Part>, McpServersError> {
+  let mut parts = Vec::new();
+  let mut text = String::new();
+  let mut chars = template.chars();
+  while let Some(c) = chars.next() {
+    match c {
+      '{' if chars.as_str().starts_with('{') => {
+        text.push('{');
+        chars.next();
+      }
+      '}' if chars.as_str().starts_with('}') => {
+        text.push('}');
+        chars.next();
+      }
+      '{' => {
+        let (index, after) = chars
+          .as_str()
+          .split_once('}')
+          .ok_or_else(|| scope.invalid())?;
+        let arg = Some(index)
+          .filter(|i| i.bytes().all(|b| b.is_ascii_digit()))
+          .and_then(|i| i.parse::<usize>().ok())
+          .and_then(|n| args.get(n))
+          .ok_or_else(|| scope.invalid())?;
+        parts.push(Part::Text(std::mem::take(&mut text)));
+        parts.push(arg.clone());
+        chars = after.chars();
+      }
+      '}' => return Err(scope.invalid()),
+      c => text.push(c),
+    }
+  }
+  parts.push(Part::Text(text));
   Ok(parts)
 }

@@ -78,6 +78,7 @@ pub async fn api_variables_name_put(
   for tool in tools {
     let values = UserValues {
       gateway_key: &key,
+      email: &email,
       variables: &variables,
     };
     match check(&ctx, &tool, values).await {

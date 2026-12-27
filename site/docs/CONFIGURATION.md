@@ -264,6 +264,21 @@ mcp_servers:
 | `${env.NAME}` | An environment variable of the server. If it is unset or empty, the server doesn't start. |
 | `${req.gateway_user_api_key}` | The user's own Bifrost key. Its receiver can spend as that user, so only send it to servers you trust as much as Bifrost. |
 | `${needs.NAME}` | The user's own value for a name in `needs`, or else its `default`. |
+| `${user.email}` | The email the user signs in to Spark with. If the server knows the user by another address, use a name in `needs` instead. |
+
+Functions go inside `${...}`, in GitHub Actions' call style. Arguments are variables, quoted strings or calls. Names are case-sensitive, and there is no `+`.
+
+| Function | Result |
+| --- | --- |
+| `base64(x)` | `x` in standard base64, with padding, over its UTF-8 bytes. Spark's own function. |
+| `format('template', x, ...)` | `template` with `{0}`, `{1}`, … replaced by the arguments after it. `{{` and `}}` are literal braces. Surplus arguments are allowed. The template must be a quoted string, not a variable. |
+
+A string is in single quotes, and `''` is a quote. Jira's basic auth takes the user's Spark email and their own token:
+
+```yaml
+    headers:
+      Authorization: Basic ${base64(format('{0}:{1}', user.email, needs.JIRA_TOKEN))}
+```
 
 Any other `${...}` stops the startup.
 
