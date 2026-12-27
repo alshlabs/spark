@@ -45,7 +45,7 @@ pub struct ServeCommand {
   /// Bifrost admin password
   #[clap(long, env = "SPARK_BIFROST_ADMIN_PASSWORD", hide_env_values = true)]
   pub bifrost_admin_password: String,
-  /// YAML file with the app's name and icon (`app`), the models to offer (`model_config`; none without it), the names to report usage under (`model_reporting_mappings`), the MCP servers (`mcp_servers`; none without it), those on by default (`default_enabled_mcps`) and the model that names new chats and summarizes tool calls (`naming_model`)
+  /// YAML file with the app's name and icon (`app`), the models to offer (`model_config`; none without it), the names to report usage under (`model_reporting_mappings`), the MCP servers (`mcp_servers`; none without it), those on by default (`default_enabled_mcps`), the model that names new chats and summarizes tool calls (`naming_model`), and the sites that may embed the chat (`iframe`)
   #[clap(long, env = "SPARK_CONFIG_FILE")]
   pub config_file: Option<PathBuf>,
   /// MCP servers host pages may request: names in the config file (comma-separated)
@@ -187,6 +187,7 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     }),
     naming_model: config.naming_model.map(Arc::from),
     title: Arc::from(config.title),
+    frame_ancestors: reqwest::header::HeaderValue::from_str(&config.frame_ancestors)?,
     db: db.clone(),
     token_cipher: token_cipher.map(Arc::new),
     history_ttl,

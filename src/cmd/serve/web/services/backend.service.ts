@@ -137,23 +137,6 @@ export class HttpError extends Error {
   }
 }
 
-async function request(path: string, init?: RequestInit): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  // The server keeps the embedded chat's history per host page.
-  headers.set("X-Chat-Host", location.host);
-  const res = await fetch(path, { ...init, headers });
-  if (!res.ok) throw new HttpError(res.status, (await res.text()).trim());
-  return res;
-}
-
-const postJson = (path: string, body: unknown, signal: AbortSignal) =>
-  request(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-
 /** Yields the server-sent events of `res`; calls `onData` when anything arrives. */
 async function* readEvents<T>(
   res: Response,
@@ -182,9 +165,11 @@ async function* readEvents<T>(
  * failure, with the server's message if it sent one.
  */
 export class BackendService {
+  /** Which history the embedded chat's requests are about; the host page chooses it. */
+  historyKey = "";
   #base: string;
 
-  /** Embedded, the base is relative because the host's proxy decides the prefix. */
+  /** The frame's base is relative, like every URL in it. */
   constructor(base = "./api") {
     this.#base = base;
   }
@@ -201,23 +186,23 @@ export class BackendService {
   async identity(): Promise<Identity> {
     const res = await fetch(this.#base + "/me");
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
+    if (!res.ok) throw new HttpError(res.status, body.error);
     return body;
   }
 
   /** Settings for the page. Only at `/api`. */
   async config(): Promise<{ title: string }> {
-    return (await request(this.#base + "/config")).json();
+    return (await this.#request(this.#base + "/config")).json();
   }
 
   /** The signed-in user; `name` is `null` until they choose one. Only at `/api`. */
   async me(): Promise<{ email: string; name: string | null }> {
-    return (await request(this.#base + "/me")).json();
+    return (await this.#request(this.#base + "/me")).json();
   }
 
   /** Resolves to the name as saved. Only at `/api`. */
   async saveName(name: string): Promise<string> {
-    const res = await request(this.#base + "/me", {
+    const res = await this.#request(this.#base + "/me", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
@@ -227,7 +212,7 @@ export class BackendService {
 
   /** The models the user may use. Only at `/api`. */
   async models(): Promise<Model[]> {
-    return (await request(this.#base + "/models")).json();
+    return (await this.#request(this.#base + "/models")).json();
   }
 
   /** Everything used on the user's key from `since`, the start of a `unit` in `timeZone`. Only at `/api`. */
@@ -242,17 +227,19 @@ export class BackendService {
       unit,
       timeZone,
     });
-    return (await request(`${this.#base}/usage?${query}`, { signal })).json();
+    return (
+      await this.#request(`${this.#base}/usage?${query}`, { signal })
+    ).json();
   }
 
   /** The tools the user may use. Only at `/api`. */
   async tools(): Promise<Tool[]> {
-    return (await request(this.#base + "/tools")).json();
+    return (await this.#request(this.#base + "/tools")).json();
   }
 
   /** Saves the user's value for something tools need; resolves to its account. Only at `/api`. */
   async saveVariable(name: string, value: string): Promise<string> {
-    const res = await request(this.#variablePath(name), {
+    const res = await this.#request(this.#variablePath(name), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ value }),
@@ -262,23 +249,23 @@ export class BackendService {
 
   /** Only at `/api`. */
   async deleteVariable(name: string): Promise<void> {
-    await request(this.#variablePath(name), { method: "DELETE" });
+    await this.#request(this.#variablePath(name), { method: "DELETE" });
   }
 
   async conversations(): Promise<SavedChat[]> {
-    return (await request(this.#base + "/conversations")).json();
+    return (await this.#request(this.#base + "/conversations")).json();
   }
 
   /** Pinned chats first, then newest first: at most `limit` (up to 50) after skipping `offset`. Only at `/api`. */
   async conversationsPage(offset: number, limit: number): Promise<SavedChat[]> {
     const query = `?offset=${offset}&limit=${limit}`;
-    return (await request(this.#base + "/conversations" + query)).json();
+    return (await this.#request(this.#base + "/conversations" + query)).json();
   }
 
   async conversation(
     id: string,
   ): Promise<SavedChat & { mcpServers: string[]; turns: SavedTurn[] }> {
-    return (await request(this.#conversationPath(id))).json();
+    return (await this.#request(this.#conversationPath(id))).json();
   }
 
   /** Resolves to the changes as saved: the title may be shortened. Only at `/api`. */
@@ -286,7 +273,7 @@ export class BackendService {
     id: string,
     changes: { title: string } | { pinned: boolean } | { mcpServers: string[] },
   ): Promise<{ title?: string; pinned?: boolean }> {
-    const res = await request(this.#conversationPath(id), {
+    const res = await this.#request(this.#conversationPath(id), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(changes),
@@ -295,7 +282,7 @@ export class BackendService {
   }
 
   async deleteConversation(id: string): Promise<void> {
-    await request(this.#conversationPath(id), { method: "DELETE" });
+    await this.#request(this.#conversationPath(id), { method: "DELETE" });
   }
 
   /** Hands a client tool's result to the turn waiting for it. */
@@ -305,7 +292,7 @@ export class BackendService {
     content: string,
     signal: AbortSignal,
   ): Promise<void> {
-    await postJson(
+    await this.#postJson(
       this.#base + "/tool-result",
       { conversation, id, content },
       signal,
@@ -314,7 +301,9 @@ export class BackendService {
 
   /** The saved chats with `text` in their title or messages: the newest 8. Only at `/api`. */
   async search(text: string, signal: AbortSignal): Promise<SavedChat[]> {
-    return (await postJson(this.#base + "/search", { text }, signal)).json();
+    return (
+      await this.#postJson(this.#base + "/search", { text }, signal)
+    ).json();
   }
 
   /** Sends a message and yields the reply's events; abort `signal` to stop it. */
@@ -322,7 +311,7 @@ export class BackendService {
     body: ChatRequest,
     signal: AbortSignal,
   ): AsyncGenerator<ChatEvent, void, undefined> {
-    const res = await postJson(this.#base + "/chat", body, signal);
+    const res = await this.#postJson(this.#base + "/chat", body, signal);
     yield* readEvents(res);
   }
 
@@ -336,13 +325,34 @@ export class BackendService {
     };
     heard();
     try {
-      const res = await request(this.#base + "/events", {
+      const res = await this.#request(this.#base + "/events", {
         signal: silent.signal,
       });
       yield* readEvents<LiveEvent>(res, heard);
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async #request(path: string, init?: RequestInit): Promise<Response> {
+    const headers = new Headers(init?.headers);
+    if (this.historyKey) headers.set("X-Chat-History-Key", this.historyKey);
+    const res = await fetch(path, { ...init, headers });
+    if (!res.ok) throw new HttpError(res.status, (await res.text()).trim());
+    return res;
+  }
+
+  #postJson(
+    path: string,
+    body: unknown,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    return this.#request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
   }
 
   #variablePath(name: string): string {

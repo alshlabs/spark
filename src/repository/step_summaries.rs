@@ -25,11 +25,11 @@ pub(super) async fn migrate(conn: &mut AnyConnection) -> Result<(), RepositoryEr
   Ok(())
 }
 
-/// The summaries in `owner`'s conversation `id` on `host`, by the id of the steps they describe.
+/// The summaries in `owner`'s conversation `id` under `history_key`, by the id of the steps they describe.
 pub async fn list_step_summaries(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
 ) -> Result<HashMap<String, String>, RepositoryError> {
   let rows = sqlx::query(
@@ -37,7 +37,7 @@ pub async fn list_step_summaries(
      WHERE owner_email = $1 AND host = $2 AND conversation_id = $3",
   )
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .fetch_all(&mut *conn)
   .await
@@ -57,11 +57,11 @@ pub async fn list_step_summaries(
 }
 
 /// Saves the `summary` of the steps `steps_id` in `owner`'s conversation `id`
-/// on `host`. Does nothing if the conversation was deleted.
+/// under `history_key`. Does nothing if the conversation was deleted.
 pub async fn save_step_summary(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
   steps_id: &str,
   summary: &str,
@@ -76,7 +76,7 @@ pub async fn save_step_summary(
   .bind(steps_id)
   .bind(summary)
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .execute(&mut *conn)
   .await

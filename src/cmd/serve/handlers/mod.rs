@@ -97,6 +97,8 @@ pub struct HandlerContext {
   pub token_cipher: Option<Arc<TokenCipher>>,
   /// Saved conversations expire this long after their last turn.
   pub history_ttl: Duration,
+  /// The `Content-Security-Policy` of the frame's files: who may embed it.
+  pub frame_ancestors: reqwest::header::HeaderValue,
   /// Every request is this user, whatever the proxy says (local testing).
   pub debug_user_email: Option<Arc<str>>,
   pub files: Arc<uhttp::HandleFunc>,
@@ -210,36 +212,39 @@ pub fn unix_now() -> anyhow::Result<i64> {
   )?)
 }
 
-/// The host that chats at `/` are saved under.
-pub const PAGE_HOST: &str = "";
+/// The history key that chats at `/` are saved under.
+pub const PAGE_HISTORY_KEY: &str = "";
 
-/// Whose chats an `/iframe` request is about: the embedding page's host, as
-/// the frame reports it (host proxies replace `Host`).
-pub fn conversation_host(req: &uhttp::Request) -> Result<String, Refusal> {
+/// Which history an `/iframe` request is about: the key the host page chose,
+/// compared exactly.
+pub fn history_key(req: &uhttp::Request) -> Result<String, Refusal> {
   req
     .headers
-    .get("x-chat-host")
+    .get("x-chat-history-key")
     .and_then(|v| v.to_str().ok())
-    .map(str::to_ascii_lowercase)
-    .filter(|host| {
-      (1..=260).contains(&host.len())
-        && host
-          .bytes()
-          .all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))
-    })
+    .filter(|key| valid_history_key(key))
+    .map(str::to_owned)
     .ok_or_else(|| Refusal {
       status: uhttp::StatusCode::BAD_REQUEST,
-      message: "bad request: X-Chat-Host must be the embedding page's host".to_owned(),
+      message: "bad request: X-Chat-History-Key must be 1 to 260 visible ASCII characters"
+        .to_owned(),
     })
 }
 
-/// The in-memory key of `email`'s conversation `id` on `host`.
+/// Whether `key` may name a history. An empty one is `PAGE_HISTORY_KEY`, which
+/// no frame may use. `integration.ts` has the same rule.
+pub fn valid_history_key(key: &str) -> bool {
+  (1..=260).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// The in-memory key of `email`'s conversation `id` under `history_key`. Spaces
+/// separate the parts, as none of them can contain one.
 pub fn conversation_key(
   email: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
 ) -> String {
-  format!("{email}/{host}/{id}")
+  format!("{email} {history_key} {id}")
 }
 
 /// A name for the new chat that `request` starts; `None` without a naming
@@ -334,7 +339,7 @@ async fn naming_request(
 pub async fn save_title(
   ctx: &HandlerContext,
   email: &str,
-  host: &str,
+  history_key: &str,
   request: &ChatRequest,
   title: &str,
 ) -> bool {
@@ -343,7 +348,7 @@ pub async fn save_title(
     let renamed = repository::rename_conversation_from(
       &mut tx,
       email,
-      host,
+      history_key,
       &request.conversation,
       &chat::conversation_title(&request.message),
       title,
@@ -373,7 +378,7 @@ pub async fn publish_chat(
   let publish = async {
     let mut conn = ctx.db.acquire().await?;
     if let Some(chat) =
-      repository::get_conversation_summary(&mut conn, email, PAGE_HOST, id).await?
+      repository::get_conversation_summary(&mut conn, email, PAGE_HISTORY_KEY, id).await?
     {
       ctx.live.publish(
         email,

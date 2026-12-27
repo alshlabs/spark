@@ -140,6 +140,23 @@ server {
     location /api/ {    # the page handles a 401 itself
         proxy_pass http://127.0.0.1:8792;
     }
+    # The embedded chat (/iframe). The page, its scripts and its config load
+    # without a session, or its "Sign in" button could never appear.
+    location /iframe/ {
+        auth_request off;
+        proxy_pass http://127.0.0.1:8792;
+    }
+    location = /iframe/api/config {
+        auth_request off;
+        proxy_pass http://127.0.0.1:8792;
+    }
+    location /iframe/api/ {    # the frame handles a 401 itself
+        proxy_pass http://127.0.0.1:8792;
+    }
+    location = /iframe/signed-in.html {
+        error_page 401 = @signin;
+        proxy_pass http://127.0.0.1:8792;
+    }
     location @signin {
         return 302 /oauth2/start?rd=$scheme://$host$request_uri;
     }
@@ -159,6 +176,8 @@ server {
 }
 ```
 
+With `auth_request off`, `$email` is empty, so nginx drops any `X-Forwarded-Email` the client sent.
+
 Chat replies stream as server-sent events, so keep buffering off.
 
 Messages with images are up to 16 MiB, and nginx refuses bodies over 1 MiB by default (`413`). Set `client_max_body_size 16m;` for `chat.example.com`, and at least that for `bifrost.example.com`, which gets the chat's newest 6 images with every model call.
@@ -175,14 +194,17 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8792/iframe/   # 200
 curl -sS http://127.0.0.1:8792/iframe/api/me                    # 401 "not signed in" without X-Forwarded-Email
 ```
 
-Then open `https://chat.example.com/`: it should ask you to sign in, then show your name. Check that the header can't be forged; this must not return an email:
+Then open `https://chat.example.com/`: it should ask you to sign in, then show your name. Check that the header can't be forged; neither of these may return an email:
 
 ```bash
 curl -sS -H 'X-Forwarded-Email: you@example.com' https://chat.example.com/api/me
+curl -sS -H 'X-Forwarded-Email: you@example.com' https://chat.example.com/iframe/api/me
 ```
 
 ## Host pages
 
-- **Chat history is per host domain.** The frame sends `X-Chat-Host`; a host proxy that filters request headers must let it through.
+- **List each site that embeds the chat** in `/etc/spark/config.yml` under `iframe.allowed_origins` (e.g. `https://wiki.example.com`) and restart spark. Other sites can't show the chat.
+- **Host pages must be on the same site as the chat:** the same registrable domain, both over https. Keep the sign-in cookie on `chat.example.com`: don't set `--cookie-domain` or `SameSite=None`. Host apps need no nginx change; one that sends a Content-Security-Policy must allow `https://chat.example.com` in `script-src` and `frame-src`. Don't add `X-Frame-Options` on the chat server.
+- **`historyKey` is required.** It chooses which chat history a page shows. Chats saved by releases without it have the page's bare host as their key (e.g. `wiki.example.com`).
 - **`availableModels` is required.** A host page that calls `createSparkFrame` without at least one valid model gets a disabled composer and a console warning.
 - Embedding is described in [docs/iframe-integration.md](src/cmd/serve/web/docs/iframe-integration.md).

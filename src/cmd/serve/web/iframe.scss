@@ -82,8 +82,9 @@
   color-scheme: light;
 }
 
-/* Embedded, before the host's configuration arrives: draw nothing, not even
-   the background (the app isn't mounted yet either; see services/embed.service.ts). */
+/* Before the host's configuration arrives: draw nothing, not even the
+   background (the app isn't mounted yet either; see services/embed.service.ts).
+   iframe.html starts with the class, so nothing flashes before the script runs. */
 .spark-pending,
 .spark-pending body {
   background: transparent;

@@ -129,6 +129,28 @@
   color: var(--muted);
   padding: 28px 2px;
 }
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--muted);
+  padding: 28px 2px;
+  p {
+    margin: 0;
+  }
+  button {
+    border: 0;
+    border-radius: var(--radius-small);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-family: var(--sans);
+    font-size: var(--font-size);
+    font-weight: var(--weight-medium);
+    padding: 6px 14px;
+    cursor: pointer;
+  }
+}
 .notice {
   background: var(--bad-bg);
   color: var(--bad-text);

@@ -56,7 +56,7 @@ All HTTP calls to the server go through `BackendService` (`services/backend.serv
 - **Failures throw** an `Error` with the server's message, or `HTTP <status>` if there is none. The caller decides what to show.
 - **Streams are async generators** of typed events. Parsing stays inside the service, and the caller uses `for await`.
 - **Cancellation is an `AbortSignal`** parameter on streams and any other call the user can stop. The caller owns the `AbortController`.
-- **Paths start with the service's base**: `/api` for the UI at `/`, and the relative `./api` for the iframe, because the host's proxy decides its prefix.
+- **Paths start with the service's base**: `/api` for the UI at `/`, and the relative `./api` for the iframe, where every URL is relative to `/iframe/`.
 
 To add an endpoint: add its types and method to `BackendService`, inject the service with `useInject`, and pass it to the view model's constructor. Update `docs/iframe.md` if the HTTP API changed.
 

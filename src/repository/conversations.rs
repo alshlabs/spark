@@ -80,12 +80,12 @@ pub(super) async fn migrate(conn: &mut AnyConnection) -> Result<(), RepositoryEr
   Ok(())
 }
 
-/// `owner`'s conversations on `host` that are pinned, or were updated or unpinned
+/// `owner`'s conversations under `history_key` that are pinned, or were updated or unpinned
 /// at or after `since`: pinned ones first, then newest first, at most `limit` after skipping `offset`.
 pub async fn list_conversations(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   since: i64,
   limit: i64,
   offset: i64,
@@ -96,7 +96,7 @@ pub async fn list_conversations(
      ORDER BY pinned DESC, updated_at DESC, id LIMIT $4 OFFSET $5",
   )
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(since)
   .bind(limit)
   .bind(offset)
@@ -106,14 +106,14 @@ pub async fn list_conversations(
   rows.iter().map(summary).collect()
 }
 
-/// The newest `limit` of `owner`'s conversations on `host` whose title and messages
+/// The newest `limit` of `owner`'s conversations under `history_key` whose title and messages
 /// (as saved) satisfy `matches`, of those pinned, or updated or unpinned at or after `since`.
 /// `matches` is only asked about conversations that may contain `text`, ignoring case.
 #[allow(clippy::too_many_arguments)]
 pub async fn search_conversations(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   since: i64,
   text: &str,
   limit: usize,
@@ -136,7 +136,7 @@ pub async fn search_conversations(
      ORDER BY updated_at DESC, id",
   )
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(since)
   .bind(pattern)
   .fetch(&mut *conn);
@@ -181,12 +181,12 @@ fn summary(row: &AnyRow) -> Result<ConversationSummary, RepositoryError> {
   })
 }
 
-/// `owner`'s conversation `id` on `host`, if it is pinned, or was updated or
+/// `owner`'s conversation `id` under `history_key`, if it is pinned, or was updated or
 /// unpinned at or after `since`.
 pub async fn get_conversation(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
   since: i64,
 ) -> Result<Option<StoredConversation>, RepositoryError> {
@@ -196,7 +196,7 @@ pub async fn get_conversation(
      AND (pinned = 1 OR updated_at >= $4 OR unpinned_at >= $4)",
   )
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .bind(since)
   .fetch_optional(&mut *conn)
@@ -225,11 +225,11 @@ pub async fn get_conversation(
   }))
 }
 
-/// `owner`'s conversation `id` on `host` as listed in the history.
+/// `owner`'s conversation `id` under `history_key` as listed in the history.
 pub async fn get_conversation_summary(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
 ) -> Result<Option<ConversationSummary>, RepositoryError> {
   sqlx::query(
@@ -237,7 +237,7 @@ pub async fn get_conversation_summary(
      WHERE owner_email = $1 AND host = $2 AND id = $3",
   )
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .fetch_optional(&mut *conn)
   .await
@@ -247,12 +247,12 @@ pub async fn get_conversation_summary(
   .transpose()
 }
 
-/// The `mcp_servers` of `owner`'s most recently started conversation on `host`,
+/// The `mcp_servers` of `owner`'s most recently started conversation under `history_key`,
 /// of those pinned, or updated or unpinned at or after `since`.
 pub async fn last_mcp_servers(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   since: i64,
 ) -> Result<Option<String>, RepositoryError> {
   sqlx::query_scalar(
@@ -261,21 +261,21 @@ pub async fn last_mcp_servers(
      ORDER BY created_at DESC, id LIMIT 1",
   )
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(since)
   .fetch_optional(&mut *conn)
   .await
   .map_err(RepositoryError::GetConversation)
 }
 
-/// Creates or replaces `owner`'s conversation `id` on `host` with `messages`,
+/// Creates or replaces `owner`'s conversation `id` under `history_key` with `messages`,
 /// updated at `now`. `title` and `mcp_servers` are only used when the
 /// conversation is new.
 #[allow(clippy::too_many_arguments)]
 pub async fn save_conversation(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
   title: &str,
   model: &str,
@@ -290,7 +290,7 @@ pub async fn save_conversation(
      SET model = excluded.model, messages = excluded.messages, updated_at = excluded.updated_at",
   )
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .bind(title)
   .bind(model)
@@ -303,11 +303,11 @@ pub async fn save_conversation(
   Ok(())
 }
 
-/// Changes the title of `owner`'s conversation `id` on `host`; whether it existed.
+/// Changes the title of `owner`'s conversation `id` under `history_key`; whether it existed.
 pub async fn rename_conversation(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
   title: &str,
 ) -> Result<bool, RepositoryError> {
@@ -316,7 +316,7 @@ pub async fn rename_conversation(
   )
   .bind(title)
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .execute(&mut *conn)
   .await
@@ -324,11 +324,11 @@ pub async fn rename_conversation(
   Ok(result.rows_affected() > 0)
 }
 
-/// Changes the title of `owner`'s conversation `id` on `host` if it is still `from`; whether it was.
+/// Changes the title of `owner`'s conversation `id` under `history_key` if it is still `from`; whether it was.
 pub async fn rename_conversation_from(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
   from: &str,
   title: &str,
@@ -339,7 +339,7 @@ pub async fn rename_conversation_from(
   )
   .bind(title)
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .bind(from)
   .execute(&mut *conn)
@@ -348,11 +348,11 @@ pub async fn rename_conversation_from(
   Ok(result.rows_affected() > 0)
 }
 
-/// Changes the `mcp_servers` of `owner`'s conversation `id` on `host`; whether it existed.
+/// Changes the `mcp_servers` of `owner`'s conversation `id` under `history_key`; whether it existed.
 pub async fn set_mcp_servers(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
   mcp_servers: &str,
 ) -> Result<bool, RepositoryError> {
@@ -362,7 +362,7 @@ pub async fn set_mcp_servers(
   )
   .bind(mcp_servers)
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .execute(&mut *conn)
   .await
@@ -370,11 +370,11 @@ pub async fn set_mcp_servers(
   Ok(result.rows_affected() > 0)
 }
 
-/// Pins `owner`'s conversation `id` on `host`, or unpins it at `now`; whether it existed.
+/// Pins `owner`'s conversation `id` under `history_key`, or unpins it at `now`; whether it existed.
 pub async fn pin_conversation(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
   pinned: bool,
   now: i64,
@@ -387,7 +387,7 @@ pub async fn pin_conversation(
   .bind(i64::from(pinned))
   .bind(now)
   .bind(owner)
-  .bind(host)
+  .bind(history_key)
   .bind(id)
   .execute(&mut *conn)
   .await
@@ -395,17 +395,17 @@ pub async fn pin_conversation(
   Ok(result.rows_affected() > 0)
 }
 
-/// Deletes `owner`'s conversation `id` on `host`; whether it existed.
+/// Deletes `owner`'s conversation `id` under `history_key`; whether it existed.
 pub async fn delete_conversation(
   conn: &mut AnyConnection,
   owner: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
 ) -> Result<bool, RepositoryError> {
   let result =
     sqlx::query("DELETE FROM host_conversations WHERE owner_email = $1 AND host = $2 AND id = $3")
       .bind(owner)
-      .bind(host)
+      .bind(history_key)
       .bind(id)
       .execute(&mut *conn)
       .await

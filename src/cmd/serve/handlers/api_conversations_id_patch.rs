@@ -1,5 +1,5 @@
 use super::HandlerContext;
-use super::PAGE_HOST;
+use super::PAGE_HISTORY_KEY;
 use super::publish_chat;
 use super::read_body;
 use super::session_email;
@@ -89,15 +89,15 @@ async fn update(
   let mut tx = ctx.db.begin().await?;
   let mut found = false;
   if let Some(title) = &changes.title {
-    found = repository::rename_conversation(&mut tx, email, PAGE_HOST, id, title).await?;
+    found = repository::rename_conversation(&mut tx, email, PAGE_HISTORY_KEY, id, title).await?;
   }
   if let Some(pinned) = changes.pinned {
-    found =
-      repository::pin_conversation(&mut tx, email, PAGE_HOST, id, pinned, unix_now()?).await?;
+    found = repository::pin_conversation(&mut tx, email, PAGE_HISTORY_KEY, id, pinned, unix_now()?)
+      .await?;
   }
   if let Some(servers) = &changes.mcp_servers {
     let servers = serde_json::to_string(servers)?;
-    found = repository::set_mcp_servers(&mut tx, email, PAGE_HOST, id, &servers).await?;
+    found = repository::set_mcp_servers(&mut tx, email, PAGE_HISTORY_KEY, id, &servers).await?;
   }
   tx.commit().await?;
   Ok(found)

@@ -1,6 +1,6 @@
 # `/iframe`: Spark Chat
 
-A chat panel embedded in host pages (e.g. a wiki). Hosts reverse-proxy a path on their own origin to `https://<chat-server>/iframe/` (e.g. `wiki.example.com/iframe/` or a host's `/.chat/`), so every URL the page uses is relative. Embedding: [iframe-integration.md](iframe-integration.md).
+A chat panel embedded in host pages (e.g. a wiki). A host page loads it in an iframe straight from the chat server, `https://chat.example.com/iframe/`, where it uses the browser's sign-in with the chat; the host app isn't asked who the user is. The host page and the chat must be on the same site (the same registrable domain, both over https), or the browser doesn't send the chat's cookie into the frame. Every URL the frame uses is relative. Embedding: [iframe-integration.md](iframe-integration.md).
 
 ## Identity
 
@@ -9,10 +9,27 @@ A chat panel embedded in host pages (e.g. a wiki). Hosts reverse-proxy a path on
 - Missing, empty or unreadable header → no session (`401`). More than one, or a value that isn't a single email address → `403`.
 - Any email domain is accepted, and a Bifrost key is created for a new user: the proxy must restrict who can sign in.
 - `--debug-user-email` ignores the header: every request is that user (local testing only; a warning is printed at startup).
+- The frame's files and `/iframe/api/config` must load without a session, so that the frame can offer to sign in. The proxy must require one at `/iframe/signed-in.html`: the frame's **Sign in** button opens it in a new tab, the proxy sends that tab to its login page, and the page then closes the tab. The frame calls `./api/me` again when it becomes visible or gets focus. `DEPLOY.md` in the repository has the nginx locations.
+- The chat account is independent of the host app's. The two can differ; chats and costs belong to the chat account.
 
-## Hosts
+## Embedding sites
 
-Chat history is separate for each host page's domain. `POST /iframe/api/chat` and every `/iframe/api/conversations` endpoint need the header `X-Chat-Host`: the domain, with any port, of the page embedding the chat (e.g. `wiki.example.com`), case-insensitive. The frame sends its own `location.host`, which is the host page's because it is served on that origin; host proxies must pass the header through. Missing or malformed: `400` (plain text). It separates a user's own chats and isn't an access check: users only ever reach their own.
+Every response for the frame's files (`/iframe/`, `/iframe/<path>`) has `Content-Security-Policy: frame-ancestors 'self' <iframe.allowed_origins>`, so browsers show the chat only on the listed sites and its own. Without the [config file](#mcp-servers) key it is only `'self'`.
+
+```yaml
+iframe:
+  allowed_origins:
+    - https://wiki.example.com
+    - https://example.com
+```
+
+Each entry is `http` (local testing) or `https`, a host and an optional port; it is lowercased. An empty list, or an entry with anything else (a path, a trailing `/`, a wildcard, whitespace, `;`, `,`, an IPv6 address), stops the startup.
+
+## History key
+
+The host page chooses which chat history the frame shows (`historyKey`). `POST /iframe/api/chat` and every `/iframe/api/conversations` endpoint need it in the header `X-Chat-History-Key`: 1 to 260 visible ASCII characters without spaces (e.g. `https://wiki.example.com/handbook`), compared exactly, including case. Missing or invalid: `400` (plain text). Pages that send the same key share one history, also across sites. It only sorts a user's own chats and protects nothing: users only ever reach their own, but any listed site can use another site's key.
+
+Chats saved before the key existed have their page's bare host as the key (e.g. `wiki.example.com`).
 
 ## Virtual keys
 
@@ -27,8 +44,8 @@ Each user chats with the Bifrost virtual key whose name equals their email (case
 | Method | Path                             | Auth             | Response                                                                                               |
 | ------ | -------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------ |
 | GET    | `/iframe`                        | none             | `301` → `/iframe/`                                                                                     |
-| GET    | `/iframe/`                       | none             | The page (`web/iframe.html`)                                                                           |
-| GET    | `/iframe/debug`                  | none             | Debug builds only: a host page embedding the chat, for local testing                                   |
+| GET    | `/iframe/`                       | none             | The page (`web/iframe.html`); blank until a host page configures it                                    |
+| GET    | `/iframe/debug`                  | none             | Debug builds only: a host page with an editor for the options of `createSparkFrame`                    |
 | GET    | `/iframe/api/config`             | none             | JSON: the MCP servers host pages may select                                                            |
 | GET    | `/iframe/api/me`                 | session          | JSON identity                                                                                          |
 | POST   | `/iframe/api/chat`               | session          | SSE stream                                                                                             |
@@ -37,6 +54,7 @@ Each user chats with the Bifrost virtual key whose name equals their email (case
 | GET    | `/iframe/api/conversations/<id>` | session          | JSON: one saved chat in display form                                                                   |
 | DELETE | `/iframe/api/conversations/<id>` | session          | `204`                                                                                                  |
 | GET    | `/iframe/integration.js`         | none, any origin | Host-side ES module (`web/integration.ts`, transpiled), `Access-Control-Allow-Origin: *`               |
+| GET    | `/iframe/signed-in.html`         | by the proxy     | The page the **Sign in** button opens; closes its tab. `Cache-Control: no-store`                       |
 | GET    | `/iframe/<path>`                 | none             | `web/<path>` (TSX/TS/SCSS transpiled on serve). Unknown paths fall back to `web/index.html` with `200` |
 
 ### `GET /iframe/api/config`
@@ -50,11 +68,11 @@ Finds (or creates) the user's key. `Cache-Control: no-store`.
 - `200` `{"email": "jane.doe@example.com", "key_created": false}`; `key_created` is `true` only on the request that created the key.
 - Errors, JSON `{"error": "<message safe to show>"}`:
 
-| Status | When                                  | Example                                                                                                                                                                         |
-| ------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 401    | No session                            | `not signed in`                                                                                                                                                                 |
-| 403    | Malformed, or more than one header    | `"example.com" is not an email address`, `more than one X-Forwarded-Email header`                                                                                        |
-| 502    | Key lookup/creation failed            | `your Bifrost key (jane.doe@example.com) is disabled`, `2 Bifrost keys are named …; ask an admin to remove the extras`, `bifrost GET /api/governance/virtual-keys: HTTP 401: …` |
+| Status | When                               | Example                                                                                                                                                                         |
+| ------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 401    | No session                         | `not signed in`                                                                                                                                                                 |
+| 403    | Malformed, or more than one header | `"example.com" is not an email address`, `more than one X-Forwarded-Email header`                                                                                               |
+| 502    | Key lookup/creation failed         | `your Bifrost key (jane.doe@example.com) is disabled`, `2 Bifrost keys are named …; ask an admin to remove the extras`, `bifrost GET /api/governance/virtual-keys: HTTP 401: …` |
 
 ### `POST /iframe/api/chat`
 
@@ -117,7 +135,7 @@ Otherwise `200`, `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `
 
 The turn loop: call the model (`POST <bifrost>/v1/chat/completions`, streaming) with the system prompt, the history and the client tools; stream text as `delta`; if the reply has tool calls, run each in order (client tools by name; tools of a server in the request's `mcpServers`, i.e. named `<server>-<tool>`, on that server; any other name gets `error: tool <name> is not available`), append the results and call the model again, up to `--max-tool-rounds` rounds. Tool failures become `error: …` results the model sees. A client tool waits up to 10 min (`error: the tool did not return a result in time`). Reasoning is not kept in the history.
 
-Each conversation is keyed by `email/host/conversation` (see [Hosts](#hosts)) and runs one turn at a time. After each completed turn the whole history (messages, tool calls and tool results as the model saw them; no reasoning, no system prompt) is saved to the database (`--database-url`), so a conversation continues after a restart or on another device: the first turn on a conversation not in memory loads it from the database (`error` event `unable to load this chat` if that fails). A save failure is only logged; the turn still ends with `done`. Failed and abandoned turns are not saved. If the browser disconnects, the turn is dropped on the next failed write (≤ 15 s) and the history stays as it was. Memory keeps a conversation for 6 h after its last use; the database keeps it for `--history-ttl-days` after its last completed turn (checked on every read, rows deleted every 10 min).
+Each conversation is keyed by email, history key and conversation id (see [History key](#history-key)) and runs one turn at a time. After each completed turn the whole history (messages, tool calls and tool results as the model saw them; no reasoning, no system prompt) is saved to the database (`--database-url`), so a conversation continues after a restart or on another device: the first turn on a conversation not in memory loads it from the database (`error` event `unable to load this chat` if that fails). A save failure is only logged; the turn still ends with `done`. Failed and abandoned turns are not saved. If the browser disconnects, the turn is dropped on the next failed write (≤ 15 s) and the history stays as it was. Memory keeps a conversation for 6 h after its last use; the database keeps it for `--history-ttl-days` after its last completed turn (checked on every read, rows deleted every 10 min).
 
 #### Charts
 
@@ -152,7 +170,7 @@ The same instructions tell the model it can put diagrams in a reply: a fenced co
 
 ### `GET /iframe/api/conversations`
 
-The caller's unexpired saved chats on this host, newest first, at most 50: `[{"id": "…", "title": "…", "model": "…", "updatedAt": <unix seconds>}]`. `title` is the chat's [generated name](#chat-names), or else the first message with whitespace collapsed, cut to 80 characters (+ `…`); `model` is the last turn's. `500 unable to read the chat history` on a database error; `401`/`403` as `/iframe/api/me` (plain text).
+The caller's unexpired saved chats under this [history key](#history-key), newest first, at most 50: `[{"id": "…", "title": "…", "model": "…", "updatedAt": <unix seconds>}]`. `title` is the chat's [generated name](#chat-names), or else the first message with whitespace collapsed, cut to 80 characters (+ `…`); `model` is the last turn's. `500 unable to read the chat history` on a database error; `401`/`403` as `/iframe/api/me` (plain text).
 
 ### `GET /iframe/api/conversations/<id>`
 
@@ -178,7 +196,7 @@ One of the caller's chats: `{"id", "title", "turns"}`, where `turns` is
 ]
 ```
 
-One assistant turn holds everything between two user messages. `args` is the JSON arguments string, `result` is `null` if the history has none, `client` is true for a host page's tool, whose name never has a `-`. `404 not found` if the id is invalid, missing, expired, another user's or another host's; `500 unable to read the chat`.
+One assistant turn holds everything between two user messages. `args` is the JSON arguments string, `result` is `null` if the history has none, `client` is true for a host page's tool, whose name never has a `-`. `404 not found` if the id is invalid, missing, expired, another user's or under another history key; `500 unable to read the chat`.
 
 ### `DELETE /iframe/api/conversations/<id>`
 
@@ -213,6 +231,8 @@ app: # optional
 naming_model: deepseek-flash # optional, see Chat names
 model_config: [] # see Models
 model_reporting_mappings: [] # see Models
+iframe: # optional, see Embedding sites
+  allowed_origins: [https://wiki.example.com]
 default_enabled_mcps: [web_search, wiki_read_only] # optional, this is the default
 mcp_servers:
   wiki_read_only: # [A-Za-z0-9_]{1,64}
@@ -276,18 +296,18 @@ With `naming_model` in the [config file](#mcp-servers), that model names each ne
 
 ## `serve` flags
 
-| Flag                       | Environment variable           | Default                                                                                                                                                                                                                                                                  |
-| -------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--address`, `--port`      |                                | `127.0.0.1`, `8080`. Only the [proxy](#identity) may reach the server                                                                                                                                                                                                    |
-| `--bifrost-url`            | `SPARK_BIFROST_URL`            | `http://localhost:5050`. Inference and the admin API                                                                                                                                                                                                                     |
-| `--bifrost-admin-username` | `SPARK_BIFROST_ADMIN_USERNAME` | required                                                                                                                                                                                                                                                                 |
-| `--bifrost-admin-password` | `SPARK_BIFROST_ADMIN_PASSWORD` | required                                                                                                                                                                                                                                                                 |
-| `--config-file`            | `SPARK_CONFIG_FILE`            | unset. YAML file with the [app's name and icon](api.md#get-apiconfig), the [models](#models) to offer and report usage under, the [MCP servers](#mcp-servers), those on by default, and the [naming model](#chat-names)                                                  |
-| `--mcp-clients`            | `SPARK_MCP_CLIENTS`            | empty: [MCP servers](#mcp-servers) host pages may select (comma-separated). A name that isn't in the config file stops the startup                                                                                                                                       |
-| `--max-tool-rounds`        | `SPARK_MAX_TOOL_ROUNDS`        | `10` (≥ 1)                                                                                                                                                                                                                                                               |
-| `--max-tool-result-chars`  | `SPARK_MAX_TOOL_RESULT_CHARS`  | `20000` bytes (≥ 1)                                                                                                                                                                                                                                                      |
-| `--database-url`           | `SPARK_DATABASE_URL`           | `sqlite::memory:` (saved chats last until exit). `postgres://user@host/db` or `sqlite://<file>?mode=rwc`; the schema is created at startup, and startup fails if the database can't be reached                                                                           |
-| `--database-password-file` | `SPARK_DATABASE_PASSWORD_FILE` | unset. File whose content (trailing whitespace trimmed) is used as the password in `--database-url`                                                                                                                                                                      |
-| `--token-key-file`         | `SPARK_TOKEN_KEY_FILE`         | unset. File holding the key that encrypts the [values](api.md#put-apivariablesname) users save: 32 bytes in base64 (`openssl rand -base64 32`). Required if a server in the config file has `needs`, except with the default in-memory database, which gets a random key |
-| `--history-ttl-days`       | `SPARK_HISTORY_TTL_DAYS`       | `30` (1–65535): days a saved chat is kept after its last completed turn, or after it was unpinned if later; pinned chats don't expire ([`/api`](api.md#chats) only)                                                                                                      |
-| `--debug-user-email`       | `SPARK_DEBUG_USER_EMAIL`       | unset. Local testing only                                                                                                                                                                                                                                                |
+| Flag                       | Environment variable           | Default                                                                                                                                                                                                                                                                       |
+| -------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--address`, `--port`      |                                | `127.0.0.1`, `8080`. Only the [proxy](#identity) may reach the server                                                                                                                                                                                                         |
+| `--bifrost-url`            | `SPARK_BIFROST_URL`            | `http://localhost:5050`. Inference and the admin API                                                                                                                                                                                                                          |
+| `--bifrost-admin-username` | `SPARK_BIFROST_ADMIN_USERNAME` | required                                                                                                                                                                                                                                                                      |
+| `--bifrost-admin-password` | `SPARK_BIFROST_ADMIN_PASSWORD` | required                                                                                                                                                                                                                                                                      |
+| `--config-file`            | `SPARK_CONFIG_FILE`            | unset. YAML file with the [app's name and icon](api.md#get-apiconfig), the [models](#models) to offer and report usage under, the [MCP servers](#mcp-servers), those on by default, the [naming model](#chat-names) and the [sites that may embed the chat](#embedding-sites) |
+| `--mcp-clients`            | `SPARK_MCP_CLIENTS`            | empty: [MCP servers](#mcp-servers) host pages may select (comma-separated). A name that isn't in the config file stops the startup                                                                                                                                            |
+| `--max-tool-rounds`        | `SPARK_MAX_TOOL_ROUNDS`        | `10` (≥ 1)                                                                                                                                                                                                                                                                    |
+| `--max-tool-result-chars`  | `SPARK_MAX_TOOL_RESULT_CHARS`  | `20000` bytes (≥ 1)                                                                                                                                                                                                                                                           |
+| `--database-url`           | `SPARK_DATABASE_URL`           | `sqlite::memory:` (saved chats last until exit). `postgres://user@host/db` or `sqlite://<file>?mode=rwc`; the schema is created at startup, and startup fails if the database can't be reached                                                                                |
+| `--database-password-file` | `SPARK_DATABASE_PASSWORD_FILE` | unset. File whose content (trailing whitespace trimmed) is used as the password in `--database-url`                                                                                                                                                                           |
+| `--token-key-file`         | `SPARK_TOKEN_KEY_FILE`         | unset. File holding the key that encrypts the [values](api.md#put-apivariablesname) users save: 32 bytes in base64 (`openssl rand -base64 32`). Required if a server in the config file has `needs`, except with the default in-memory database, which gets a random key      |
+| `--history-ttl-days`       | `SPARK_HISTORY_TTL_DAYS`       | `30` (1–65535): days a saved chat is kept after its last completed turn, or after it was unpinned if later; pinned chats don't expire ([`/api`](api.md#chats) only)                                                                                                           |
+| `--debug-user-email`       | `SPARK_DEBUG_USER_EMAIL`       | unset. Local testing only                                                                                                                                                                                                                                                     |

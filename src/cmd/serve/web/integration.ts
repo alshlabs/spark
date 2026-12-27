@@ -1,8 +1,12 @@
 // Spark Chat integration script (ES module), served as /iframe/integration.js.
 // Docs: docs/iframe-integration.md.
 //
-//   import { createSparkFrame } from '/.chat/integration.js'
-//   const { iframe, ctx } = createSparkFrame({ baseUrl: '/.chat', availableModels: [...] })
+//   import { createSparkFrame } from 'https://chat.example.com/iframe/integration.js'
+//   const { iframe, ctx } = createSparkFrame({
+//     baseUrl: 'https://chat.example.com/iframe',
+//     historyKey: location.origin,
+//     availableModels: [...],
+//   })
 //   container.appendChild(iframe)
 //   await ctx.start()
 //
@@ -46,8 +50,13 @@ export type SparkTool = {
 };
 
 export type SparkFrameOptions = {
-  /** Path on this site that proxies to https://chat.example.com/iframe/ (required). */
+  /** The chat's address, such as https://chat.example.com/iframe (required). */
   baseUrl: string;
+  /**
+   * Which chat history to show (required): pages with the same key share one.
+   * 1 to 260 visible ASCII characters without spaces; start it with your origin.
+   */
+  historyKey: string;
   /** Theme overrides per scheme (CSS variable names without "--"). */
   theme?: ThemeInput;
   colorScheme?: ColorScheme;
@@ -86,6 +95,7 @@ type Data = Record<string, any>;
 export function createSparkFrame(options: SparkFrameOptions) {
   const {
     baseUrl,
+    historyKey,
     theme = {},
     colorScheme = "auto",
     title = "Spark Chat",
@@ -99,7 +109,13 @@ export function createSparkFrame(options: SparkFrameOptions) {
   } = options || ({} as SparkFrameOptions);
   if (!baseUrl) {
     throw new TypeError(
-      "createSparkFrame: baseUrl is required: a path on this site that proxies to https://chat.example.com/iframe/",
+      "createSparkFrame: baseUrl is required: the chat's address, such as https://chat.example.com/iframe",
+    );
+  }
+  // The server has the same rule: the key travels in a header.
+  if (typeof historyKey !== "string" || !/^[!-~]{1,260}$/.test(historyKey)) {
+    throw new TypeError(
+      "createSparkFrame: historyKey is required: 1 to 260 visible ASCII characters without spaces, such as location.origin",
     );
   }
   checkScheme(colorScheme);
@@ -115,16 +131,9 @@ export function createSparkFrame(options: SparkFrameOptions) {
 
   const base = new URL(String(baseUrl).replace(/\/*$/, "/"), document.baseURI);
   const origin = base.origin;
-  if (origin !== location.origin) {
-    console.warn(
-      "Spark Chat: baseUrl is on another origin (" +
-        origin +
-        "). Sign-in and theming only work when the chat is proxied on this site.",
-    );
-  }
 
   const iframe = document.createElement("iframe");
-  iframe.src = new URL("./?embed=1", base).href;
+  iframe.src = new URL("./", base).href;
   iframe.title = title;
   iframe.setAttribute("allow", "clipboard-write");
   // Hidden until ctx.start() has delivered the configuration and the chat has applied it.
@@ -137,6 +146,7 @@ export function createSparkFrame(options: SparkFrameOptions) {
   });
 
   const config: Data = {
+    historyKey,
     theme: copyTheme(theme),
     colorScheme,
     showModelPicker: showModelPicker === true,
@@ -349,7 +359,7 @@ export function createSparkFrame(options: SparkFrameOptions) {
               () =>
                 reject(
                   new Error(
-                    "Spark Chat: the chat did not load. Check baseUrl and the proxy to https://chat.example.com/iframe/",
+                    "Spark Chat: the chat did not load. Check baseUrl, and that the chat server's iframe.allowed_origins lists this site",
                   ),
                 ),
               timeout,

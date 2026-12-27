@@ -1,5 +1,5 @@
 use super::HandlerContext;
-use super::PAGE_HOST;
+use super::PAGE_HISTORY_KEY;
 use super::history_cutoff;
 use super::session_email;
 use super::text;
@@ -88,7 +88,13 @@ async fn last_mcp_servers(
   email: &str,
 ) -> anyhow::Result<Option<Vec<String>>> {
   let since = history_cutoff(ctx.history_ttl)?;
-  match repository::last_mcp_servers(&mut *ctx.db.acquire().await?, email, PAGE_HOST, since).await?
+  match repository::last_mcp_servers(
+    &mut *ctx.db.acquire().await?,
+    email,
+    PAGE_HISTORY_KEY,
+    since,
+  )
+  .await?
   {
     Some(servers) => Ok(Some(serde_json::from_str(&servers)?)),
     None => Ok(None),

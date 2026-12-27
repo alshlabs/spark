@@ -17,6 +17,13 @@ struct ConfigFile {
   model_reporting_mappings: Option<Vec<ModelReportingMapping>>,
   /// `None` when every entry is commented out.
   mcp_servers: Option<BTreeMap<String, McpServerConfig>>,
+  iframe: Option<IframeConfig>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IframeConfig {
+  allowed_origins: Vec<String>,
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -27,6 +34,7 @@ struct AppConfig {
 }
 
 const DEFAULT_TITLE: &str = "Spark";
+const FRAME_ANCESTORS: &str = "frame-ancestors 'self'";
 
 /// The settings in `--config-file`.
 pub struct Config {
@@ -38,6 +46,8 @@ pub struct Config {
   pub naming_model: Option<String>,
   pub models: ModelCatalog,
   pub mcp_servers: McpServers,
+  /// The frame's `Content-Security-Policy`: the sites that may embed the chat.
+  pub frame_ancestors: String,
 }
 
 impl Default for Config {
@@ -48,6 +58,7 @@ impl Default for Config {
       naming_model: None,
       models: ModelCatalog::default(),
       mcp_servers: McpServers::default(),
+      frame_ancestors: FRAME_ANCESTORS.to_owned(),
     }
   }
 }
@@ -60,6 +71,22 @@ impl Config {
       None => anyhow::anyhow!("not a valid config"),
     })?;
     let app = file.app.unwrap_or_default();
+    let mut frame_ancestors = FRAME_ANCESTORS.to_owned();
+    if let Some(iframe) = file.iframe {
+      anyhow::ensure!(
+        !iframe.allowed_origins.is_empty(),
+        "iframe.allowed_origins is empty"
+      );
+      for (number, entry) in (1..).zip(&iframe.allowed_origins) {
+        let Some(origin) = origin(entry) else {
+          anyhow::bail!(
+            "iframe.allowed_origins: entry {number} is not an origin such as https://wiki.example.com (http or https, a host and an optional port, nothing else)"
+          );
+        };
+        frame_ancestors.push(' ');
+        frame_ancestors.push_str(&origin);
+      }
+    }
     Ok(Self {
       title: app
         .title
@@ -79,6 +106,31 @@ impl Config {
         file.mcp_servers.unwrap_or_default(),
         file.default_enabled_mcps,
       )?,
+      frame_ancestors,
     })
   }
+}
+
+/// `entry` in lowercase, if it is an origin and nothing else. It goes into a
+/// response header, so anything more (a path, a wildcard, `;`) is refused.
+fn origin(entry: &str) -> Option<String> {
+  let origin = entry.to_ascii_lowercase();
+  let authority = origin
+    .strip_prefix("https://")
+    .or_else(|| origin.strip_prefix("http://"))?;
+  let (host, port) = match authority.split_once(':') {
+    Some((host, port)) => (host, Some(port)),
+    None => (authority, None),
+  };
+  let label = |label: &str| {
+    !label.is_empty()
+      && label
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+  };
+  // `parse` alone would accept a `+`.
+  let number = |port: &str| {
+    port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|port| port > 0)
+  };
+  (host.split('.').all(label) && port.is_none_or(number)).then_some(origin)
 }

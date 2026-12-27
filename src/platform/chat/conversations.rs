@@ -10,7 +10,7 @@ use super::ChatError;
 
 type History = Arc<tokio::sync::Mutex<Vec<Message>>>;
 
-/// In-memory conversation histories by key (`email/host/conversation`). Locking a
+/// In-memory conversation histories by key (`email history-key conversation`). Locking a
 /// history serialises the turns of one conversation.
 #[derive(Default)]
 pub struct Conversations {

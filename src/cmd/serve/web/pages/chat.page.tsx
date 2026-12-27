@@ -3,6 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { rx, subscribe, useInject, useViewModel } from "../libs/rx.ts";
 import {
   BackendService,
+  HttpError,
   type ChatEvent,
   type SavedChat,
 } from "../services/backend.service.ts";
@@ -24,6 +25,7 @@ type History =
 type Me =
   | { state: "checking" }
   | { state: "ok"; email: string; created: boolean }
+  | { state: "signedOut" }
   | { state: "error"; error: string };
 
 const errorMessage = (err: unknown) =>
@@ -61,6 +63,10 @@ export class ChatPageViewModel {
   input: HTMLTextAreaElement | null = null;
   @rx accessor conversation: string = crypto.randomUUID();
   #abort: AbortController | null = null;
+  /** Who was last signed in; kept while signed out. */
+  #email = "";
+  #checking = false;
+  #signOuts = 0;
   #unsubscribe: Array<() => void> = [];
   readonly #embed: EmbedService;
   readonly #backend: BackendService;
@@ -103,7 +109,18 @@ export class ChatPageViewModel {
       embed.onHostCommand("setReasoningLevel", (l) => (this.chosenLevel = l)),
       embed.onHostCommand("newChat", () => this.newChat()),
     );
-    void this.#loadIdentity();
+    // The user can sign in or out, or as someone else, in another tab: look
+    // again when they come back.
+    const recheck = () => {
+      if (document.visibilityState === "visible") void this.#checkSession();
+    };
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("focus", recheck);
+    this.#unsubscribe.push(() => {
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("focus", recheck);
+    });
+    void this.#checkSession();
   }
 
   onDestroy() {
@@ -111,15 +128,52 @@ export class ChatPageViewModel {
     this.#abort?.abort();
   }
 
-  async #loadIdentity() {
+  async #checkSession() {
+    if (this.#checking) return;
+    this.#checking = true;
+    // An answer that another call's 401 overtook says nothing about now.
+    const signOuts = this.#signOuts;
     try {
       const { email, key_created } = await this.#backend.identity();
+      if (signOuts !== this.#signOuts) return;
+      // Nothing new: the host has heard it, and `created` stays on show.
+      if (this.me.state === "ok" && email === this.#email) return;
+      if (this.#email && this.#email !== email) this.#forgetUser();
+      this.#email = email;
       this.me = { state: "ok", email, created: !!key_created };
       this.#embed.notifyHost("signedIn", { email });
     } catch (err) {
-      this.me = { state: "error", error: errorMessage(err) };
-      this.#embed.notifyHost("signedOut", { reason: errorMessage(err) });
+      if (this.#sessionEnded(err) || signOuts !== this.#signOuts) return;
+      // A blip mustn't hide the chat of someone already signed in.
+      if (this.me.state === "ok") return;
+      const error = errorMessage(err);
+      if (this.me.state !== "error" || this.me.error !== error)
+        this.#embed.notifyHost("signedOut", { reason: error });
+      this.me = { state: "error", error };
+    } finally {
+      this.#checking = false;
     }
+  }
+
+  /** Shows the sign-in button if `err` says that there is no session. */
+  #sessionEnded(err: unknown): boolean {
+    if (!(err instanceof HttpError) || err.status !== 401) return false;
+    if (this.me.state !== "signedOut") {
+      this.#signOuts++;
+      this.me = { state: "signedOut" };
+      this.historyOpen = false;
+      // Not the response body: a proxy's is a whole HTML page.
+      this.#embed.notifyHost("signedOut", { reason: "not signed in" });
+    }
+    return true;
+  }
+
+  /** Leaves nothing of the previous user's: someone else signed in. */
+  #forgetUser() {
+    this.newChat();
+    this.draft = "";
+    this.history = { state: "loading" };
+    this.approval = "ask";
   }
 
   #refresh() {
@@ -139,20 +193,26 @@ export class ChatPageViewModel {
     if (this.historyOpen) void this.#loadHistory();
   }
 
+  // The calls below drop an answer that is meant for a previous user.
+
   async #loadHistory() {
+    const email = this.#email;
     this.history = { state: "loading" };
     try {
       const chats = await this.#backend.conversations();
-      this.history = { state: "ok", chats };
+      if (email === this.#email) this.history = { state: "ok", chats };
     } catch (err) {
-      this.history = { state: "error", error: errorMessage(err) };
+      if (!this.#sessionEnded(err) && email === this.#email)
+        this.history = { state: "error", error: errorMessage(err) };
     }
   }
 
   async openChat(id: string) {
     this.#abort?.abort();
+    const email = this.#email;
     try {
       const chat = await this.#backend.conversation(id);
+      if (email !== this.#email) return;
       this.turns = chat.turns.map((t) =>
         t.role === "user"
           ? t
@@ -173,15 +233,18 @@ export class ChatPageViewModel {
       this.stick = true;
       this.input?.focus();
     } catch (err) {
-      this.history = { state: "error", error: errorMessage(err) };
+      if (!this.#sessionEnded(err) && email === this.#email)
+        this.history = { state: "error", error: errorMessage(err) };
     }
   }
 
   async deleteChat(id: string) {
+    const email = this.#email;
     try {
       await this.#backend.deleteConversation(id);
     } catch (err) {
-      this.history = { state: "error", error: errorMessage(err) };
+      if (!this.#sessionEnded(err) && email === this.#email)
+        this.history = { state: "error", error: errorMessage(err) };
       return;
     }
     if (this.history.state === "ok")
@@ -272,8 +335,10 @@ export class ChatPageViewModel {
           item.result,
           ctrl.signal,
         );
-      } catch {
-        // The turn reports its own failure.
+      } catch (err) {
+        // Otherwise the turn reports its own failure. Without a session the
+        // result can never arrive, so don't leave the turn waiting for it.
+        if (this.#sessionEnded(err)) ctrl.abort();
       }
     };
     ctrl.signal.addEventListener("abort", () => {
@@ -337,9 +402,17 @@ export class ChatPageViewModel {
         this.#refresh();
       }
     } catch (err) {
-      turn.error = isAbort(err) ? "Stopped." : errorMessage(err);
-      if (!isAbort(err))
-        this.#embed.notifyHost("error", { message: errorMessage(err) });
+      if (this.#sessionEnded(err)) {
+        // The message was refused: give it back, ahead of anything typed since.
+        if (session === this.conversation) {
+          this.turns = this.turns.slice(0, -2);
+          this.draft = [message, this.draft].filter(Boolean).join("\n\n");
+        }
+      } else {
+        turn.error = isAbort(err) ? "Stopped." : errorMessage(err);
+        if (!isAbort(err))
+          this.#embed.notifyHost("error", { message: errorMessage(err) });
+      }
     } finally {
       // Mark tools that never got a result (stopped mid-call).
       for (const it of turn.items)
@@ -417,11 +490,15 @@ export function ChatPage() {
 
   const placeholder = busy
     ? "Waiting for the reply…"
-    : !vm.signedIn
-      ? "Sign in to the host page to chat"
-      : !model
-        ? "No model configured by the host page"
-        : "Message Spark Chat…";
+    : me.state === "checking"
+      ? "Connecting…"
+      : me.state === "signedOut"
+        ? "Sign in to use the chat"
+        : me.state === "error"
+          ? "The chat isn't available"
+          : !model
+            ? "No model configured by the host page"
+            : "Message Spark Chat…";
 
   return (
     <div
@@ -439,6 +516,7 @@ export function ChatPage() {
             className={"icon" + (vm.historyOpen ? " active" : "")}
             title="Chat history"
             aria-expanded={vm.historyOpen}
+            disabled={me.state === "signedOut"}
             onClick={() => vm.toggleHistory()}
           >
             <svg
@@ -525,6 +603,15 @@ export function ChatPage() {
         onScroll={onScroll}
         onLoadCapture={stickToEnd} // a diagram was drawn
       >
+        {me.state === "signedOut" && (
+          <div className="sign-in">
+            <p>Sign in to use the chat</p>
+            {/* Opened right in the click, or popup blockers stop it. */}
+            <button onClick={() => window.open("./signed-in.html")}>
+              Sign in
+            </button>
+          </div>
+        )}
         {me.state === "error" && (
           <div className="notice">Not signed in: {me.error}</div>
         )}
@@ -537,16 +624,18 @@ export function ChatPage() {
         {turns.length === 0 && ready && (
           <div className="empty">Ask anything. Web search is available.</div>
         )}
-        {turns.map((t, i) =>
-          t.role === "user" ? (
-            <div className="user-msg">{t.text}</div>
-          ) : (
-            <ReplyTimeline
-              turn={t.turn}
-              busy={busy && i === turns.length - 1}
-            />
-          ),
-        )}
+        {/* Hidden until it is known who is looking. */}
+        {vm.signedIn &&
+          turns.map((t, i) =>
+            t.role === "user" ? (
+              <div className="user-msg">{t.text}</div>
+            ) : (
+              <ReplyTimeline
+                turn={t.turn}
+                busy={busy && i === turns.length - 1}
+              />
+            ),
+          )}
       </main>
 
       <footer className="composer-wrap">

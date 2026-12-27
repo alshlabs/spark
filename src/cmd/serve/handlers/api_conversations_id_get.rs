@@ -1,5 +1,5 @@
 use super::HandlerContext;
-use super::PAGE_HOST;
+use super::PAGE_HISTORY_KEY;
 use super::history_cutoff;
 use super::session_email;
 use super::text;
@@ -44,11 +44,12 @@ async fn load(
 ) -> anyhow::Result<Option<serde_json::Value>> {
   let since = history_cutoff(ctx.history_ttl)?;
   let mut conn = ctx.db.acquire().await?;
-  let Some(stored) = repository::get_conversation(&mut conn, email, PAGE_HOST, id, since).await?
+  let Some(stored) =
+    repository::get_conversation(&mut conn, email, PAGE_HISTORY_KEY, id, since).await?
   else {
     return Ok(None);
   };
-  let summaries = repository::list_step_summaries(&mut conn, email, PAGE_HOST, id).await?;
+  let summaries = repository::list_step_summaries(&mut conn, email, PAGE_HISTORY_KEY, id).await?;
   let messages: Vec<Message> = serde_json::from_str(&stored.messages)?;
   let mcp_servers: Vec<String> = serde_json::from_str(&stored.mcp_servers)?;
   let mut turns = chat::display_turns(&messages);

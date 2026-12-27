@@ -5,10 +5,10 @@ use tokio::io::DuplexStream;
 use tokio::sync::mpsc;
 
 use super::HandlerContext;
-use super::conversation_host;
 use super::conversation_key;
 use super::generate_title;
 use super::history_cutoff;
+use super::history_key;
 use super::read_body;
 use super::save_title;
 use super::session_user;
@@ -29,8 +29,8 @@ pub async fn iframe_api_chat_post(
   res: uhttp::Response,
   ctx: HandlerContext,
 ) -> uhttp::HandlerResult {
-  let host = match conversation_host(&req) {
-    Ok(host) => host,
+  let history_key = match history_key(&req) {
+    Ok(history_key) => history_key,
     Err(refusal) => return text(res, refusal.status, &refusal.message),
   };
   let Some(body) = read_body(&mut req.body, MAX_BODY).await? else {
@@ -71,7 +71,7 @@ pub async fn iframe_api_chat_post(
   request.system_prompt = chat::with_chart_instructions(&request.system_prompt);
 
   let (body, out) = uhttp::ResponseBody::chunked(STREAM_BUFFER);
-  tokio::spawn(stream_turn(ctx, email, host, key, request, out));
+  tokio::spawn(stream_turn(ctx, email, history_key, key, request, out));
   res
     .status(uhttp::StatusCode::OK)
     .header(uhttp::headers::CONTENT_TYPE, "text/event-stream")
@@ -87,15 +87,16 @@ pub async fn iframe_api_chat_post(
 async fn stream_turn(
   ctx: HandlerContext,
   email: String,
-  host: String,
+  history_key: String,
   key: String,
   request: ChatRequest,
   mut out: DuplexStream,
 ) {
-  let history = match ctx
-    .conversations
-    .get(&conversation_key(&email, &host, &request.conversation))
-  {
+  let history = match ctx.conversations.get(&conversation_key(
+    &email,
+    &history_key,
+    &request.conversation,
+  )) {
     Ok(history) => history,
     Err(err) => {
       eprintln!("chat {email} {}: {err}", request.conversation);
@@ -104,7 +105,7 @@ async fn stream_turn(
   };
   let mut history = history.lock().await;
   if history.is_empty() {
-    match load(&ctx, &email, &host, &request.conversation).await {
+    match load(&ctx, &email, &history_key, &request.conversation).await {
       Ok(saved) => *history = saved,
       Err(err) => {
         eprintln!("chat {email} {}: loading: {err:#}", request.conversation);
@@ -183,7 +184,7 @@ async fn stream_turn(
       if let Err(err) = save(
         &ctx,
         &email,
-        &host,
+        &history_key,
         &request,
         title.as_ref().and_then(Option::as_deref),
         &messages,
@@ -217,19 +218,21 @@ async fn stream_turn(
     && title.is_none()
     && let Some(title) = naming.await
   {
-    save_title(&ctx, &email, &host, &request, &title).await;
+    save_title(&ctx, &email, &history_key, &request, &title).await;
   }
 }
 
-/// The saved history of `email`'s conversation `id` on `host`; empty if there is none.
+/// The saved history of `email`'s conversation `id` under `history_key`; empty if there is none.
 async fn load(
   ctx: &HandlerContext,
   email: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
 ) -> anyhow::Result<Vec<Message>> {
   let since = history_cutoff(ctx.history_ttl)?;
-  match repository::get_conversation(&mut *ctx.db.acquire().await?, email, host, id, since).await? {
+  match repository::get_conversation(&mut *ctx.db.acquire().await?, email, history_key, id, since)
+    .await?
+  {
     Some(stored) => Ok(serde_json::from_str(&stored.messages)?),
     None => Ok(Vec::new()),
   }
@@ -238,7 +241,7 @@ async fn load(
 async fn save(
   ctx: &HandlerContext,
   email: &str,
-  host: &str,
+  history_key: &str,
   request: &ChatRequest,
   title: Option<&str>,
   messages: &[Message],
@@ -249,7 +252,7 @@ async fn save(
   repository::save_conversation(
     &mut tx,
     email,
-    host,
+    history_key,
     &request.conversation,
     title.unwrap_or(&first_message),
     &request.model,

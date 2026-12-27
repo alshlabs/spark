@@ -6,7 +6,7 @@ use tokio::io::DuplexStream;
 use tokio::sync::mpsc;
 
 use super::HandlerContext;
-use super::PAGE_HOST;
+use super::PAGE_HISTORY_KEY;
 use super::conversation_key;
 use super::generate_summary;
 use super::generate_title;
@@ -105,17 +105,17 @@ async fn stream_turn(
   request: ChatRequest,
   mut out: DuplexStream,
 ) {
-  let history =
-    match ctx
-      .conversations
-      .get(&conversation_key(&email, PAGE_HOST, &request.conversation))
-    {
-      Ok(history) => history,
-      Err(err) => {
-        eprintln!("chat {email} {}: {err}", request.conversation);
-        return;
-      }
-    };
+  let history = match ctx.conversations.get(&conversation_key(
+    &email,
+    PAGE_HISTORY_KEY,
+    &request.conversation,
+  )) {
+    Ok(history) => history,
+    Err(err) => {
+      eprintln!("chat {email} {}: {err}", request.conversation);
+      return;
+    }
+  };
   let mut history = history.lock().await;
   if history.is_empty() {
     match load(&ctx, &email, &request.conversation).await {
@@ -272,7 +272,7 @@ async fn stream_turn(
       OptionFuture::from(summarizing),
     );
     if let Some(text) = named
-      && save_title(&ctx, &email, PAGE_HOST, &request, &text).await
+      && save_title(&ctx, &email, PAGE_HISTORY_KEY, &request, &text).await
     {
       publish_chat(&ctx, &email, &request.conversation).await;
       connected = connected
@@ -310,8 +310,14 @@ async fn load(
   id: &str,
 ) -> anyhow::Result<Vec<Message>> {
   let since = history_cutoff(ctx.history_ttl)?;
-  match repository::get_conversation(&mut *ctx.db.acquire().await?, email, PAGE_HOST, id, since)
-    .await?
+  match repository::get_conversation(
+    &mut *ctx.db.acquire().await?,
+    email,
+    PAGE_HISTORY_KEY,
+    id,
+    since,
+  )
+  .await?
   {
     Some(stored) => Ok(serde_json::from_str(&stored.messages)?),
     None => Ok(Vec::new()),
@@ -332,7 +338,7 @@ async fn save(
   repository::save_conversation(
     &mut tx,
     email,
-    PAGE_HOST,
+    PAGE_HISTORY_KEY,
     &request.conversation,
     title.unwrap_or(&first_message),
     &request.model,
@@ -357,7 +363,7 @@ async fn save_summary(
   repository::save_step_summary(
     &mut tx,
     email,
-    PAGE_HOST,
+    PAGE_HISTORY_KEY,
     &request.conversation,
     steps_id,
     summary,

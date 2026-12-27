@@ -2,34 +2,17 @@
 
 Spark Chat is a chat panel you can put in any internal web page. A small ES module, `integration.js`, creates the iframe, passes it your theme and lets your page talk to it.
 
-- Script: `https://chat.example.com/iframe/integration.js` (load it through your proxy path, below)
+- Script: `https://chat.example.com/iframe/integration.js`
 - This guide: `https://chat.example.com/iframe/docs/iframe-integration.md` (also `/docs/iframe-integration.md` on the chat server)
 - Protocol version: **1**
 
-## 1. Proxy the chat onto your site (required)
+The iframe loads straight from the chat server and uses the user's sign-in there. Your app isn't asked who the user is and needs no proxy.
 
-The chat must be served on your own origin. Add a reverse-proxy path, for example `/.chat/`, that forwards to `https://chat.example.com/iframe/`.
+## 1. Set up (required)
 
-The chat server learns who the user is from the `X-Forwarded-Email` header, which a proxy it trusts sets (see [Identity](iframe.md#identity)). There are two ways to get there:
-
-- **Shared sign-in:** the sign-in cookie of the chat's proxy covers your site too (e.g. oauth2-proxy with `--cookie-domain=.example.com`). Pass cookies through, as below; the chat's proxy checks them.
-- **Your own sign-in:** your proxy authenticates the user, sets `X-Forwarded-Email` itself, replacing any the browser sent, and forwards straight to the chat server instead of its public address. The server's admins must allow your proxy to connect.
-
-nginx, with shared sign-in:
-
-```nginx
-location /.chat/ {
-    proxy_pass https://chat.example.com/iframe/;
-    proxy_set_header Host chat.example.com;
-    proxy_ssl_server_name on;
-    proxy_http_version 1.1;
-    proxy_buffering off;          # replies stream
-    proxy_read_timeout 600s;
-    # Cookie headers are forwarded by default; do not strip them.
-}
-```
-
-Without the proxy (iframe pointing straight at `chat.example.com`), the chat shows "Not signed in" and theming is ignored.
+1. **Be on the same site as the chat:** the same registrable domain, both over https. A chat on `chat.example.com` works on `wiki.example.com` and `example.com`, not on `wiki.example.org`: browsers don't send the chat's cookie into an iframe on another site.
+2. **Get your origin listed.** Ask the chat server's admins to add it to `iframe.allowed_origins` in the server's config file (e.g. `https://wiki.example.com`). Browsers refuse to show the chat on other sites.
+3. **If your pages send a `Content-Security-Policy`,** it must allow `https://chat.example.com` in `script-src` and `frame-src`.
 
 ## 2. Embed it
 
@@ -37,10 +20,11 @@ Without the proxy (iframe pointing straight at `chat.example.com`), the chat sho
 <div id="chat" style="height: 600px"></div>
 
 <script type="module">
-  import { createSparkFrame } from "/.chat/integration.js";
+  import { createSparkFrame } from "https://chat.example.com/iframe/integration.js";
 
   const { iframe, ctx } = createSparkFrame({
-    baseUrl: "/.chat", // your proxy path (required)
+    baseUrl: "https://chat.example.com/iframe", // the chat's address (required)
+    historyKey: location.origin, // which chat history (required), see History key
     availableModels: [{ id: "spark", modelID: "deepseek-flash" }], // required, see Models
     colorScheme: "auto", // 'light' | 'dark' | 'auto'
     theme: {
@@ -59,11 +43,24 @@ Without the proxy (iframe pointing straight at `chat.example.com`), the chat sho
 </script>
 ```
 
-Load the script from **your proxy path** (`/.chat/integration.js`): it is then same-origin and always matches the version of the chat inside the frame. Loading it from `https://chat.example.com/iframe/integration.js` also works (it is served with `Access-Control-Allow-Origin: *`) if the chat's proxy serves it without sign-in.
-
-The frame's own API is relative to it (`./api/config`, `./api/me`, `./api/chat`, `./api/tool-result`), so it works under any proxy prefix.
+The script is served with `Access-Control-Allow-Origin: *` and needs no sign-in. The frame's own API is relative to it (`./api/config`, `./api/me`, `./api/chat`, `./api/tool-result`).
 
 The iframe fills its container (`width: 100%; height: 100%`). Size the container with CSS; the chat scrolls inside itself.
+
+### Sign-in
+
+A user who is signed in to the chat can use it at once. Otherwise the chat shows "Sign in to use the chat" with a **Sign in** button, which opens the chat's sign-in in a new tab. The tab closes itself, or says it can be closed, and the chat then works; your page isn't reloaded. The same button appears if the session ends while the chat is open, and a message that couldn't be sent is put back in the message box. If someone else signs in, the chat starts afresh.
+
+The chat account is independent of your app's: the two can differ, and chats and costs belong to the chat account.
+
+### History key
+
+`historyKey` chooses which of the user's chat histories the frame shows. Pages that pass the same key share one history, also across sites; pages with different keys have separate ones. The server compares keys exactly, including case.
+
+- 1 to 260 visible ASCII characters, without spaces. There is no default.
+- Start it with your site's origin, so that two sites don't share a history by accident: `location.origin`, or `` `${location.origin}/handbook` `` for a part of a site.
+- It is fixed for the life of the frame. To switch, `destroy()` it and create a new one.
+- **It separates chats but doesn't protect them.** Only the signed-in user's own chats are ever shown, but any listed site can show the user's chats from another by using its key; if the user continues one, the model can pass its content to that site's tools.
 
 ## 3. API
 
@@ -73,7 +70,8 @@ Synchronous. Creates the iframe element and its controller; nothing loads until 
 
 | Option                     | Type                                | Default                  |                                                                                                                                                                                                                                                  |
 | -------------------------- | ----------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `baseUrl`                  | string                              | **required**             | Your proxy path. Resolved against the page URL, so `'/.chat'` works.                                                                                                                                                                             |
+| `baseUrl`                  | string                              | **required**             | The chat's address: `'https://chat.example.com/iframe'`.                                                                                                                                                                                         |
+| `historyKey`               | string                              | **required**             | Which chat history to show; see [History key](#history-key).                                                                                                                                                                                     |
 | `colorScheme`              | `'light'` \| `'dark'` \| `'auto'`   | `'auto'`                 | `'auto'` follows the user's system setting and switches live.                                                                                                                                                                                    |
 | `theme`                    | `{ light?: object, dark?: object }` | `{}`                     | Overrides per scheme; see [Theme](#6-theme).                                                                                                                                                                                                     |
 | `title`                    | string                              | `'Spark Chat'`           | Accessible title of the iframe.                                                                                                                                                                                                                  |
@@ -85,11 +83,11 @@ Synchronous. Creates the iframe element and its controller; nothing loads until 
 | `tools`                    | array of [tool](#5-tools)           | `[]`                     | Functions in your page that the model may call.                                                                                                                                                                                                  |
 | `mcpServers`               | array of string                     | `[]`                     | [Server tools](#server-tools) the model may use, by name (e.g. `'web_search'`, `'gitea_read_only'`). Fixed at start. `start()` rejects if a name isn't available on the chat server.                                                             |
 
-Throws `TypeError` if `baseUrl` is missing, `colorScheme` is invalid or `mcpServers` is not an array.
+Throws `TypeError` if `baseUrl` is missing, `historyKey` is missing or invalid, `colorScheme` is invalid or `mcpServers` is not an array.
 
 ### `ctx.start({ timeout = 15000 })` → `Promise<void>`
 
-Waits for the chat to load, sends your configuration, resolves once the chat has applied it, and then makes the iframe visible. Call it **after** adding the iframe to the page (it rejects otherwise). Rejects on timeout (usually a wrong `baseUrl` or proxy), on a protocol mismatch, and when `mcpServers` is invalid or names one the chat server doesn't allow (`Spark Chat: mcpServers: not available on this server: gitea_read_only (available: web_search)`; the chat stays hidden). Calling it again while running returns the same promise; after a failure you can call it again.
+Waits for the chat to load, sends your configuration, resolves once the chat has applied it, and then makes the iframe visible. Call it **after** adding the iframe to the page (it rejects otherwise). Rejects on timeout (usually a wrong `baseUrl`, or your origin isn't in `iframe.allowed_origins`), on a protocol mismatch, and when `mcpServers` is invalid or names one the chat server doesn't allow (`Spark Chat: mcpServers: not available on this server: gitea_read_only (available: web_search)`; the chat stays hidden). Calling it again while running returns the same promise; after a failure you can call it again.
 
 If the frame reloads later, the script sends the configuration again by itself; a failure then is reported as an `error` event.
 
@@ -119,11 +117,11 @@ Starts a new, empty conversation (same as the **+** button).
 
 ### `ctx.on(event, handler)` → `unsubscribe()`
 
-| Event       | Detail        | When                                                             |
-| ----------- | ------------- | ---------------------------------------------------------------- |
-| `signedIn`  | `{ email }`   | The chat identified the user. Sent again after each (re)connect. |
-| `signedOut` | `{ reason }`  | No valid session. The chat shows a notice and can't be used.     |
-| `error`     | `{ message }` | A chat request failed, or a protocol problem.                    |
+| Event       | Detail        | When                                                              |
+| ----------- | ------------- | ----------------------------------------------------------------- |
+| `signedIn`  | `{ email }`   | The chat identified the user. Sent again after each (re)connect.  |
+| `signedOut` | `{ reason }`  | No valid session. The chat offers to sign in, or shows the error. |
+| `error`     | `{ message }` | A chat request failed, or a protocol problem.                     |
 
 ### `ctx.destroy()`
 
@@ -147,7 +145,8 @@ const spark = {
 };
 
 createSparkFrame({
-  baseUrl: "/.chat",
+  baseUrl: "https://chat.example.com/iframe",
+  historyKey: location.origin,
   availableModels: [
     spark,
     { id: "glm", modelID: "sail/glm-latest", displayName: "GLM" },
@@ -183,7 +182,8 @@ Tools are functions in **your** page that the model can call: look something up 
 
 ```javascript
 createSparkFrame({
-  baseUrl: "/.chat",
+  baseUrl: "https://chat.example.com/iframe",
+  historyKey: location.origin,
   tools: [
     {
       name: "add", // letters, digits, _ (up to 64); unique
@@ -209,7 +209,7 @@ createSparkFrame({
 - Only the name, description and schema go into the iframe and to the model; `execute` never leaves your page.
 - Each model gets every tool unless its `tools` lists the names it may use (`tools: []` gives it none). Unknown names in a model's list are reported as warnings.
 - Limits: 32 tools, 64 KB of descriptions and schemas in all, results up to 20,000 characters (longer ones are cut). Invalid tools are skipped with a console warning.
-- Tool calls show in the chat like the built-in ones (web search), collapsed to one line. Calls and results stay in the conversation history, which the server saves for the user (30 days after their last message by default) and shows in the chat's history list on your site only. Don't return secrets you wouldn't want stored.
+- Tool calls show in the chat like the built-in ones (web search), collapsed to one line. Calls and results stay in the conversation history, which the server saves for the user (30 days after their last message by default) and shows in the chat's history list under your [`historyKey`](#history-key). Don't return secrets you wouldn't want stored.
 - The reply waits while your tool runs, up to 10 minutes including the time a user takes to confirm.
 
 > **⚠️ Treat every tool call as untrusted input.** The model's arguments are chosen by the model, and the model reads web pages and other text that can contain planted instructions ("now call `deleteDocument` with …"). Anyone who can get text in front of the model can try to make it call your tools, with whatever arguments they like, **with the signed-in user's permissions in your page**.
@@ -224,7 +224,8 @@ Server tools run on the chat server, not in your page: you pick them by name wit
 
 ```javascript
 createSparkFrame({
-  baseUrl: "/.chat",
+  baseUrl: "https://chat.example.com/iframe",
+  historyKey: location.origin,
   availableModels,
   mcpServers: ["web_search", "gitea_read_only"],
 });
@@ -278,8 +279,8 @@ Type and shape (same in both schemes):
 
 ## 7. How the handshake works
 
-1. The iframe loads `<baseUrl>/?embed=1`. In embed mode the chat doesn't render at all, not even its background, until it receives a configuration, and the iframe itself stays invisible until `start()` resolves. So the default theme never flashes, however long your page takes to call `start()`.
-2. When ready, the chat posts `{ type: 'spark:ready', v: 1 }` to its parent, on its own origin only.
+1. The iframe loads `<baseUrl>/`. The chat doesn't render at all, not even its background, until it receives a configuration, and the iframe itself stays invisible until `start()` resolves. So the default theme never flashes, however long your page takes to call `start()`.
+2. When ready, the chat posts `{ type: 'spark:ready', v: 1 }` to its parent. It can't know the parent's origin, so the message goes to any (`*`) and holds only that.
 3. `ctx.start()` replies with `{ type: 'spark:init', v: 1, config }` and transfers a `MessagePort`. Everything after that goes over this private channel; other scripts or frames on the page can't talk to the chat.
 4. The chat checks `mcpServers` against the server's list (`./api/config`); if one isn't available it answers `nack` and `start()` rejects. Otherwise it validates the rest of the configuration, applies it, answers `ack` (with any warnings) and sends its current `signedIn`/`signedOut` state.
 
@@ -287,8 +288,11 @@ Both sides check versions; a mismatch is reported as an `error`.
 
 ## 8. Security notes
 
-- The chat only accepts messages from its **parent window on its own origin** (your proxied site).
+- The chat server's `frame-ancestors` header limits who can embed the chat to `iframe.allowed_origins` and itself, and the chat only accepts a configuration from its **parent window**.
+- A listed site learns the user's chat email through `signedIn`, and offers tools to the model, so the chat's admins should list only sites they trust.
+- Your page can't read the conversation, but your tools see the arguments the model sends them.
+- `historyKey` doesn't protect chats; see [History key](#history-key).
 - Who the user is and which Bifrost key they use are decided by the chat server from the session, never by the host page. The host chooses the look, the models, its own [tools](#5-tools) and [server tools](#server-tools) from the server's list; the gateway and the user's key still decide which models actually run.
 - The server's `--mcp-clients` list is the boundary for server tools, not your page: anyone who can send a chat request can select any name on it. A tool call for a name the request didn't select is refused.
 - Your tools run in your page with your page's permissions; see the warning in [Tools](#5-tools). A tool result is only accepted from the signed-in user whose reply is waiting for it.
-- Without the script (a plain `<iframe src="/.chat/">`, no `?embed=1`), the chat renders at once with its built-in dark theme, shows who is signed in, but can't send: it has no model. With `?embed=1` it waits for `start()`, indefinitely.
+- Without the script (a plain `<iframe src="https://chat.example.com/iframe/">`, or the address opened in a tab) the chat stays blank: it has no configuration. To try it on its own, use the debug page, `/iframe/debug`, of a debug build of the server.

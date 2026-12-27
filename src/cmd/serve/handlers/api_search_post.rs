@@ -1,5 +1,5 @@
 use super::HandlerContext;
-use super::PAGE_HOST;
+use super::PAGE_HISTORY_KEY;
 use super::history_cutoff;
 use super::read_body;
 use super::session_email;
@@ -55,7 +55,7 @@ async fn find(
   let found = repository::search_conversations(
     &mut *ctx.db.acquire().await?,
     email,
-    PAGE_HOST,
+    PAGE_HISTORY_KEY,
     since,
     query,
     LIMIT,

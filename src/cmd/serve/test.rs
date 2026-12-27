@@ -6,6 +6,8 @@ use sha2::Sha256;
 use super::app_icon::AppIcon;
 use super::app_icon::manifest;
 use super::config::Config;
+use super::handlers::conversation_key;
+use super::handlers::valid_history_key;
 
 const SCSS: &str = include_str!("web/iframe.scss");
 const EMBED: &str = include_str!("web/services/embed.service.ts");
@@ -87,6 +89,106 @@ fn invalid_config_does_not_leak() {
     let err = Config::from_yaml(yaml).err().expect(yaml);
     assert!(!format!("{err:?}").contains("secret"), "{err:?}");
   }
+}
+
+#[test]
+fn frame_ancestors() {
+  for (yaml, expected) in [
+    ("mcp_servers: {}", "frame-ancestors 'self'"),
+    ("iframe:", "frame-ancestors 'self'"),
+    (
+      "iframe:\n  allowed_origins:\n    - https://Wiki.Example.com\n    - http://localhost:3000\n    - https://example.org:8443",
+      "frame-ancestors 'self' https://wiki.example.com http://localhost:3000 https://example.org:8443",
+    ),
+  ] {
+    let config = Config::from_yaml(yaml).unwrap();
+    assert_eq!(config.frame_ancestors, expected, "{yaml}");
+  }
+  assert_eq!(Config::default().frame_ancestors, "frame-ancestors 'self'");
+
+  for yaml in [
+    "iframe: {}",
+    "iframe:\n  allowed_origins:",
+    "iframe:\n  allowed_origins: []",
+    "iframe:\n  allowed_origins: https://secret.example.com",
+    "iframe:\n  secret: []",
+  ] {
+    let err = Config::from_yaml(yaml).err().expect(yaml);
+    assert!(!format!("{err:?}").contains("secret"), "{err:?}");
+  }
+  for entry in [
+    "",
+    "secret.example.com",
+    "ftp://secret.example.com",
+    "//secret.example.com",
+    "https://",
+    "https://:443",
+    "https://secret.example.com/",
+    "https://secret.example.com/path",
+    "https://secret.example.com?q",
+    "https://secret.example.com#f",
+    "https://user@secret.example.com",
+    "https://*.secret.example.com",
+    "*",
+    "'self'",
+    "https://secret.example.com ",
+    " https://secret.example.com",
+    "https://secret example.com",
+    "https://secret.example.com\n",
+    "https://secret.example.com;",
+    "https://secret.example.com,https://example.org",
+    "https://secret..example.com",
+    "https://secret.example.com.",
+    "https://secret_.example.com",
+    "https://s\u{e9}cret.example.com",
+    "https://[::1]",
+    "https://secret.example.com:",
+    "https://secret.example.com:0",
+    "https://secret.example.com:65536",
+    "https://secret.example.com:+443",
+    "https://secret.example.com:http",
+    "https://secret.example.com:1:2",
+  ] {
+    let entries = serde_json::json!(["https://example.org", entry]);
+    let yaml = format!("iframe:\n  allowed_origins: {entries}");
+    let err = Config::from_yaml(&yaml).err().expect(&yaml).to_string();
+    assert!(err.contains("entry 2"), "{entry:?}: {err}");
+    assert!(!err.contains("secret"), "{err}");
+  }
+}
+
+#[test]
+fn history_keys() {
+  let longest = "k".repeat(260);
+  for key in [
+    "a",
+    "https://wiki.example.com/Handbook?x=1#y",
+    "~!",
+    &longest,
+  ] {
+    assert!(valid_history_key(key), "{key}");
+  }
+  let too_long = "k".repeat(261);
+  for key in [
+    "",
+    " ",
+    "a b",
+    "a\tb",
+    "a\n",
+    "\u{7f}",
+    "caf\u{e9}",
+    &too_long,
+  ] {
+    assert!(!valid_history_key(key), "{key:?}");
+  }
+}
+
+#[test]
+fn conversation_keys() {
+  assert_ne!(
+    conversation_key("a@example.com/b", "c", "1"),
+    conversation_key("a@example.com", "b/c", "1")
+  );
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use super::HandlerContext;
-use super::PAGE_HOST;
+use super::PAGE_HISTORY_KEY;
 use super::conversation_key;
 use super::session_email;
 use super::text;
@@ -39,11 +39,11 @@ async fn delete(
   id: &str,
 ) -> anyhow::Result<()> {
   let mut tx = ctx.db.begin().await?;
-  repository::delete_conversation(&mut tx, email, PAGE_HOST, id).await?;
+  repository::delete_conversation(&mut tx, email, PAGE_HISTORY_KEY, id).await?;
   tx.commit().await?;
   ctx
     .conversations
-    .forget(&conversation_key(email, PAGE_HOST, id))?;
+    .forget(&conversation_key(email, PAGE_HISTORY_KEY, id))?;
   ctx
     .live
     .publish(email, LiveEvent::Deleted { id: id.to_owned() })?;

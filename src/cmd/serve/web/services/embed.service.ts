@@ -2,10 +2,10 @@
 // handshake with the host page, theme and colour-scheme application, and
 // events to/commands from the host.
 //
-// Only the parent window on this page's own origin is listened to: the
-// chat must be proxied onto the host's site anyway (that is how sign-in
-// works). Identity and keys are decided by the server; the host picks
-// server tools at start from those the server allows.
+// Only the parent window is listened to, whatever its origin: the server's
+// `frame-ancestors` already limits who can be the parent. Identity and keys are
+// decided by the server; the host picks server tools at start from those the
+// server allows.
 import { rx } from "../libs/rx.ts";
 import type { BackendService } from "./backend.service.ts";
 
@@ -342,21 +342,17 @@ function validSettings(config: Message, warnings: string[]): Settings {
 }
 
 export class EmbedService {
-  /** Model and tool settings from the host; defaults (no models) standalone. */
+  /** Model and tool settings from the host; no models until they arrive. */
   @rx accessor settings: Settings = defaultSettings();
 
   /**
-   * Resolves when the app may render: at once standalone; embedded, only
-   * once the host's ctx.start() has delivered the configuration. Nothing is
-   * drawn before that, so the default theme never flashes.
+   * Resolves once the host's ctx.start() has delivered the configuration.
+   * Nothing is drawn before that, so the default theme never flashes.
    */
   readonly whenConfigured: Promise<void>;
 
   readonly #backend: BackendService;
   readonly #root = document.documentElement;
-  readonly #embedded =
-    new URLSearchParams(location.search).get("embed") === "1" &&
-    window.parent !== window;
   readonly #prefersLight = matchMedia("(prefers-color-scheme: light)");
   readonly #commands = new EventTarget();
   // Tool calls the host is running: callId -> resolve(content).
@@ -364,7 +360,7 @@ export class EmbedService {
   // Replayed to a new host connection (e.g. signedIn).
   readonly #lastEvents = new Map<HostEvent, unknown>();
   #theme: Theme = { light: {}, dark: {} };
-  #scheme = "dark"; // standalone default
+  #scheme = "dark"; // until the host's arrives
   #applied: string[] = [];
   #port: MessagePort | null = null;
   #configured: () => void = () => {};
@@ -381,18 +377,10 @@ export class EmbedService {
       "change",
       () => this.#scheme === "auto" && this.#apply(),
     );
-    if (this.#embedded) {
-      this.#root.classList.add("spark-pending");
-      this.#allowedServers().catch(() => {}); // fetched early; reported at init
-      window.addEventListener("message", (e) => void this.#onInit(e));
-      window.parent.postMessage(
-        { type: "spark:ready", v: PROTOCOL },
-        location.origin,
-      );
-    } else {
-      this.#apply();
-      this.#reveal();
-    }
+    this.#allowedServers().catch(() => {}); // fetched early; reported at init
+    window.addEventListener("message", (e) => void this.#onInit(e));
+    // The parent's origin can't be known here; the message holds no secrets.
+    window.parent.postMessage({ type: "spark:ready", v: PROTOCOL }, "*");
   }
 
   /** The tool definitions a model may use: its own list, or all tools. */
@@ -433,7 +421,7 @@ export class EmbedService {
       this.#port.postMessage({ type: "toolCancel", callId });
   }
 
-  /** Sends an event to the host page, if embedded. */
+  /** Sends an event to the host page, once connected. */
   notifyHost(name: HostEvent, detail: unknown): void {
     if (name === "signedIn" || name === "signedOut") {
       this.#lastEvents.delete("signedIn");
@@ -491,7 +479,7 @@ export class EmbedService {
   }
 
   async #onInit(e: MessageEvent): Promise<void> {
-    if (e.source !== window.parent || e.origin !== location.origin) return;
+    if (e.source !== window.parent) return;
     const d: unknown = e.data;
     const p = e.ports[0];
     if (!isObject(d) || d.type !== "spark:init" || !p) return;
@@ -527,6 +515,7 @@ export class EmbedService {
     this.#theme = validTheme(config.theme, warnings);
     this.#scheme = validScheme(config.colorScheme, warnings);
     this.#apply();
+    this.#backend.historyKey = String(config.historyKey ?? "");
     this.settings = { ...validSettings(config, warnings), mcpServers };
     this.#port?.close();
     this.#settleHostCalls(

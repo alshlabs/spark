@@ -80,7 +80,7 @@ Removes the caller's value. `204`, also if there was none. A token stays valid i
 
 ## Chats
 
-Like the iframe's endpoints, but with a history of their own: chats made here and in embedded frames never appear in each other's. No `X-Chat-Host` header is needed.
+Like the iframe's endpoints, but with a history of their own: chats made here and in embedded frames never appear in each other's. No `X-Chat-History-Key` header is needed.
 
 | Endpoint                         | Like                                                                                                                           |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |

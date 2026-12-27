@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Signed in</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The frame's "Sign in" button opens this page. The proxy asks for a
+         session here, so whoever sees it is signed in. -->
+    <p>You're signed in. You can close this tab.</p>
+    <script>
+      // Browsers may refuse this after a login page on another site.
+      window.close();
+    </script>
+  </body>
+</html>

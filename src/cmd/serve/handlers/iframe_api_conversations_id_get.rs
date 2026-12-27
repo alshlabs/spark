@@ -1,6 +1,6 @@
 use super::HandlerContext;
-use super::conversation_host;
 use super::history_cutoff;
+use super::history_key;
 use super::session_email;
 use super::text;
 use crate::platform::chat;
@@ -16,15 +16,15 @@ pub async fn iframe_api_conversations_id_get(
   if !chat::valid_conversation_id(id) {
     return text(res, uhttp::StatusCode::NOT_FOUND, "not found");
   }
-  let host = match conversation_host(&req) {
-    Ok(host) => host,
+  let history_key = match history_key(&req) {
+    Ok(history_key) => history_key,
     Err(refusal) => return text(res, refusal.status, &refusal.message),
   };
   let email = match session_email(&ctx, &req.headers) {
     Ok(email) => email,
     Err(refusal) => return text(res, refusal.status, &refusal.message),
   };
-  match load(&ctx, &email, &host, id).await {
+  match load(&ctx, &email, &history_key, id).await {
     Ok(Some(conversation)) => res
       .status(uhttp::StatusCode::OK)
       .header(uhttp::headers::CACHE_CONTROL, "no-store")
@@ -44,12 +44,13 @@ pub async fn iframe_api_conversations_id_get(
 async fn load(
   ctx: &HandlerContext,
   email: &str,
-  host: &str,
+  history_key: &str,
   id: &str,
 ) -> anyhow::Result<Option<serde_json::Value>> {
   let since = history_cutoff(ctx.history_ttl)?;
   let Some(stored) =
-    repository::get_conversation(&mut *ctx.db.acquire().await?, email, host, id, since).await?
+    repository::get_conversation(&mut *ctx.db.acquire().await?, email, history_key, id, since)
+      .await?
   else {
     return Ok(None);
   };

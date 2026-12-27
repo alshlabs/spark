@@ -1,6 +1,6 @@
 use super::HandlerContext;
-use super::conversation_host;
 use super::history_cutoff;
+use super::history_key;
 use super::session_email;
 use super::text;
 use crate::repository;
@@ -12,15 +12,15 @@ pub async fn iframe_api_conversations_get(
   res: uhttp::Response,
   ctx: HandlerContext,
 ) -> uhttp::HandlerResult {
-  let host = match conversation_host(&req) {
-    Ok(host) => host,
+  let history_key = match history_key(&req) {
+    Ok(history_key) => history_key,
     Err(refusal) => return text(res, refusal.status, &refusal.message),
   };
   let email = match session_email(&ctx, &req.headers) {
     Ok(email) => email,
     Err(refusal) => return text(res, refusal.status, &refusal.message),
   };
-  match list(&ctx, &email, &host).await {
+  match list(&ctx, &email, &history_key).await {
     Ok(list) => res
       .status(uhttp::StatusCode::OK)
       .header(uhttp::headers::CACHE_CONTROL, "no-store")
@@ -39,12 +39,18 @@ pub async fn iframe_api_conversations_get(
 async fn list(
   ctx: &HandlerContext,
   email: &str,
-  host: &str,
+  history_key: &str,
 ) -> anyhow::Result<Vec<serde_json::Value>> {
   let since = history_cutoff(ctx.history_ttl)?;
-  let summaries =
-    repository::list_conversations(&mut *ctx.db.acquire().await?, email, host, since, LIMIT, 0)
-      .await?;
+  let summaries = repository::list_conversations(
+    &mut *ctx.db.acquire().await?,
+    email,
+    history_key,
+    since,
+    LIMIT,
+    0,
+  )
+  .await?;
   Ok(
     summaries
       .into_iter()

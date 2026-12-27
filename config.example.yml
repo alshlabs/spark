@@ -7,6 +7,14 @@ app:
   title: Spark
   # icon_path: icon.svg
 
+# The sites that may embed the chat (/iframe) in their pages, each a scheme, a
+# host and an optional port. They must be on the same site as the chat. Without
+# this key only the chat's own pages can.
+iframe:
+  allowed_origins:
+    - https://wiki.example.com
+    - https://example.com
+
 # The model that names new chats, from their first message, and sums up the tool
 # calls of a reply in one line. Everyone must be
 # allowed to use it. Its settings come from model_config. Without this key, a

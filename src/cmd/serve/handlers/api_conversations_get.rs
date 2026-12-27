@@ -1,5 +1,5 @@
 use super::HandlerContext;
-use super::PAGE_HOST;
+use super::PAGE_HISTORY_KEY;
 use super::history_cutoff;
 use super::session_email;
 use super::text;
@@ -71,7 +71,7 @@ async fn list(
   let summaries = repository::list_conversations(
     &mut *ctx.db.acquire().await?,
     email,
-    PAGE_HOST,
+    PAGE_HISTORY_KEY,
     since,
     i64::from(page.limit.min(MAX_LIMIT)),
     i64::from(page.offset),

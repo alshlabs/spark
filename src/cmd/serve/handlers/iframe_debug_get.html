@@ -7,37 +7,114 @@
     <style>
       :root {
         color-scheme: light dark;
+        font-family: system-ui, sans-serif;
       }
       body {
         margin: 0;
         height: 100vh;
+        display: flex;
+      }
+      form {
+        width: 40%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 8px;
+        box-sizing: border-box;
+      }
+      textarea {
+        flex: 1;
+        resize: none;
+        font:
+          13px/1.5 ui-monospace,
+          monospace;
+      }
+      output {
+        color: #d1453b;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      main {
+        flex: 1;
+        min-width: 0;
       }
     </style>
   </head>
   <body>
+    <form>
+      <label for="options">Options of createSparkFrame, without baseUrl</label>
+      <textarea id="options" spellcheck="false"></textarea>
+      <output></output>
+      <div>
+        <button>Apply</button>
+        <button type="button" id="reset">Reset</button>
+      </div>
+    </form>
+    <main></main>
+    <!-- Runs what is typed into it, so only debug builds serve this page. -->
     <script type="module">
       import { createSparkFrame } from "./integration.js";
 
+      const STORAGE_KEY = "spark-debug-options";
+      const form = document.querySelector("form");
+      const editor = document.querySelector("textarea");
+      const output = document.querySelector("output");
+      const stage = document.querySelector("main");
+      let applied = 0;
+      let controller;
+
+      let mcpServers = [];
       try {
-        const { mcpServers } = await (await fetch("./api/config")).json();
-        const { iframe, ctx } = createSparkFrame({
-          baseUrl: "/iframe",
-          availableModels: [
-            {
-              id: "deepseek-flash",
-              modelID: "deepseek-flash",
-              displayName: "DeepSeek Flash",
-            },
-          ],
-          mcpServers,
-        });
-        document.body.append(iframe);
-        window.spark = ctx;
-        await ctx.start();
-      } catch (err) {
-        document.body.textContent = String(err);
-        throw err;
+        ({ mcpServers } = await (await fetch("./api/config")).json());
+      } catch {
+        // The frame loads the same config, so start() reports the failure.
       }
+      const defaults = `{
+  historyKey: location.origin,
+  availableModels: [
+    {
+      id: "deepseek-flash",
+      modelID: "deepseek-flash",
+      displayName: "DeepSeek Flash",
+    },
+  ],
+  mcpServers: ${JSON.stringify(mcpServers)},
+}`;
+
+      async function apply() {
+        const run = ++applied;
+        localStorage.setItem(STORAGE_KEY, editor.value);
+        output.textContent = "";
+        controller?.destroy();
+        controller = window.spark = undefined;
+        try {
+          const options = new Function(`return (${editor.value}\n);`)();
+          const { iframe, ctx } = createSparkFrame({
+            ...options,
+            baseUrl: "/iframe",
+          });
+          stage.append(iframe);
+          controller = window.spark = ctx;
+          await ctx.start();
+        } catch (err) {
+          // A newer Apply has replaced this frame: its errors don't matter.
+          if (run === applied) output.textContent = String(err);
+          console.error(err);
+        }
+      }
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        void apply();
+      });
+      document.querySelector("#reset").addEventListener("click", () => {
+        editor.value = defaults;
+        void apply();
+        // After apply, which saves it: the defaults are never kept.
+        localStorage.removeItem(STORAGE_KEY);
+      });
+      editor.value = localStorage.getItem(STORAGE_KEY) ?? defaults;
+      void apply();
     </script>
   </body>
 </html>

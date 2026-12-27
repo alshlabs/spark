@@ -140,7 +140,7 @@ async fn save_list_get() {
 #[tokio::test]
 async fn search() {
   let mut conn = db().await;
-  for (owner, host, id, title, messages, now) in [
+  for (owner, key, id, title, messages, now) in [
     (A, WIKI, "c1", "Élan report", "[]", 100),
     (A, WIKI, "c2", "t", r#"["say \"Hello\" twice"]"#, 200),
     (A, WIKI, "c3", "HELLO", "[]", 300),
@@ -148,7 +148,7 @@ async fn search() {
     (A, "", "c5", "hello", "[]", 500),
     (B, WIKI, "c6", "hello", "[]", 500),
   ] {
-    save_conversation(&mut conn, owner, host, id, title, "m", messages, "[]", now)
+    save_conversation(&mut conn, owner, key, id, title, "m", messages, "[]", now)
       .await
       .unwrap();
   }
@@ -179,14 +179,14 @@ async fn search() {
 #[tokio::test]
 async fn last_mcp_servers_are_those_of_the_newest_chat() {
   let mut conn = db().await;
-  for (owner, host, id, servers, now) in [
+  for (owner, key, id, servers, now) in [
     (A, "", "c1", r#"["wiki"]"#, 100),
     (A, "", "c2", r#"["gitea"]"#, 200),
     (A, "", "c1", r#"["wiki"]"#, 300),
-    (A, WIKI, "c3", r#"["other_host"]"#, 400),
+    (A, WIKI, "c3", r#"["other_key"]"#, 400),
     (B, "", "c4", r#"["other_owner"]"#, 400),
   ] {
-    save_conversation(&mut conn, owner, host, id, "t", "m", "[]", servers, now)
+    save_conversation(&mut conn, owner, key, id, "t", "m", "[]", servers, now)
       .await
       .unwrap();
   }
@@ -206,7 +206,7 @@ async fn changed_mcp_servers_survive_later_turns() {
   save_conversation(&mut conn, A, "", "c1", "t", "m", "[]", r#"["wiki"]"#, 100)
     .await
     .unwrap();
-  for (owner, host, id, found) in [
+  for (owner, key, id, found) in [
     (A, "", "c1", true),
     (A, "", "c2", false),
     (A, WIKI, "c1", false),
@@ -214,11 +214,11 @@ async fn changed_mcp_servers_survive_later_turns() {
   ] {
     let servers = if found { r#"["browser"]"# } else { "[]" };
     assert_eq!(
-      set_mcp_servers(&mut conn, owner, host, id, servers)
+      set_mcp_servers(&mut conn, owner, key, id, servers)
         .await
         .unwrap(),
       found,
-      "{owner} {host} {id}"
+      "{owner} {key} {id}"
     );
   }
   save_conversation(&mut conn, A, "", "c1", "t", "m", "[1]", r#"["wiki"]"#, 200)
@@ -364,7 +364,7 @@ async fn rename_only_from_the_expected_title() {
   save_conversation(&mut conn, A, WIKI, "c1", "first", "m", "[]", "[]", 100)
     .await
     .unwrap();
-  for (owner, host, id, from, renamed) in [
+  for (owner, key, id, from, renamed) in [
     (B, WIKI, "c1", "first", false),
     (A, "", "c1", "first", false),
     (A, WIKI, "c2", "first", false),
@@ -372,11 +372,11 @@ async fn rename_only_from_the_expected_title() {
     (A, WIKI, "c1", "first", false),
   ] {
     assert_eq!(
-      rename_conversation_from(&mut conn, owner, host, id, from, "named")
+      rename_conversation_from(&mut conn, owner, key, id, from, "named")
         .await
         .unwrap(),
       renamed,
-      "{owner} {host} {id}"
+      "{owner} {key} {id}"
     );
   }
   assert_eq!(
@@ -388,8 +388,8 @@ async fn rename_only_from_the_expected_title() {
 #[tokio::test]
 async fn rename() {
   let mut conn = db().await;
-  for (owner, host) in [(A, WIKI), (A, ""), (B, WIKI)] {
-    save_conversation(&mut conn, owner, host, "c1", "t", "m", "[]", "[]", 100)
+  for (owner, key) in [(A, WIKI), (A, ""), (B, WIKI)] {
+    save_conversation(&mut conn, owner, key, "c1", "t", "m", "[]", "[]", 100)
       .await
       .unwrap();
   }
@@ -407,12 +407,12 @@ async fn rename() {
     list(&mut conn, A, 0).await,
     vec![row("c1", "new", "m", 100)]
   );
-  for (owner, host) in [(A, ""), (B, WIKI)] {
-    let other = get_conversation(&mut conn, owner, host, "c1", 0)
+  for (owner, key) in [(A, ""), (B, WIKI)] {
+    let other = get_conversation(&mut conn, owner, key, "c1", 0)
       .await
       .unwrap()
       .unwrap();
-    assert_eq!(other.title, "t", "{owner} {host}");
+    assert_eq!(other.title, "t", "{owner} {key}");
   }
 
   save_conversation(&mut conn, A, WIKI, "c1", "t", "m", "[1]", "[]", 200)
@@ -427,14 +427,14 @@ async fn rename() {
 #[tokio::test]
 async fn pinned_are_listed_first() {
   let mut conn = db().await;
-  for (owner, host, id, now) in [
+  for (owner, key, id, now) in [
     (A, WIKI, "c1", 100),
     (A, WIKI, "c2", 200),
     (A, WIKI, "c3", 300),
     (A, "", "c1", 100),
     (B, WIKI, "c1", 100),
   ] {
-    save_conversation(&mut conn, owner, host, id, "t", "m", "[]", "[]", now)
+    save_conversation(&mut conn, owner, key, id, "t", "m", "[]", "[]", now)
       .await
       .unwrap();
   }
@@ -460,13 +460,13 @@ async fn pinned_are_listed_first() {
   save_conversation(&mut conn, A, WIKI, "c1", "t", "m", "[1]", "[]", 400)
     .await
     .unwrap();
-  for (owner, host, pinned) in [(A, WIKI, true), (A, "", false), (B, WIKI, false)] {
-    let stored = get_conversation(&mut conn, owner, host, "c1", 0)
+  for (owner, key, pinned) in [(A, WIKI, true), (A, "", false), (B, WIKI, false)] {
+    let stored = get_conversation(&mut conn, owner, key, "c1", 0)
       .await
       .unwrap()
       .unwrap();
-    assert_eq!(stored.pinned, pinned, "{owner} {host}");
-    let listed = list_conversations(&mut conn, owner, host, 0, 1, 0)
+    assert_eq!(stored.pinned, pinned, "{owner} {key}");
+    let listed = list_conversations(&mut conn, owner, key, 0, 1, 0)
       .await
       .unwrap();
     assert_eq!(listed.first().map(|c| c.pinned), Some(pinned));
@@ -521,10 +521,10 @@ async fn pinned_are_kept_and_unpinning_restarts_the_expiry() {
 }
 
 #[tokio::test]
-async fn hosts_are_isolated() {
+async fn history_keys_are_isolated() {
   let mut conn = db().await;
-  for (host, messages) in [(WIKI, "[1]"), ("", "[2]")] {
-    save_conversation(&mut conn, A, host, "c1", host, "m", messages, "[]", 100)
+  for (key, messages) in [(WIKI, "[1]"), ("", "[2]")] {
+    save_conversation(&mut conn, A, key, "c1", key, "m", messages, "[]", 100)
       .await
       .unwrap();
   }
