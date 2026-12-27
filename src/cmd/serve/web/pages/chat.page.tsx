@@ -651,7 +651,6 @@ export function ChatPage() {
             disabled={!ready}
             onInput={(e) => (vm.draft = e.currentTarget.value)}
             onKeyDown={(e) => vm.onKey(e)}
-            autofocus
           ></textarea>
           <div className="composer-row">
             <button

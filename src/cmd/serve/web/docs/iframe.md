@@ -104,18 +104,18 @@ Body (JSON, ≤ 1 MiB):
 }
 ```
 
-| Field            | Required | Rule                                                                                                                                                                        |
-| ---------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `conversation`   | yes      | `[A-Za-z0-9._:-]{1,128}`                                                                                                                                                    |
-| `message`        | yes      | Not blank                                                                                                                                                                   |
-| `model`          | yes      | `[A-Za-z0-9._:/+-]{1,128}`. There is no server default: the host page picks it. Bifrost's routing rules and the user's key decide whether it exists                         |
-| `systemPrompt`   | no       | ≤ 32000 bytes. Sent as the first (system) message of every model call, followed by the server's [chart](#charts) and [diagram](#diagrams) instructions; never stored        |
-| `reasoningLevel` | no       | `[a-z]{1,20}`, sent as `reasoning_effort` as written                                                                                                                        |
-| `temperature`    | no       | 0–2                                                                                                                                                                         |
-| `top_p`          | no       | 0–1                                                                                                                                                                         |
-| `tools`          | no       | Client tools run in the browser: ≤ 32, `name` `[A-Za-z0-9_]{1,64}` and unique, `inputSchema` an object with `"type": "object"`, descriptions + schemas ≤ 64 KiB             |
+| Field            | Required | Rule                                                                                                                                                                                                                                      |
+| ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conversation`   | yes      | `[A-Za-z0-9._:-]{1,128}`                                                                                                                                                                                                                  |
+| `message`        | yes      | Not blank                                                                                                                                                                                                                                 |
+| `model`          | yes      | `[A-Za-z0-9._:/+-]{1,128}`. There is no server default: the host page picks it. Bifrost's routing rules and the user's key decide whether it exists                                                                                       |
+| `systemPrompt`   | no       | ≤ 32000 bytes. Sent as the first (system) message of every model call, followed by the server's [chart](#charts) and [diagram](#diagrams) instructions; never stored                                                                      |
+| `reasoningLevel` | no       | `[a-z]{1,20}`, sent as `reasoning_effort` as written                                                                                                                                                                                      |
+| `temperature`    | no       | 0–2                                                                                                                                                                                                                                       |
+| `top_p`          | no       | 0–1                                                                                                                                                                                                                                       |
+| `tools`          | no       | Client tools run in the browser: ≤ 32, `name` `[A-Za-z0-9_]{1,64}` and unique, `inputSchema` an object with `"type": "object"`, descriptions + schemas ≤ 64 KiB                                                                           |
 | `mcpServers`     | no       | MCP servers whose tools the model gets: ≤ 16, `[A-Za-z0-9_]{1,64}`, unique (else `400 bad request: …`). Names that aren't in the config file, or whose `allowed_users` leaves the caller out, are ignored. Omitted or empty: no MCP tools |
-| `keepTurns`      | no       | To retry a message: the number of turns to keep before it, ≥ 0. Later ones are replaced when the new reply completes; if it fails, the history is unchanged                 |
+| `keepTurns`      | no       | To retry a message: the number of turns to keep before it, ≥ 0. Later ones are replaced when the new reply completes; if it fails, the history is unchanged                                                                               |
 
 `images` and `files` are only for [`/api/chat`](api.md#chats): here they are refused with `400`.
 
