@@ -1,5 +1,6 @@
 import { type ComponentChildren, Fragment, h } from "preact";
 import { useRef } from "preact/hooks";
+import { pastedFiles } from "../libs/attachments.ts";
 import { FileChip } from "./file-chip.tsx";
 import { Icon } from "./icon.tsx";
 
@@ -91,10 +92,7 @@ export function Composer({
             if (canSend) onSend();
           }}
           onPaste={(e) => {
-            // Copied text can come with a picture of it, which not every model reads.
-            const files = [...(e.clipboardData?.files ?? [])].filter(
-              (file) => readsImages || !file.type.startsWith("image/"),
-            );
+            const files = pastedFiles(e, readsImages);
             if (files.length === 0) return;
             e.preventDefault();
             onAttach(files);

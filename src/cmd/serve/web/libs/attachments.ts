@@ -59,6 +59,17 @@ async function readText(file: File): Promise<string> {
   return text;
 }
 
+/**
+ * The files to attach from a paste. Copied text can come with a picture of it,
+ * which is left out if the model can't read images.
+ */
+export function pastedFiles(e: ClipboardEvent, readsImages: boolean): File[] {
+  const skipImages = !readsImages && !!e.clipboardData?.getData("text/plain");
+  return [...(e.clipboardData?.files ?? [])].filter(
+    (file) => !skipImages || !file.type.startsWith("image/"),
+  );
+}
+
 /** What is attached to a message that is being written. */
 export class Attachments {
   /** As data URLs. */

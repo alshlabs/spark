@@ -1,5 +1,5 @@
 import { h } from "preact";
-import { Attachments } from "../libs/attachments.ts";
+import { Attachments, pastedFiles } from "../libs/attachments.ts";
 import { rx, useInject, useRouter, useViewModel } from "../libs/rx.ts";
 import { ChatsService } from "../services/chats.service.ts";
 import { ModelsService } from "../services/models.service.ts";
@@ -43,6 +43,24 @@ export class HomePageViewModel {
     this.models = models;
     this.tools = tools;
   }
+
+  onInit() {
+    document.addEventListener("paste", this.#onPaste);
+  }
+
+  onDestroy() {
+    document.removeEventListener("paste", this.#onPaste);
+  }
+
+  /** Attaches files pasted anywhere on the page; the composer handles its own. */
+  #onPaste = (e: ClipboardEvent) => {
+    if ((e.target as Element).closest?.("input, textarea")) return;
+    if (document.querySelector("dialog[open]")) return; // an overlay is on top
+    const files = pastedFiles(e, this.models.readsImages);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void this.attachments.add(files);
+  };
 
   get greeting(): string {
     const { firstName } = this.user;
