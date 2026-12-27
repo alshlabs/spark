@@ -6,9 +6,9 @@
 
 Aliases: `up`, `u`. Replaces the running executable with the latest release of `github.com/alshlabs/spark`. A running server keeps the old version until it is restarted.
 
-| Flag      | Effect                                                         |
-| --------- | -------------------------------------------------------------- |
-| `--check` | Prints whether a newer release exists, without installing it.  |
+| Flag      | Effect                                                        |
+| --------- | ------------------------------------------------------------- |
+| `--check` | Prints whether a newer release exists, without installing it. |
 
 - Downloads `spark-<os>-<arch>.tar.gz` (`linux`, `macos` or `windows`; `amd64` or `arm64`) and checks it against the SHA-256 digest GitHub publishes. There is no `macos-amd64` release.
 - Needs access to `api.github.com` and `github.com`, and write permission on the executable and its directory.

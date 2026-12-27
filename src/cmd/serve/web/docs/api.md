@@ -1,6 +1,6 @@
 # `/api`: the chat at `/`
 
-Identity is the same as for [`/iframe`](iframe.md#identity).
+Identity is the same as for [`/iframe`](iframe.md#identity). **Log out** in Settings → Account (`/(settings/account)`) opens `/oauth2/sign_out`, which the proxy must handle: it is oauth2-proxy's sign-out path, and Spark has no such route.
 
 ## `GET /api/config`
 

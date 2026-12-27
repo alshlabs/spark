@@ -104,6 +104,14 @@ function AccountPanel({ vm: { user } }: { vm: SettingsViewModel }) {
         )}
       </Row>
       <Row name="Email">{user.email}</Row>
+      <Row name="Session">
+        <button
+          className="settings-button"
+          onClick={() => location.assign("/oauth2/sign_out")}
+        >
+          Log out
+        </button>
+      </Row>
     </section>
   );
 }
