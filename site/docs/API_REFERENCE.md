@@ -478,7 +478,7 @@ The API behind the frame that [EMBEDDING.md](./EMBEDDING.md) describes.
 
 ### `GET /iframe/api/config`
 
-Public. Response `200`: `{ "mcpServers": ["web_search"] }`, the servers from `--mcp-clients`.
+Public. Response `200`: `{ "name": "Spark", "mcpServers": ["web_search"] }`, the name the chat shows (`iframe.name`) and the servers from `--mcp-clients`.
 
 ### `GET /iframe/api/me`
 
@@ -517,6 +517,6 @@ These need no sign-in from the server. The proxy in front of it may still ask fo
 | --- | --- |
 | `GET /api/healthy/live` | `{ "status": "healthy" }` |
 | `GET /api/config` | `{ "title": "Spark" }`, the app's name |
-| `GET /iframe/api/config` | `{ "mcpServers": [...] }`; see [Embedded chat](#embedded-chat) |
+| `GET /iframe/api/config` | `{ "name": "Spark", "mcpServers": [...] }`; see [Embedded chat](#embedded-chat) |
 | `GET /iframe/integration.js` | The [embedding script](./EMBEDDING.md) |
 | `GET /docs/README.md` | Index of the agent docs that match the server's version |

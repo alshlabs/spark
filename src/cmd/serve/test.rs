@@ -219,6 +219,28 @@ fn title() {
 }
 
 #[test]
+fn iframe_name() {
+  let iframe = "iframe:\n  allowed_origins: [https://example.org]";
+  for (yaml, expected) in [
+    ("mcp_servers: {}".to_owned(), "Spark"),
+    ("app:\n  title: Acme".to_owned(), "Acme"),
+    (format!("app:\n  title: Acme\n{iframe}"), "Acme"),
+    (
+      format!("app:\n  title: Acme\n{iframe}\n  name: \" \""),
+      "Acme",
+    ),
+    (
+      format!("app:\n  title: Acme\n{iframe}\n  name: Helper"),
+      "Helper",
+    ),
+  ] {
+    let config = Config::from_yaml(&yaml).unwrap();
+    assert_eq!(config.iframe_name, expected, "{yaml}");
+  }
+  assert_eq!(Config::default().iframe_name, "Spark");
+}
+
+#[test]
 fn app_icons() {
   let png =
     std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cmd/serve/web/icon-512.png"));

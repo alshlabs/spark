@@ -10,6 +10,7 @@ app:
 # The sites that may embed the chat (/iframe) in their pages, each a scheme, a
 # host and an optional port. They must be on the same site as the chat. Without
 # this key only the chat's own pages can.
+# - name: optional. The name shown in the embedded chat. Without it: app.title.
 iframe:
   allowed_origins:
     - https://wiki.example.com

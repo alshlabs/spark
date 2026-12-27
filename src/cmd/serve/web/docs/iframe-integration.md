@@ -231,7 +231,7 @@ createSparkFrame({
 });
 ```
 
-- The chat server allows a fixed list (`GET <baseUrl>/api/config` → `{"mcpServers": [...]}`; ask the AI server admins to add one). A name outside it makes `start()` reject.
+- The chat server allows a fixed list (`GET <baseUrl>/api/config` → `{"name": "Spark", "mcpServers": [...]}`; ask the AI server admins to add one). A name outside it makes `start()` reject.
 - If a server can't be reached, its tools are left out, and the model is told they are unavailable.
 - Calls and results show in the chat and stay in the conversation history, like your own tools. They run without asking the user.
 

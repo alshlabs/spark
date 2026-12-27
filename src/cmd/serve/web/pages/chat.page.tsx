@@ -498,7 +498,7 @@ export function ChatPage() {
           ? "The chat isn't available"
           : !model
             ? "No model configured by the host page"
-            : "Message Spark Chat…";
+            : `Message ${embed.name}…`;
 
   return (
     <div
@@ -509,7 +509,8 @@ export function ChatPage() {
     >
       <header className="bar">
         <div className="tab">
-          <span className="mark"></span>Spark Chat
+          <span className="mark"></span>
+          {embed.name}
         </div>
         <div className="bar-right">
           <button

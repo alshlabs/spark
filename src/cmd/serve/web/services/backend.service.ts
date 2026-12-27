@@ -160,6 +160,8 @@ async function* readEvents<T>(
   }
 }
 
+export type IframeConfig = { name: string; mcpServers: string[] };
+
 /**
  * The chat server's HTTP API (docs/iframe.md, docs/api.md). Methods throw on
  * failure, with the server's message if it sent one.
@@ -174,12 +176,17 @@ export class BackendService {
     this.#base = base;
   }
 
-  /** The MCP clients host pages may select. */
-  async allowedMcpServers(): Promise<string[]> {
+  /** The chat's name, and the MCP clients host pages may select. Only at `./api`. */
+  async iframeConfig(): Promise<IframeConfig> {
     const res = await fetch(this.#base + "/config", { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
-    return Array.isArray(body?.mcpServers) ? body.mcpServers.map(String) : [];
+    return {
+      name: String(body?.name ?? ""),
+      mcpServers: Array.isArray(body?.mcpServers)
+        ? body.mcpServers.map(String)
+        : [],
+    };
   }
 
   /** Also creates the user's key if they have none. Only at `./api`. */

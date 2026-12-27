@@ -7,7 +7,7 @@
 // decided by the server; the host picks server tools at start from those the
 // server allows.
 import { rx } from "../libs/rx.ts";
-import type { BackendService } from "./backend.service.ts";
+import type { BackendService, IframeConfig } from "./backend.service.ts";
 
 const PROTOCOL = 1;
 
@@ -344,6 +344,8 @@ function validSettings(config: Message, warnings: string[]): Settings {
 export class EmbedService {
   /** Model and tool settings from the host; no models until they arrive. */
   @rx accessor settings: Settings = defaultSettings();
+  /** The chat's name, from the server; set before whenConfigured resolves. */
+  name = "";
 
   /**
    * Resolves once the host's ctx.start() has delivered the configuration.
@@ -364,8 +366,8 @@ export class EmbedService {
   #applied: string[] = [];
   #port: MessagePort | null = null;
   #configured: () => void = () => {};
-  // The MCP clients the server allows (GET ./api/config); retried after a failure.
-  #allowed: Promise<string[]> | null = null;
+  // GET ./api/config; retried after a failure.
+  #serverConfig: Promise<IframeConfig> | null = null;
   #inits = 0;
 
   constructor(backend: BackendService) {
@@ -377,7 +379,7 @@ export class EmbedService {
       "change",
       () => this.#scheme === "auto" && this.#apply(),
     );
-    this.#allowedServers().catch(() => {}); // fetched early; reported at init
+    this.#loadConfig().catch(() => {}); // fetched early; reported at init
     window.addEventListener("message", (e) => void this.#onInit(e));
     // The parent's origin can't be known here; the message holds no secrets.
     window.parent.postMessage({ type: "spark:ready", v: PROTOCOL }, "*");
@@ -470,12 +472,12 @@ export class EmbedService {
     this.#hostCalls.clear();
   }
 
-  #allowedServers(): Promise<string[]> {
-    this.#allowed ??= this.#backend.allowedMcpServers().catch((err) => {
-      this.#allowed = null;
+  #loadConfig(): Promise<IframeConfig> {
+    this.#serverConfig ??= this.#backend.iframeConfig().catch((err) => {
+      this.#serverConfig = null;
       throw err;
     });
-    return this.#allowed;
+    return this.#serverConfig;
   }
 
   async #onInit(e: MessageEvent): Promise<void> {
@@ -492,17 +494,17 @@ export class EmbedService {
     }
     const config = isObject(d.config) ? d.config : {};
     const init = ++this.#inits;
+    let server: IframeConfig;
     let mcpServers: string[];
     try {
-      let allowed: string[];
       try {
-        allowed = await this.#allowedServers();
+        server = await this.#loadConfig();
       } catch (err) {
         throw new Error(
           `could not load the chat server's configuration (${err instanceof Error ? err.message : err})`,
         );
       }
-      mcpServers = checkMcpServers(config.mcpServers, allowed);
+      mcpServers = checkMcpServers(config.mcpServers, server.mcpServers);
     } catch (err) {
       p.postMessage({
         type: "nack",
@@ -516,6 +518,7 @@ export class EmbedService {
     this.#scheme = validScheme(config.colorScheme, warnings);
     this.#apply();
     this.#backend.historyKey = String(config.historyKey ?? "");
+    this.name = document.title = server.name;
     this.settings = { ...validSettings(config, warnings), mcpServers };
     this.#port?.close();
     this.#settleHostCalls(

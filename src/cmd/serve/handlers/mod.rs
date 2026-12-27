@@ -90,6 +90,8 @@ pub struct HandlerContext {
   pub naming_model: Option<Arc<str>>,
   /// The app's name, shown in the browser tab and the sidebar at `/`.
   pub title: Arc<str>,
+  /// The embedded chat's name, shown in the frame.
+  pub iframe_name: Arc<str>,
   pub db: AnyPool,
   /// `None` when users can't save variables, for lack of a key.
   pub token_cipher: Option<Arc<TokenCipher>>,

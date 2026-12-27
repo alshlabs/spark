@@ -143,6 +143,7 @@ app:
 iframe:
   allowed_origins:             # sites that may embed the chat
     - https://wiki.example.com
+  name: Spark                  # name shown in the embedded chat
 
 naming_model: deepseek-flash   # names new chats and summarizes tool calls
 
@@ -169,6 +170,7 @@ mcp_servers:                   # servers whose tools the model can use
 | `app.title` | `Spark` |
 | `app.icon_path` | Spark's own icon |
 | `iframe.allowed_origins` | Only the chat server's own pages can embed the chat |
+| `iframe.name` | `app.title` |
 | `naming_model` | A chat is named after its first message, and tool calls get no summary |
 | `default_enabled_mcps` | `web_search` and `wiki_read_only`, if they are in `mcp_servers` |
 | `model_config` | The chat at `/` offers no models |

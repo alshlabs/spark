@@ -8,5 +8,8 @@ pub async fn iframe_api_config_get(
   res
     .status(uhttp::StatusCode::OK)
     .header(uhttp::headers::CACHE_CONTROL, "no-store")
-    .json(serde_json::json!({ "mcpServers": ctx.turn.mcp_clients }))
+    .json(serde_json::json!({
+      "name": &*ctx.iframe_name,
+      "mcpServers": ctx.turn.mcp_clients,
+    }))
 }

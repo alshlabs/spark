@@ -8,7 +8,7 @@ Settings for the page. Needs no identity. `Cache-Control: no-store`.
 
 - `200` `{"title": "Spark"}`
 
-`title` is the app's name, shown in the browser tab, at the top of the sidebar and as the installed app's name (`/manifest.json`): `app.title` in the [config file](iframe.md#mcp-servers), or `Spark` without it. Frames don't use it.
+`title` is the app's name, shown in the browser tab, at the top of the sidebar and as the installed app's name (`/manifest.json`): `app.title` in the [config file](iframe.md#mcp-servers), or `Spark` without it. Frames show `iframe.name` instead, which defaults to it.
 
 ## `GET /api/me`
 

@@ -21,7 +21,10 @@ iframe:
   allowed_origins:
     - https://wiki.example.com
     - https://example.com
+  name: Acme Helper # optional, default: app.title
 ```
+
+`name` is shown in the frame's header and message box. It needs `allowed_origins` beside it.
 
 Each entry is `http` (local testing) or `https`, a host and an optional port; it is lowercased. An empty list, or an entry with anything else (a path, a trailing `/`, a wildcard, whitespace, `;`, `,`, an IPv6 address), stops the startup.
 
@@ -46,7 +49,7 @@ Each user chats with the Bifrost virtual key whose name equals their email (case
 | GET    | `/iframe`                        | none             | `301` → `/iframe/`                                                                                     |
 | GET    | `/iframe/`                       | none             | The page (`web/iframe.html`); blank until a host page configures it                                    |
 | GET    | `/iframe/debug`                  | none             | A host page with an editor for the options of `createSparkFrame`                                       |
-| GET    | `/iframe/api/config`             | none             | JSON: the MCP servers host pages may select                                                            |
+| GET    | `/iframe/api/config`             | none             | JSON: the chat's name and the MCP servers host pages may select                                        |
 | GET    | `/iframe/api/me`                 | session          | JSON identity                                                                                          |
 | POST   | `/iframe/api/chat`               | session          | SSE stream                                                                                             |
 | POST   | `/iframe/api/tool-result`        | session          | `204`                                                                                                  |
@@ -59,7 +62,7 @@ Each user chats with the Bifrost virtual key whose name equals their email (case
 
 ### `GET /iframe/api/config`
 
-No session needed. `Cache-Control: no-store`. `200` `{"mcpServers": ["web_search", "gitea_read_only"]}`: the `--mcp-clients` list, in that order. The frame reads it to check the host's `mcpServers` at `start()`.
+No session needed. `Cache-Control: no-store`. `200` `{"name": "Spark", "mcpServers": ["web_search", "gitea_read_only"]}`. `name` is the name the frame shows: `iframe.name` in the config file, else `app.title`, else `Spark`. `mcpServers` is the `--mcp-clients` list, in that order. The frame reads it to check the host's `mcpServers` at `start()`.
 
 ### `GET /iframe/api/me`
 
@@ -233,6 +236,7 @@ model_config: [] # see Models
 model_reporting_mappings: [] # see Models
 iframe: # optional, see Embedding sites
   allowed_origins: [https://wiki.example.com]
+  name: Spark # optional, default: app.title
 default_enabled_mcps: [web_search, wiki_read_only] # optional, this is the default
 mcp_servers:
   wiki_read_only: # [A-Za-z0-9_]{1,64}

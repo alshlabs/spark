@@ -24,6 +24,7 @@ struct ConfigFile {
 #[serde(deny_unknown_fields)]
 struct IframeConfig {
   allowed_origins: Vec<String>,
+  name: Option<String>,
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -40,6 +41,8 @@ const FRAME_ANCESTORS: &str = "frame-ancestors 'self'";
 pub struct Config {
   /// The app's name.
   pub title: String,
+  /// The embedded chat's name.
+  pub iframe_name: String,
   /// The app's icon, relative to the config file; `None` for Spark's own.
   pub icon_path: Option<PathBuf>,
   /// The model that names new chats; `None` to leave them named after their first message.
@@ -54,6 +57,7 @@ impl Default for Config {
   fn default() -> Self {
     Self {
       title: DEFAULT_TITLE.to_owned(),
+      iframe_name: DEFAULT_TITLE.to_owned(),
       icon_path: None,
       naming_model: None,
       models: ModelCatalog::default(),
@@ -71,6 +75,12 @@ impl Config {
       None => anyhow::anyhow!("not a valid config"),
     })?;
     let app = file.app.unwrap_or_default();
+    let title = app
+      .title
+      .map(|title| title.trim().to_owned())
+      .filter(|title| !title.is_empty())
+      .unwrap_or_else(|| DEFAULT_TITLE.to_owned());
+    let mut iframe_name = title.clone();
     let mut frame_ancestors = FRAME_ANCESTORS.to_owned();
     if let Some(iframe) = file.iframe {
       anyhow::ensure!(
@@ -86,13 +96,15 @@ impl Config {
         frame_ancestors.push(' ');
         frame_ancestors.push_str(&origin);
       }
+      if let Some(name) = iframe.name.as_deref().map(str::trim)
+        && !name.is_empty()
+      {
+        name.clone_into(&mut iframe_name);
+      }
     }
     Ok(Self {
-      title: app
-        .title
-        .map(|title| title.trim().to_owned())
-        .filter(|title| !title.is_empty())
-        .unwrap_or_else(|| DEFAULT_TITLE.to_owned()),
+      title,
+      iframe_name,
       icon_path: app.icon_path,
       naming_model: file
         .naming_model

@@ -185,7 +185,7 @@ createSparkFrame({ ...options, mcpServers: ["web_search"] });
 The chat server's admins decide which names are allowed, with `--mcp-clients`. List them:
 
 ```sh
-curl https://chat.example.com/iframe/api/config   # {"mcpServers":["web_search"]}
+curl https://chat.example.com/iframe/api/config   # {"mcpServers":["web_search"],"name":"Spark"}
 ```
 
 `ctx.start()` rejects if you name another one.
