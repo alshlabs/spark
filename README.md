@@ -42,3 +42,7 @@ curl http://localhost:8080/api/healthy/live
 - [AGENTS.md](AGENTS.md): project rules for coding agents.
 - [.docs/rust.md](.docs/rust.md) and [.docs/web.md](.docs/web.md): architecture and conventions.
 - [src/cmd/serve/web/docs/](src/cmd/serve/web/docs/README.md): docs for agents that use the server, served at `/docs/<name>.md`.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free for noncommercial use.
