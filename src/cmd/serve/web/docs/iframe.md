@@ -45,7 +45,7 @@ Each user chats with the Bifrost virtual key whose name equals their email (case
 | ------ | -------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------ |
 | GET    | `/iframe`                        | none             | `301` → `/iframe/`                                                                                     |
 | GET    | `/iframe/`                       | none             | The page (`web/iframe.html`); blank until a host page configures it                                    |
-| GET    | `/iframe/debug`                  | none             | Debug builds only: a host page with an editor for the options of `createSparkFrame`                    |
+| GET    | `/iframe/debug`                  | none             | A host page with an editor for the options of `createSparkFrame`                                       |
 | GET    | `/iframe/api/config`             | none             | JSON: the MCP servers host pages may select                                                            |
 | GET    | `/iframe/api/me`                 | session          | JSON identity                                                                                          |
 | POST   | `/iframe/api/chat`               | session          | SSE stream                                                                                             |

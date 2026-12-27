@@ -25,7 +25,7 @@ export SPARK_DEBUG_USER_EMAIL=you@example.com   # every request is this user
 spark serve           # http://localhost:8080/iframe/debug
 ```
 
-`/iframe/debug` is a host page with the chat embedded and an editor for the options of `createSparkFrame`, which start with a model and every `--mcp-clients` entry (the frame's controller is `window.spark`). It exists only in debug builds.
+`/iframe/debug` is a host page with the chat embedded and an editor for the options of `createSparkFrame`, which start with a model and every `--mcp-clients` entry (the frame's controller is `window.spark`).
 
 ```bash
 curl http://localhost:8080/api/healthy/live

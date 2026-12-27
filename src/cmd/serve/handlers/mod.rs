@@ -21,7 +21,6 @@ mod iframe_api_conversations_id_delete;
 mod iframe_api_conversations_id_get;
 mod iframe_api_me_get;
 mod iframe_api_tool_result_post;
-#[cfg(debug_assertions)]
 mod iframe_debug_get;
 mod iframe_files_get;
 mod iframe_get;
@@ -53,7 +52,6 @@ pub use iframe_api_conversations_id_delete::iframe_api_conversations_id_delete;
 pub use iframe_api_conversations_id_get::iframe_api_conversations_id_get;
 pub use iframe_api_me_get::iframe_api_me_get;
 pub use iframe_api_tool_result_post::iframe_api_tool_result_post;
-#[cfg(debug_assertions)]
 pub use iframe_debug_get::iframe_debug_get;
 pub use iframe_files_get::iframe_files_get;
 pub use iframe_get::iframe_get;

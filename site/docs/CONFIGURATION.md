@@ -57,7 +57,9 @@ spark serve
 
 Then open `http://localhost:8080/`. The server doesn't read `.env` files itself.
 
-From a checkout of the repository, `bin/spark serve` builds and runs the server. Such debug builds also serve `/iframe/debug`, a page for trying out the embedded chat.
+From a checkout of the repository, `bin/spark serve` builds and runs the server.
+
+To try out the embedded chat, open `/iframe/debug`.
 
 ---
 
