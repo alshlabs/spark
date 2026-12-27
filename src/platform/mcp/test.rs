@@ -254,7 +254,7 @@ fn tools_from_config() {
   gitea:
     type: http
     url: http://x
-    needs: [TOKEN, ORG]
+    needs: [{key: TOKEN}, {key: ORG}]
     headers:
       Authorization: Bearer ${needs.TOKEN}
       X-Org: ${needs.ORG}
@@ -289,19 +289,87 @@ fn needs_match_headers() {
       "  wiki:\n    type: http\n    url: http://x\n    needs: {needs}\n    headers:\n      X-Test: ${{needs.A}}\n"
     ))
   };
-  assert!(with_needs("[A]").is_ok());
+  assert!(with_needs("[{key: A}]").is_ok());
   assert!(matches!(
     with_needs("[]").err(),
     Some(McpServersError::Variable { .. })
   ));
   assert!(matches!(
-    with_needs("[A, B]").err(),
+    with_needs("[{key: A}, {key: B}]").err(),
     Some(McpServersError::UnusedNeed { variable, .. }) if variable == "B"
   ));
   assert!(matches!(
-    with_needs("[A, 'B C']").err(),
+    with_needs("[{key: A}, {key: 'B C'}]").err(),
     Some(McpServersError::NeedName { .. })
   ));
+  assert!(matches!(
+    with_needs("[{key: A}, {key: A}]").err(),
+    Some(McpServersError::DuplicateNeed { variable, .. }) if variable == "A"
+  ));
+}
+
+#[test]
+fn needs_values() {
+  let servers = parse(
+    "  gitea:\n    type: http\n    url: http://x\n    needs:\n      - key: TOKEN\n        default: '${env.CARGO_PKG_NAME}'\n    headers:\n      Authorization: Bearer ${needs.TOKEN}\n",
+  )
+  .unwrap();
+  let package = env!("CARGO_PKG_NAME");
+  let shared = server(&servers, "gitea", "", &[]).unwrap();
+  assert_eq!(
+    shared.headers["authorization"],
+    format!("Bearer {package}").as_str()
+  );
+  let own = server(&servers, "gitea", "", &[("TOKEN", "mine")]).unwrap();
+  assert_eq!(own.headers["authorization"], "Bearer mine");
+  assert!(servers.tools()[0].needs[0].has_default);
+
+  let required = parse(
+    "  github:\n    type: http\n    url: http://x\n    needs: [{key: TOKEN}]\n    headers:\n      Authorization: Bearer ${needs.TOKEN}\n",
+  )
+  .unwrap();
+  assert!(matches!(
+    server(&required, "github", "", &[]),
+    Err(McpError::Missing(name)) if name == "TOKEN"
+  ));
+  assert!(!required.tools()[0].needs[0].has_default);
+}
+
+#[test]
+fn needs_invalid_defaults() {
+  let with_default = |default: &str| {
+    parse(&format!(
+      "  gitea:\n    type: http\n    url: http://x\n    needs:\n      - key: TOKEN\n        default: {default}\n    headers:\n      Authorization: Bearer ${{needs.TOKEN}}\n"
+    ))
+  };
+  for default in [
+    "''",
+    "\"secret\\nvalue\"",
+    "'${needs.TOKEN}'",
+    "'${req.gateway_user_api_key}'",
+    "'a${secret'",
+    "'${env.}'",
+  ] {
+    let err = with_default(default).err().expect(default);
+    assert!(
+      matches!(err, McpServersError::NeedDefault { .. }),
+      "{default}: {err}"
+    );
+    assert!(err.to_string().contains("\"TOKEN\""), "{err}");
+    if default.contains("secret") {
+      assert!(!err.to_string().contains("secret"), "{err}");
+    }
+  }
+  let err = with_default("'secret ${env.SPARK_TEST_UNSET}'")
+    .err()
+    .unwrap();
+  assert!(matches!(err, McpServersError::Environment { .. }), "{err}");
+  assert!(
+    err.to_string().contains("the default of \"TOKEN\""),
+    "{err}"
+  );
+  assert!(err.to_string().contains("\"SPARK_TEST_UNSET\""), "{err}");
+  assert!(!err.to_string().contains("secret"), "{err}");
 }
 
 #[test]
@@ -413,7 +481,7 @@ fn header_variables() {
 async fn accounts() {
   let url = fake_gitea().await;
   let servers = parse(&format!(
-    "  gitea:\n    type: http\n    url: {url}\n    needs: [TOKEN]\n    headers:\n      Authorization: Bearer ${{needs.TOKEN}}\n"
+    "  gitea:\n    type: http\n    url: {url}\n    needs: [{{key: TOKEN}}]\n    headers:\n      Authorization: Bearer ${{needs.TOKEN}}\n"
   ))
   .unwrap();
   let http = reqwest::Client::new();

@@ -22,19 +22,25 @@ pub enum McpServersError {
   #[error("mcp_servers.{server}: invalid header {header:?}")]
   Header { server: String, header: String },
   #[error(
-    "mcp_servers.{server}: header {header:?} may only use ${{env.<NAME>}}, ${{req.gateway_user_api_key}} and ${{needs.<NAME>}} with a name in needs"
+    "mcp_servers.{server}: {place} may only use ${{env.<NAME>}}, ${{req.gateway_user_api_key}} and ${{needs.<NAME>}} with a name in needs"
   )]
-  Variable { server: String, header: String },
+  Variable { server: String, place: String },
   #[error(
-    "mcp_servers.{server}: header {header:?} needs the environment variable {variable:?}, which is unset or empty"
+    "mcp_servers.{server}: {place} needs the environment variable {variable:?}, which is unset or empty"
   )]
   Environment {
     server: String,
-    header: String,
+    place: String,
     variable: String,
   },
   #[error("mcp_servers.{server}: the name {variable:?} in needs must match [A-Za-z0-9_]{{1,64}}")]
   NeedName { server: String, variable: String },
+  #[error("mcp_servers.{server}: {variable:?} is in needs more than once")]
+  DuplicateNeed { server: String, variable: String },
+  #[error(
+    "mcp_servers.{server}: the default of {variable:?} must not be empty, may only use ${{env.<NAME>}}, and must be a valid header value"
+  )]
+  NeedDefault { server: String, variable: String },
   #[error("mcp_servers.{server}: no header uses {variable:?}, which is in needs")]
   UnusedNeed { server: String, variable: String },
 }
@@ -52,12 +58,20 @@ pub struct McpServerConfig {
   headers: BTreeMap<String, String>,
   /// Variables that each user sets for themselves.
   #[serde(default)]
-  needs: BTreeSet<String>,
+  needs: Vec<NeedConfig>,
   /// The emails of those who may use it; `None` for everyone.
   #[serde(default, deserialize_with = "present")]
   allowed_users: Option<Vec<String>>,
   #[serde(default)]
   session: SessionScope,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NeedConfig {
+  key: String,
+  /// The shared value, used until the user sets their own.
+  default: Option<String>,
 }
 
 /// Keeps `allowed_users:` without a value from meaning everyone.
@@ -111,7 +125,7 @@ pub(super) struct ConfiguredServer {
   pub(super) display_name: Option<String>,
   url: reqwest::Url,
   headers: Vec<(HeaderName, Vec<Part>)>,
-  pub(super) needs: BTreeSet<String>,
+  pub(super) needs: BTreeMap<String, Option<String>>,
   /// Lowercase emails; `None` for everyone.
   pub(super) allowed_users: Option<BTreeSet<String>>,
   session: SessionScope,
@@ -136,11 +150,24 @@ impl McpServers {
       if !valid_name(&name) {
         return Err(McpServersError::Name(name));
       }
-      if let Some(variable) = server.needs.iter().find(|need| !valid_name(need)) {
-        return Err(McpServersError::NeedName {
-          server: name,
-          variable: variable.clone(),
-        });
+      let mut needs = BTreeMap::new();
+      for need in server.needs {
+        if !valid_name(&need.key) {
+          return Err(McpServersError::NeedName {
+            server: name,
+            variable: need.key,
+          });
+        }
+        let default = match need.default {
+          Some(value) => Some(resolve_default(&name, &need.key, &value)?),
+          None => None,
+        };
+        if needs.insert(need.key.clone(), default).is_some() {
+          return Err(McpServersError::DuplicateNeed {
+            server: name,
+            variable: need.key,
+          });
+        }
       }
       let url = reqwest::Url::parse(&server.url)
         .ok()
@@ -148,7 +175,8 @@ impl McpServers {
         .ok_or_else(|| McpServersError::Url(name.clone()))?;
       let mut headers = Vec::with_capacity(server.headers.len());
       for (header, value) in server.headers {
-        let parts = split_value(&name, &header, &value, &server.needs)?;
+        let place = format!("header {header:?}");
+        let parts = split_value(&name, &place, &value, &needs)?;
         let (Ok(key), Ok(_)) = (
           HeaderName::try_from(header.as_str()),
           HeaderValue::try_from(sample(&parts)),
@@ -166,7 +194,7 @@ impl McpServers {
           .flat_map(|(_, parts)| parts)
           .any(|part| matches!(part, Part::Need(name) if name == need))
       };
-      if let Some(variable) = server.needs.iter().find(|need| !used(need)) {
+      if let Some(variable) = needs.keys().find(|need| !used(need)) {
         return Err(McpServersError::UnusedNeed {
           server: name,
           variable: variable.clone(),
@@ -181,7 +209,7 @@ impl McpServers {
             .filter(|name| !name.is_empty()),
           url,
           headers,
-          needs: server.needs,
+          needs,
           allowed_users: server.allowed_users.map(|emails| {
             emails
               .iter()
@@ -212,11 +240,14 @@ impl McpServers {
         .map(|part| match part {
           Part::Text(text) => Ok(text.as_str()),
           Part::GatewayKey => Ok(values.gateway_key),
-          Part::Need(name) => values
-            .variables
-            .get(name)
-            .map(String::as_str)
-            .ok_or_else(|| McpError::Missing(name.clone())),
+          Part::Need(name) => match values.variables.get(name) {
+            Some(value) => Ok(value.as_str()),
+            None => server
+              .needs
+              .get(name)
+              .and_then(Option::as_deref)
+              .ok_or_else(|| McpError::Missing(name.clone())),
+          },
         })
         .collect::<Result<_, _>>()?;
       let mut value = HeaderValue::try_from(value).map_err(McpError::Token)?;
@@ -283,16 +314,45 @@ fn sample(parts: &[Part]) -> String {
     .collect()
 }
 
-/// Splits a header's value at its variables, and fills in the `${env.<NAME>}`.
+/// The resolved default of `variable`: not empty, only text and `${env.<NAME>}`, and a valid header value.
+fn resolve_default(
+  server: &str,
+  variable: &str,
+  value: &str,
+) -> Result<String, McpServersError> {
+  let invalid = || McpServersError::NeedDefault {
+    server: server.to_owned(),
+    variable: variable.to_owned(),
+  };
+  let place = format!("the default of {variable:?}");
+  let parts = split_value(server, &place, value, &BTreeMap::new()).map_err(|err| match err {
+    McpServersError::Variable { .. } => invalid(),
+    err => err,
+  })?;
+  let mut resolved = String::new();
+  for part in &parts {
+    match part {
+      Part::Text(text) => resolved.push_str(text),
+      Part::GatewayKey | Part::Need(_) => return Err(invalid()),
+    }
+  }
+  if resolved.is_empty() || HeaderValue::try_from(resolved.as_str()).is_err() {
+    return Err(invalid());
+  }
+  Ok(resolved)
+}
+
+/// Splits a value at its variables, and fills in the `${env.<NAME>}`. `place` names
+/// where the value is, for the errors.
 fn split_value(
   server: &str,
-  header: &str,
+  place: &str,
   value: &str,
-  needs: &BTreeSet<String>,
+  needs: &BTreeMap<String, Option<String>>,
 ) -> Result<Vec<Part>, McpServersError> {
   let invalid = || McpServersError::Variable {
     server: server.to_owned(),
-    header: header.to_owned(),
+    place: place.to_owned(),
   };
   let mut parts = Vec::new();
   let mut rest = value;
@@ -302,7 +362,10 @@ fn split_value(
     if variable == GATEWAY_KEY {
       parts.push(Part::GatewayKey);
     } else if let Some(name) = variable.strip_prefix("needs.") {
-      parts.push(Part::Need(needs.get(name).ok_or_else(invalid)?.clone()));
+      if !needs.contains_key(name) {
+        return Err(invalid());
+      }
+      parts.push(Part::Need(name.to_owned()));
     } else {
       let name = variable
         .strip_prefix("env.")
@@ -313,7 +376,7 @@ fn split_value(
         _ => {
           return Err(McpServersError::Environment {
             server: server.to_owned(),
-            header: header.to_owned(),
+            place: place.to_owned(),
             variable: name.to_owned(),
           });
         }

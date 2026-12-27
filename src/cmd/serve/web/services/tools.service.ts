@@ -1,6 +1,13 @@
 import { rx } from "../libs/rx.ts";
 import type { BackendService, Need, Tool } from "./backend.service.ts";
 
+type NeedSummary = Pick<Need, "name" | "account"> & {
+  /** Names of the tools that need the user's own value. */
+  tools: string[];
+  /** Names of the tools that have a shared value. */
+  shared: string[];
+};
+
 /** The tools a new chat can use, and which of them are on. */
 export class ToolsService {
   @rx accessor available: Tool[] = [];
@@ -41,13 +48,20 @@ export class ToolsService {
     );
   }
 
-  /** Everything tools need from the user, each with the names of those tools. */
-  get needs(): Array<Need & { tools: string[] }> {
-    const needs = new Map<string, Need & { tools: string[] }>();
+  /** Everything tools need from the user. */
+  get needs(): NeedSummary[] {
+    const needs = new Map<string, NeedSummary>();
     for (const tool of this.available) {
       for (const need of tool.needs) {
-        const tools = needs.get(need.name)?.tools ?? [];
-        needs.set(need.name, { ...need, tools: [...tools, tool.name] });
+        const entry = needs.get(need.name) ?? {
+          name: need.name,
+          account: need.account,
+          tools: [],
+          shared: [],
+        };
+        if (need.hasDefault) entry.shared.push(tool.name);
+        else entry.tools.push(tool.name);
+        needs.set(need.name, entry);
       }
     }
     return [...needs.values()];
@@ -88,7 +102,14 @@ export class ToolsService {
   }
 }
 
-/** Whether the user has set everything the tool needs. */
+/** Whether every need has the user's value or a shared one, so the tool can be on. */
 export function isReady({ needs }: Pick<Tool, "needs">): boolean {
-  return needs.every(({ account }) => account !== null);
+  return needs.every(
+    ({ account, hasDefault }) => account !== null || hasDefault,
+  );
+}
+
+/** Whether the tool works only because of a shared value: the user hasn't set all of their own. */
+export function usesDefault(tool: Pick<Tool, "needs">): boolean {
+  return isReady(tool) && tool.needs.some(({ account }) => account === null);
 }

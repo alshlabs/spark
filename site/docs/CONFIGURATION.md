@@ -226,9 +226,17 @@ mcp_servers:
     type: http
     url: https://api.githubcopilot.com/mcp/readonly
     needs:
-      - GITHUB_TOKEN
+      - key: GITHUB_TOKEN
     headers:
       Authorization: Bearer ${needs.GITHUB_TOKEN}
+  gitea:
+    type: http
+    url: https://gitea.example.com/mcp
+    needs:
+      - key: GITEA_TOKEN
+        default: ${env.GITEA_TOKEN}
+    headers:
+      Authorization: Bearer ${needs.GITEA_TOKEN}
 ```
 
 | Field | Required | Description |
@@ -236,7 +244,7 @@ mcp_servers:
 | `type` | yes | `http` (streamable HTTP) is the only type. |
 | `url` | yes | An `http` or `https` URL. |
 | `headers` | no | Sent with every request. Values may contain [variables](#variables-in-headers). |
-| `needs` | no | Names of [values that each user sets](#values-that-users-set). |
+| `needs` | no | The [values that each user sets](#values-that-users-set), as `- key: NAME` with an optional `default`. |
 | `name` | no | The name users see, such as `Team Wiki`. Without it, it is made from the key: `wiki_read_only` is shown as `Wiki Read Only`. |
 | `allowed_users` | no | Emails of the [users who can use it](#who-can-use-a-server). Without it, everyone can. |
 | `session` | no | `turn` (default) keeps one MCP session for a whole reply. `call` opens a new one for each tool call. A browser needs `turn`. |
@@ -256,15 +264,16 @@ mcp_servers:
 | --- | --- |
 | `${env.NAME}` | An environment variable of the server. If it is unset or empty, the server doesn't start. |
 | `${req.gateway_user_api_key}` | The user's own Bifrost key. Its receiver can spend as that user, so only send it to servers you trust as much as Bifrost. |
-| `${needs.NAME}` | The user's own value for a name in `needs`. |
+| `${needs.NAME}` | The user's own value for a name in `needs`, or else its `default`. |
 
 Any other `${...}` stops the startup.
 
 ### Values that users set
 
-A server with `needs` can't be turned on until the user has set each value in Settings → Tools. Spark tries a value with the server before it saves it. Servers that need the same name share the value.
+A server with `needs` can't be turned on until the user has set each value in Settings → Tools, unless the value has a `default`. Spark tries a value with the server before it saves it. Servers that need the same name share the value.
 
-- Every name in `needs` must be used in a header of that server.
+- Every name in `needs` must be used in a header of that server, and listed once.
+- A `default` is a shared value that everyone uses until they set their own. Their own value always wins. A value the service rejects is not replaced by the default. The default holds text and `${env.NAME}` only, read when Spark starts. It can't be empty. The shared token must be read-only and see only what every user may see.
 - Such a server can't be in `--mcp-clients`.
 - Values are stored encrypted. The key comes from `--token-key-file`, which is required unless the database is the default in-memory one. Create it once, and back it up apart from the database:
 

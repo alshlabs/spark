@@ -1,15 +1,20 @@
-use std::collections::BTreeSet;
-
 use super::McpServers;
 
 /// An MCP server as people see it.
 pub struct Tool<'a> {
   pub name: String,
   pub server: &'a str,
-  /// The variables each user has to set before they can use it.
-  pub needs: &'a BTreeSet<String>,
+  /// The variables its headers use that each user can set for themselves.
+  pub needs: Vec<Need<'a>>,
   /// Whether only the server's `allowed_users` may use it.
   pub restricted: bool,
+}
+
+/// A variable that a tool needs.
+pub struct Need<'a> {
+  pub name: &'a str,
+  /// Whether the server has a shared value to use until the user sets their own.
+  pub has_default: bool,
 }
 
 impl McpServers {
@@ -24,7 +29,14 @@ impl McpServers {
           .clone()
           .unwrap_or_else(|| display_name(server)),
         server,
-        needs: &configured.needs,
+        needs: configured
+          .needs
+          .iter()
+          .map(|(name, default)| Need {
+            name,
+            has_default: default.is_some(),
+          })
+          .collect(),
         restricted: configured.allowed_users.is_some(),
       })
       .collect();

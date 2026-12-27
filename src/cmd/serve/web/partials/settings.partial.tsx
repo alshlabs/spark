@@ -124,23 +124,21 @@ function ToolsPanel({ vm }: { vm: SettingsViewModel }) {
       <h3>Your tokens</h3>
       <p>
         {tools.needs.length > 0
-          ? "Some tools use your own account. Add your token to turn them on."
+          ? "Add your token to use a tool with your own account. Tools with a shared token work without one."
           : "None of the tools need a token from you."}
       </p>
+      {tools.needs.length > 0 && (
+        <p>
+          Tools run without asking. A token that allows changes lets the model
+          make them as you.
+        </p>
+      )}
       {tools.error && (
         <p role="alert">Unable to load the tools: {tools.error}</p>
       )}
       {vm.removeError && <p role="alert">{vm.removeError}</p>}
-      {tools.needs.map(({ name, account, tools: users }) => (
-        <Row
-          key={name}
-          name={name}
-          detail={
-            account
-              ? `Connected as ${account}`
-              : `${account === null ? "Needed" : "Used"} by ${users.join(", ")}`
-          }
-        >
+      {tools.needs.map(({ name, account, tools: users, shared }) => (
+        <Row key={name} name={name} detail={needDetail(account, users, shared)}>
           {account === null ? (
             <TokenForm
               name={name}
@@ -159,6 +157,23 @@ function ToolsPanel({ vm }: { vm: SettingsViewModel }) {
       ))}
     </section>
   );
+}
+
+/** Who needs a value, and whether the shared one is used for them. */
+function needDetail(
+  account: string | null,
+  users: string[],
+  shared: string[],
+): string {
+  if (account) return `Connected as ${account}`;
+  if (account === "") return `Used by ${[...users, ...shared].join(", ")}`;
+  const parts = [];
+  if (users.length > 0) parts.push(`Needed by ${users.join(", ")}`);
+  if (shared.length > 0)
+    parts.push(
+      `${shared.join(", ")} ${shared.length === 1 ? "uses" : "use"} the shared token`,
+    );
+  return parts.join(". ");
 }
 
 function Row({

@@ -56,18 +56,18 @@ Read from Bifrost (admin API) on every request:
 
 The tools to offer the caller, alphabetically by `name`: every server in the [config file](iframe.md#mcp-servers) except those whose `allowed_users` leaves the caller out. `server` is what to send in a chat's `mcpServers`. `Cache-Control: no-store`.
 
-- `200` `[{"name": "Github", "server": "github", "enabled": false, "needs": [{"name": "GITHUB_TOKEN", "account": null}]}, {"name": "Web Search", "server": "web_search", "enabled": true, "needs": []}]`
+- `200` `[{"name": "Gitea", "server": "gitea", "enabled": true, "needs": [{"name": "GITEA_TOKEN", "hasDefault": true, "account": null}]}, {"name": "Github", "server": "github", "enabled": false, "needs": [{"name": "GITHUB_TOKEN", "hasDefault": false, "account": null}]}, {"name": "Web Search", "server": "web_search", "enabled": true, "needs": []}]`
 - Errors are plain text: `401`/`403` as `GET /api/models`, and `500 unable to read your settings`.
 
 `name` is the server's `name` in the config file. Without one, it is `server` split on `_`, each word capitalized.
 
-`enabled` is whether a new chat should start with the tool on: those in the `mcpServers` of the caller's most recently started saved chat at `/`. If that chat had none, every tool is off. Without such a chat, those in [`default_enabled_mcps`](iframe.md#mcp-servers). Servers the caller can't use, or no longer in the config file, are ignored, and a tool is off while the caller hasn't set everything it needs.
+`enabled` is whether a new chat should start with the tool on: those in the `mcpServers` of the caller's most recently started saved chat at `/`. If that chat had none, every tool is off. Without such a chat, those in [`default_enabled_mcps`](iframe.md#mcp-servers). Servers the caller can't use, or no longer in the config file, are ignored, and a tool is off while some variable it needs has neither the caller's value nor a default.
 
-`needs` holds the [variables](iframe.md#mcp-servers) the caller has to set. `account` is the account their value belongs to, an empty string if the service doesn't tell, or `null` if they haven't set one. Also `null` if the saved value can't be decrypted because the key changed. Turning on such a tool in the page opens Settings → Tools (`(settings/tools)`).
+`needs` holds the [variables](iframe.md#mcp-servers) the tool uses. `hasDefault` is `true` if the server has a shared value for it, used until the caller sets their own, so the tool can be on without one. `account` is the account the caller's value belongs to, an empty string if the service doesn't tell, or `null` if they haven't set one. Also `null` if the saved value can't be decrypted because the key changed. Turning on a tool in the page that has a `needs` entry with neither an `account` nor `hasDefault: true` opens Settings → Tools (`(settings/tools)`).
 
 ## `PUT /api/variables/<name>`
 
-Saves the caller's own value for `<name>` (a `needs` name from `GET /api/tools`), replacing the one they had. Every tool that needs that name uses it. Body: `{"value": "…"}`, at most 1024 visible ASCII characters; surrounding whitespace is trimmed. The value is first tried out with every tool that needs it, except those that need another value the caller hasn't set: by connecting to the server and, if it has a `get_me` tool (GitHub, Gitea), calling that.
+Saves the caller's own value for `<name>` (a `needs` name from `GET /api/tools`), replacing the one they had. Every tool that needs that name uses it. Body: `{"value": "…"}`, at most 1024 visible ASCII characters; surrounding whitespace is trimmed. The value is first tried out with every tool that needs it, except those that need another value the caller hasn't set and that has no default: by connecting to the server and, if it has a `get_me` tool (GitHub, Gitea), calling that.
 
 - `200` `{"account": "jane"}`: saved.
 - Errors are plain text: `400` malformed, `401`/`403`/`502` as [`/iframe/api/me`](iframe.md#get-iframeapime), `404` if no server the caller may use needs `<name>`, `422 Github refused this: <reason>`, `502 unable to check this with Github, try again later`, `500 unable to save it`.

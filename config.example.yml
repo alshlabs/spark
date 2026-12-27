@@ -62,9 +62,12 @@ model_reporting_mappings:
 # - ${env.NAME}: an environment variable, which must be set when Spark starts.
 # - ${req.gateway_user_api_key}: the user's own Bifrost key. Only send it to
 #   servers you trust as much as Bifrost: it can be used to spend as that user.
-# - ${needs.NAME}: each user's own value for a name in the server's needs. They
-#   can't turn the tool on until they have set it, in Settings -> Tools. Servers
-#   that need the same name share its value.
+# - ${needs.NAME}: each user's own value for a name in the server's needs.
+# needs: the names each user sets in Settings -> Tools, as `key: NAME`. Without a
+#   `default` they can't turn the tool on until they have set it. With one, the
+#   tool works for everyone on that value until they set their own, which then
+#   replaces it. A default holds text and ${env.NAME} only, and is read when
+#   Spark starts. Servers that need the same key share its value.
 # name: optional. What people see. Without it, web_search is shown as Web Search.
 # allowed_users: optional. The emails of the only people who see the server and
 # can use it. Without it, everyone. Not for servers in --mcp-clients.
@@ -85,9 +88,22 @@ mcp_servers:
     # allowed_users:
     #   - jane@example.com
     needs:
-      - GITHUB_TOKEN
+      - key: GITHUB_TOKEN
     headers:
       Authorization: Bearer ${needs.GITHUB_TOKEN}
+
+  # Everyone uses the shared token until they add their own, so it must be
+  # read-only and see only what every user may see.
+  gitea:
+    name: Gitea
+    type: http
+    url: https://gitea.example.com/mcp
+    needs:
+      - key: GITEA_TOKEN
+        default: ${env.GITEA_TOKEN}
+    headers:
+      Authorization: Bearer ${needs.GITEA_TOKEN}
+
   # Lightpanda, a headless browser. Without --tools it also offers tools that
   # write files and read environment variables. The timeout only cleans up after
   # a crash. Keep it above 10 minutes: it also runs while the model thinks

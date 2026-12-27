@@ -251,9 +251,17 @@ mcp_servers:
     type: http
     url: https://api.githubcopilot.com/mcp/readonly
     needs: # optional: variables that each user sets for themselves
-      - GITHUB_TOKEN
+      - key: GITHUB_TOKEN
     headers:
       Authorization: Bearer ${needs.GITHUB_TOKEN}
+  gitea:
+    type: http
+    url: https://gitea.example.com/mcp
+    needs:
+      - key: GITEA_TOKEN
+        default: ${env.GITEA_TOKEN} # optional: shared value, used until the user sets their own
+    headers:
+      Authorization: Bearer ${needs.GITEA_TOKEN}
 ```
 
 - `app.icon_path` is an SVG or a square PNG (use at least 512x512), relative to the config file's folder. It replaces `/favicon.ico`, `/iframe/favicon.ico` and the icons in `/manifest.json`. A missing or invalid file stops the startup.
@@ -263,8 +271,10 @@ mcp_servers:
 - Header values may contain variables. Any other `${…}` stops the startup:
   - `${env.<NAME>}`: an environment variable of the server, read at startup. An unset or empty one stops the startup.
   - `${req.gateway_user_api_key}`: the Bifrost virtual key of the user the request is for. The server that gets it can spend as that user, so only send it to servers you trust as much as Bifrost.
-  - `${needs.<NAME>}`: the user's own value for a name in the server's `needs`, which they set in Settings → Tools ([`PUT /api/variables/<name>`](api.md#put-apivariablesname)). Servers that need the same name share its value, so only repeat a name for servers that may all see it.
-- Every name in `needs` must match `[A-Za-z0-9_]{1,64}` and be used in a header, or the startup stops. So does a server with `needs` in `--mcp-clients` (host pages can't ask for values), or without `--token-key-file`.
+  - `${needs.<NAME>}`: the user's own value for a name in the server's `needs`, which they set in Settings → Tools ([`PUT /api/variables/<name>`](api.md#put-apivariablesname)). Without one, the name's `default`, if it has one. Servers that need the same name share its value, so only repeat a name for servers that may all see it.
+- `needs` is a list of `- key: <NAME>` entries, each with an optional `default`. The key must match `[A-Za-z0-9_]{1,64}` and be used in a header, and may be listed once per server, or the startup stops. So does a server with `needs` in `--mcp-clients` (host pages can't ask for values), or without `--token-key-file`.
+- `default` is a shared value that everyone uses until they set their own, which then replaces it. The user's value always wins, and a rejected one is not retried with the default. It holds text and `${env.<NAME>}` only, read at startup. It must not be empty and must be a valid header value. An unset or empty environment variable stops the startup, and so does any other `${…}`, such as `${needs.…}` or `${req.gateway_user_api_key}`. Errors name the server and key, never the value. The shared token must be read-only and see only what every user may see.
+- A tool can be turned on only when each of its `needs` has the user's value or a `default`; `hasDefault` in [`GET /api/tools`](api.md#get-apitools) says which needs have one.
 - `name` is what people see at `/`, on the tool's toggle and in Settings → Tools. Without it, or with a blank one, it is made from the key. Everything else uses the key: `mcpServers`, `--mcp-clients`, `default_enabled_mcps` and the names of tools.
 - `allowed_users` lists the emails (case-insensitive) of those who may use the server at `/`; `[]` is nobody. For anyone else it is left out of `GET /api/tools`, ignored in a chat's `mcpServers`, and its `needs` don't count for `PUT /api/variables/<name>`. Without the key everyone may use it. A server with the key in `--mcp-clients` stops the startup.
 - Host pages may only use servers in `--mcp-clients`, with the configured headers: don't list one there whose headers allow changes.

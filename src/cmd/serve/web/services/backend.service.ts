@@ -64,6 +64,8 @@ export type Need = {
   name: string;
   /** The account the user's value belongs to, empty if unknown; `null` until they set one. */
   account: string | null;
+  /** Whether the server has a shared value to use until the user sets their own. */
+  hasDefault: boolean;
 };
 export type Tool = {
   name: string;

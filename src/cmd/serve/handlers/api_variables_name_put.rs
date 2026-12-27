@@ -47,8 +47,10 @@ pub async fn api_variables_name_put(
 
   let name = req.params.get("name").map_or("", String::as_str);
   let mut tools = ctx.turn.mcp_servers.tools();
-  tools
-    .retain(|tool| tool.needs.contains(name) && ctx.turn.mcp_servers.allows(tool.server, &email));
+  tools.retain(|tool| {
+    tool.needs.iter().any(|need| need.name == name)
+      && ctx.turn.mcp_servers.allows(tool.server, &email)
+  });
   let (false, Some(cipher)) = (tools.is_empty(), &ctx.token_cipher) else {
     return text(res, uhttp::StatusCode::NOT_FOUND, "not found");
   };
@@ -66,7 +68,12 @@ pub async fn api_variables_name_put(
   };
   variables.insert(name.to_owned(), value.to_owned());
   // A tool that needs more than this is checked with the last of them.
-  tools.retain(|tool| tool.needs.iter().all(|need| variables.contains_key(need)));
+  tools.retain(|tool| {
+    tool
+      .needs
+      .iter()
+      .all(|need| need.has_default || variables.contains_key(need.name))
+  });
   let mut account = String::new();
   for tool in tools {
     let values = UserValues {

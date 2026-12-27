@@ -46,9 +46,41 @@
   }
 }
 
+// The toggle and Add token halves share one outline.
+.tool-split {
+  display: flex;
+
+  .tool-pill:first-child {
+    border-radius: 14px 0 0 14px;
+  }
+
+  .tool-pill:nth-child(2) {
+    margin-left: -1px;
+    padding-left: 10px;
+    border-radius: 0 14px 14px 0;
+
+    &::before {
+      content: none;
+    }
+  }
+
+  // Keeps the orange outline above the other half's grey one.
+  [aria-pressed="true"] {
+    position: relative;
+  }
+}
+
 @media (max-width: 768px) {
   .tool-pill {
     height: 32px;
     border-radius: 16px;
+  }
+
+  .tool-split .tool-pill:first-child {
+    border-radius: 16px 0 0 16px;
+  }
+
+  .tool-split .tool-pill:nth-child(2) {
+    border-radius: 0 16px 16px 0;
   }
 }

@@ -275,9 +275,10 @@ fn app_icons() {
 
 #[test]
 fn example_config() {
-  // Its variable must be set, so use one that cargo always sets.
+  // Its variables must be set, so use ones that cargo always sets.
   let yaml = include_str!("../../../config.example.yml")
-    .replace("${env.WIKI_API_KEY}", "${env.CARGO_PKG_NAME}");
+    .replace("${env.WIKI_API_KEY}", "${env.CARGO_PKG_NAME}")
+    .replace("${env.GITEA_TOKEN}", "${env.CARGO_PKG_NAME}");
   Config::from_yaml(&yaml).unwrap();
 }
 

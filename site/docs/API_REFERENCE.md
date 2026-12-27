@@ -385,7 +385,7 @@ Lists the [MCP servers](./CONFIGURATION.md#8-mcp-servers) the caller can use.
     "name": "Github",
     "server": "github",
     "enabled": false,
-    "needs": [{ "name": "GITHUB_TOKEN", "account": null }]
+    "needs": [{ "name": "GITHUB_TOKEN", "hasDefault": false, "account": null }]
   },
   { "name": "Web Search", "server": "web_search", "enabled": true, "needs": [] }
 ]
@@ -396,11 +396,11 @@ Lists the [MCP servers](./CONFIGURATION.md#8-mcp-servers) the caller can use.
 | `name` | The name to show. |
 | `server` | The name to send in `mcpServers`. |
 | `enabled` | Whether a new chat in the web UI starts with it: whether the caller's last chat used it, or else the config file's default. |
-| `needs` | Variables the caller has to set first. `account` is the account the value belongs to, an empty string if that isn't known, or `null` if no value is set. |
+| `needs` | Variables the tool uses. `hasDefault` is whether the server has a shared value to use until the caller sets their own. `account` is the account the caller's value belongs to, an empty string if that isn't known, or `null` if no value is set. |
 
 ### `PUT /api/variables/:name`
 
-Saves the caller's value for a name in `needs`. The server first tries it with the tools that need it.
+Saves the caller's value for a name in `needs`. The server first tries it with the tools that need it, but not with a tool that needs another name the caller hasn't set and that has no `default`.
 
 Request: `{ "value": "..." }`, 1 to 1024 visible ASCII characters without spaces.
 

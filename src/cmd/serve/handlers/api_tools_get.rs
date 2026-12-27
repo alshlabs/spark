@@ -16,8 +16,11 @@ struct Tool<'a> {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Need<'a> {
   name: &'a str,
+  /// Whether the server has a shared value to use until the user sets their own.
+  has_default: bool,
   /// The account that the user's value belongs to, empty if it isn't known;
   /// `None` until they set one.
   account: Option<&'a str>,
@@ -60,11 +63,12 @@ pub async fn api_tools_get(
     let needs: Vec<_> = tool
       .needs
       .iter()
-      .map(|name| Need {
-        name,
+      .map(|need| Need {
+        name: need.name,
+        has_default: need.has_default,
         account: saved
           .iter()
-          .find(|variable| variable.name == *name)
+          .find(|variable| variable.name == need.name)
           .map(|variable| variable.account.as_str()),
       })
       .collect();
@@ -75,7 +79,10 @@ pub async fn api_tools_get(
     tools.push(Tool {
       name: tool.name,
       server: tool.server,
-      enabled: wanted && needs.iter().all(|need| need.account.is_some()),
+      enabled: wanted
+        && needs
+          .iter()
+          .all(|need| need.account.is_some() || need.has_default),
       needs,
     });
   }

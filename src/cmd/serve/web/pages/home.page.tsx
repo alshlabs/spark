@@ -62,6 +62,8 @@ export function HomePage() {
   ]);
 
   const router = useRouter();
+  const setUp = () =>
+    navigation.navigate(router.href({ overlay: "settings/tools" }));
 
   // Everything appears at once, so nothing moves as the lists arrive.
   if (!vm.user.loaded || !vm.models.loaded || !vm.tools.loaded)
@@ -93,10 +95,9 @@ export function HomePage() {
       <ToolPills
         tools={vm.tools.available}
         onToggle={(tool) =>
-          isReady(tool)
-            ? vm.tools.toggle(tool.server)
-            : navigation.navigate(router.href({ overlay: "settings/tools" }))
+          isReady(tool) ? vm.tools.toggle(tool.server) : setUp()
         }
+        onSetUp={setUp}
       />
     </main>
   );
