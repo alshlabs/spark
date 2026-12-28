@@ -1,0 +1,7 @@
+- iframe history
+- tool call limit for iframe
+- tool call limit for chat
+- Save partial reply to fix resumed chats
+- interactive choices tool
+- share chat
+- file upload for iframe
