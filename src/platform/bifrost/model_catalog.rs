@@ -144,6 +144,18 @@ impl ModelCatalog {
       .any(|(_, listed)| listed.name == model && listed.capabilities.contains(&capability))
   }
 
+  pub(super) fn models_with(
+    &self,
+    capability: Capability,
+  ) -> Vec<&str> {
+    self
+      .models
+      .iter()
+      .filter(|(_, model)| model.capabilities.contains(&capability))
+      .map(|(_, model)| model.name.as_str())
+      .collect()
+  }
+
   /// The position in `reported_names` of the name for this provider's model.
   pub(super) fn reported_as(
     &self,

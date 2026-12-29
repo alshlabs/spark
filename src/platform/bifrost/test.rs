@@ -278,6 +278,7 @@ async fn models_by_team() {
       "{model}"
     );
   }
+  assert_eq!(keys.models_with(Capability::Image), ["top"]);
   assert_eq!(models[0].settings.temperature, Some(0.5));
   assert_eq!(models[0].settings.top_p, None);
   assert_eq!(models[1].settings.temperature, None);

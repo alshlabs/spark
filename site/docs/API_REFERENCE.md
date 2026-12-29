@@ -484,17 +484,13 @@ Public. Response `200`: `{ "name": "Spark", "mcpServers": ["web_search"] }`, the
 
 Finds the caller's Bifrost key, or creates it.
 
-Response `200`: `{ "email": "jane.doe@example.com", "key_created": false }`.
+Response `200`: `{ "email": "jane.doe@example.com", "key_created": false, "imageModels": ["deepseek-flash"] }`. `imageModels` lists the names of all models in `model_config` with the capability `image`, in menu order, whatever the caller's level; `[]` if there are none.
 
 Errors are JSON, `{ "error": "..." }`: `401`, `403`, or `502` if the key can't be found, created or used.
 
 ### `POST /iframe/api/chat`
 
-Like [`POST /api/chat`](#post-apichat), with these differences:
-
-- `images` and `files` return `400`.
-- The body may be at most 1 MiB.
-- The stream has no `title` or `summary` events, and ends after `done`.
+Like [`POST /api/chat`](#post-apichat), with one difference: the stream has no `title` or `summary` events, and ends after `done`.
 
 ### Saved chats
 

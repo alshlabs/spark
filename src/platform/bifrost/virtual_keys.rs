@@ -185,6 +185,14 @@ impl VirtualKeys {
     self.catalog.has_capability(model, capability)
   }
 
+  /// The configured models that have `capability`, in menu order.
+  pub fn models_with(
+    &self,
+    capability: Capability,
+  ) -> Vec<&str> {
+    self.catalog.models_with(capability)
+  }
+
   fn cached(
     &self,
     email: &str,

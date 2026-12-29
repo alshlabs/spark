@@ -175,6 +175,7 @@ createSparkFrame({
 - Invalid entries (missing or duplicate `id`, invalid `modelID`, unknown properties) are skipped or reported as console warnings on your page.
 - The pickers are disabled while a reply is streaming.
 - `temperature` (0–2) and `top_p` (0–1) are sent with every request for that model. Leave them out to use the provider's defaults; values out of range are ignored with a warning. Not every model honours them.
+- People attach images and plain-text files with the **+** button or by pasting into the message box. Text files work with any model. Images need the entry's `modelID` to be in the chat server's `model_config` with the capability `image`; for any other model only text files can be attached. `createSparkFrame` has no option for attachments.
 
 ### Reasoning levels
 

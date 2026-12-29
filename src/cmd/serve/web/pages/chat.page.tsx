@@ -1,23 +1,29 @@
 import { h } from "preact";
 import { useEffect, useRef } from "preact/hooks";
+import { Attachments, pastedFiles } from "../libs/attachments.ts";
 import { rx, subscribe, useInject, useViewModel } from "../libs/rx.ts";
 import {
   BackendService,
   HttpError,
   type ChatEvent,
   type SavedChat,
+  type TextFile,
 } from "../services/backend.service.ts";
 import {
   EmbedService,
   type Model,
   type Settings,
 } from "../services/embed.service.ts";
+import { FileChip } from "../components/file-chip.tsx";
+import { Icon } from "../components/icon.tsx";
 import { Markdown } from "../components/markdown.tsx";
 import { ToolItem, type ToolStep } from "../components/tool-item.tsx";
 
 type TextStep = { type: "text"; text: string };
 type Reply = { items: Array<TextStep | ToolStep>; error: string | null };
-type Turn = { role: "user"; text: string } | { role: "assistant"; turn: Reply };
+type Turn =
+  | { role: "user"; text: string; images?: string[]; files?: TextFile[] }
+  | { role: "assistant"; turn: Reply };
 type History =
   | { state: "loading" }
   | { state: "ok"; chats: SavedChat[] }
@@ -47,6 +53,8 @@ export class ChatPageViewModel {
   @rx accessor me: Me = { state: "checking" };
   @rx accessor busy = false;
   @rx accessor draft = "";
+  @rx accessor attachments = new Attachments();
+  @rx accessor imageModels: string[] = [];
   @rx accessor turns: Turn[] = [];
   @rx accessor historyOpen = false;
   @rx accessor history: History = { state: "loading" };
@@ -98,6 +106,25 @@ export class ChatPageViewModel {
     return this.me.state === "ok";
   }
 
+  get readsImages(): boolean {
+    const model = this.model;
+    return !!model && this.imageModels.includes(model.modelID);
+  }
+
+  get unreadable(): boolean {
+    return this.attachments.images.length > 0 && !this.readsImages;
+  }
+
+  get canSend(): boolean {
+    return (
+      this.ready &&
+      !this.busy &&
+      this.draft.trim() !== "" &&
+      this.attachments.reading === 0 &&
+      !this.unreadable
+    );
+  }
+
   get ready(): boolean {
     return this.signedIn && this.model !== undefined;
   }
@@ -139,7 +166,8 @@ export class ChatPageViewModel {
     // An answer that another call's 401 overtook says nothing about now.
     const signOuts = this.#signOuts;
     try {
-      const { email, key_created } = await this.#backend.identity();
+      const { email, key_created, imageModels } =
+        await this.#backend.identity();
       if (signOuts !== this.#signOuts) return;
       // Nothing new: the host has heard it, and `created` stays on show.
       if (this.me.state === "ok" && email === this.#email) return;
@@ -156,6 +184,7 @@ export class ChatPageViewModel {
         await this.openChat(saved);
         if (signOuts !== this.#signOuts) return;
       } else this.#saveChat();
+      this.imageModels = imageModels;
       this.me = { state: "ok", email, created: !!key_created };
       this.#embed.notifyHost("signedIn", { email });
     } catch (err) {
@@ -188,6 +217,7 @@ export class ChatPageViewModel {
   #forgetUser() {
     this.newChat();
     this.draft = "";
+    this.attachments = new Attachments();
     this.history = { state: "loading" };
   }
 
@@ -311,12 +341,13 @@ export class ChatPageViewModel {
   async send() {
     const message = this.draft.trim();
     const model = this.model;
-    if (!message || this.busy || !this.signedIn || !model) return;
+    if (!this.canSend || !model) return;
     this.draft = "";
+    const attached = this.attachments.take();
     const turn: Reply = { items: [], error: null };
     this.turns = [
       ...this.turns,
-      { role: "user", text: message },
+      { role: "user", text: message, ...attached },
       { role: "assistant", turn },
     ];
     this.#saveChat();
@@ -417,6 +448,8 @@ export class ChatPageViewModel {
           reasoningLevel: level,
           temperature: model.temperature,
           top_p: model.top_p,
+          images: attached.images.length ? attached.images : undefined,
+          files: attached.files.length ? attached.files : undefined,
           mcpServers: this.settings.mcpServers.length
             ? this.settings.mcpServers
             : undefined,
@@ -442,6 +475,8 @@ export class ChatPageViewModel {
         if (session === this.conversation) {
           this.turns = this.turns.slice(0, -2);
           this.draft = [message, this.draft].filter(Boolean).join("\n\n");
+          this.attachments.images = attached.images;
+          this.attachments.files = attached.files;
         }
       } else {
         turn.error = isAbort(err) ? "Stopped." : errorMessage(err);
@@ -497,7 +532,12 @@ export function ChatPage() {
   const backend = useInject(BackendService);
   const vm = useViewModel(ChatPageViewModel, [embed, backend]);
   const scroller = useRef<HTMLElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const { me, busy, draft, turns, settings, model, level, ready } = vm;
+  const { attachments } = vm;
+  const attachError = vm.unreadable
+    ? "This model can't read images. Remove them or choose another model."
+    : attachments.error;
 
   const stickToEnd = () => {
     const el = scroller.current;
@@ -664,7 +704,15 @@ export function ChatPage() {
         {vm.signedIn &&
           turns.map((t, i) =>
             t.role === "user" ? (
-              <div className="user-msg">{t.text}</div>
+              <div className="user-msg">
+                {t.images?.map((image, n) => (
+                  <img src={image} alt={`Attached image ${n + 1}`} />
+                ))}
+                {t.files?.map((file) => (
+                  <FileChip name={file.name} />
+                ))}
+                <div>{t.text}</div>
+              </div>
             ) : (
               <ReplyTimeline
                 turn={t.turn}
@@ -676,6 +724,32 @@ export function ChatPage() {
 
       <footer className="composer-wrap">
         <div className={"composer" + (ready ? "" : " disabled")}>
+          {attachments.images.length + attachments.files.length > 0 && (
+            <div className="composer-attachments">
+              {attachments.images.map((image, i) => (
+                <div className="composer-image">
+                  <img src={image} alt={`Attached image ${i + 1}`} />
+                  <button
+                    aria-label={`Remove image ${i + 1}`}
+                    onClick={() => attachments.removeImage(i)}
+                  >
+                    <Icon name="close" size={10} />
+                  </button>
+                </div>
+              ))}
+              {attachments.files.map((file, i) => (
+                <FileChip
+                  name={file.name}
+                  onRemove={() => attachments.removeFile(i)}
+                />
+              ))}
+            </div>
+          )}
+          {attachError && (
+            <p className="composer-error" role="alert">
+              {attachError}
+            </p>
+          )}
           <textarea
             ref={(el) => {
               vm.input = el;
@@ -686,12 +760,35 @@ export function ChatPage() {
             disabled={!ready}
             onInput={(e) => (vm.draft = e.currentTarget.value)}
             onKeyDown={(e) => vm.onKey(e)}
+            onPaste={(e) => {
+              if (busy) return;
+              const files = pastedFiles(e, vm.readsImages);
+              if (files.length === 0) return;
+              e.preventDefault();
+              void attachments.add(files);
+            }}
           ></textarea>
           <div className="composer-row">
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                void attachments.add([...(e.currentTarget.files ?? [])]);
+                e.currentTarget.value = ""; // so the same file can be picked again
+              }}
+            />
             <button
               className="icon attach"
-              title="Attach files"
+              aria-label="Attach files"
+              title={
+                vm.readsImages
+                  ? "Attach images or text files"
+                  : "Attach text files"
+              }
               disabled={!ready || busy}
+              onClick={() => picker.current?.click()}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -772,7 +869,7 @@ export function ChatPage() {
               <button
                 className="send"
                 title="Send (Enter)"
-                disabled={!ready || !draft.trim()}
+                disabled={!vm.canSend}
                 onClick={() => void vm.send()}
               >
                 ↑

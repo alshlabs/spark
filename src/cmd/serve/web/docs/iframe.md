@@ -68,7 +68,7 @@ No session needed. `Cache-Control: no-store`. `200` `{"name": "Spark", "mcpServe
 
 Finds (or creates) the user's key. `Cache-Control: no-store`.
 
-- `200` `{"email": "jane.doe@example.com", "key_created": false}`; `key_created` is `true` only on the request that created the key.
+- `200` `{"email": "jane.doe@example.com", "key_created": false, "imageModels": ["deepseek-flash"]}`; `key_created` is `true` only on the request that created the key. `imageModels` is the name of every model in [`model_config`](#models) with the capability `image`, in menu order, whatever the caller's level; `[]` if there are none. The frame uses it to decide whether the selected model accepts images.
 - Errors, JSON `{"error": "<message safe to show>"}`:
 
 | Status | When                               | Example                                                                                                                                                                         |
@@ -79,7 +79,7 @@ Finds (or creates) the user's key. `Cache-Control: no-store`.
 
 ### `POST /iframe/api/chat`
 
-Body (JSON, ≤ 1 MiB):
+Body (JSON, ≤ 16 MiB):
 
 ```json
 {
@@ -117,7 +117,7 @@ Body (JSON, ≤ 1 MiB):
 | `mcpServers`     | no       | MCP servers whose tools the model gets: ≤ 16, `[A-Za-z0-9_]{1,64}`, unique (else `400 bad request: …`). Names that aren't in the config file, or whose `allowed_users` leaves the caller out, are ignored. Omitted or empty: no MCP tools |
 | `keepTurns`      | no       | To retry a message: the number of turns to keep before it, ≥ 0. Later ones are replaced when the new reply completes; if it fails, the history is unchanged                                                                               |
 
-`images` and `files` are only for [`/api/chat`](api.md#chats): here they are refused with `400`.
+`images` and `files` work as at [`/api/chat`](api.md#chats), which holds the rules.
 
 Unset optional fields are not sent to the model.
 
@@ -199,7 +199,7 @@ One of the caller's chats: `{"id", "title", "turns"}`, where `turns` is
 ]
 ```
 
-One assistant turn holds everything between two user messages. `args` is the JSON arguments string, `result` is `null` if the history has none, `client` is true for a host page's tool, whose name never has a `-`. `404 not found` if the id is invalid, missing, expired, another user's or under another history key; `500 unable to read the chat`.
+A user turn has `images` and `files` as at [`/api/conversations/<id>`](api.md#chats), left out if there are none. One assistant turn holds everything between two user messages. `args` is the JSON arguments string, `result` is `null` if the history has none, `client` is true for a host page's tool, whose name never has a `-`. `404 not found` if the id is invalid, missing, expired, another user's or under another history key; `500 unable to read the chat`.
 
 ### `DELETE /iframe/api/conversations/<id>`
 
@@ -306,8 +306,8 @@ model_reporting_mappings: # the names in GET /api/usage
 
 - `model_config` isn't used for usage, nor `model_reporting_mappings` for chatting. See [`GET /api/models`](api.md#get-apimodels) and [`GET /api/usage`](api.md#get-apiusagesinceunix-timeunithourdayweektimezoneiana-name).
 - When a routing rule gets a new target, add that provider model to the mappings and keep the old one for past usage. Until then its usage is `"Other"`.
-- `capabilities` decides whether people can attach images in the chat at `/`, and must match what every provider model behind the routing rule accepts. `image` is the only one; any other stops the startup.
-- Host pages choose their own models (`availableModels`); `model_config` doesn't limit them.
+- `capabilities` decides whether people can attach images in the chat at `/` and in embedded chats, and must match what every provider model behind the routing rule accepts. `image` is the only one; any other stops the startup.
+- Host pages choose their own models (`availableModels`); `model_config` doesn't limit them, but only models listed there with `image` take images.
 
 ## Chat names
 

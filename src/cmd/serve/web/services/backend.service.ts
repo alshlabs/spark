@@ -13,9 +13,8 @@ export type ChatRequest = {
   mcpServers?: string[];
   /** To retry a message: how many completed turns to keep before it. */
   keepTurns?: number;
-  /** As base64 data URLs, for models with the capability `image`. Only at `/api`. */
+  /** As base64 data URLs, for models with the capability `image`. */
   images?: string[];
-  /** Only at `/api`. */
   files?: TextFile[];
   tools?: Array<{
     name: string;
@@ -49,7 +48,12 @@ export type LiveEvent =
   | ({ type: "chat" } & SavedChat)
   | { type: "deleted"; id: string };
 
-export type Identity = { email: string; key_created: boolean };
+export type Identity = {
+  email: string;
+  key_created: boolean;
+  /** Names (`Model.modelID`) of the models that read images. */
+  imageModels: string[];
+};
 export type Model = {
   name: string;
   /** The name to show. */
@@ -106,9 +110,8 @@ export type SavedTurn =
   | {
       role: "user";
       text: string;
-      /** As data URLs. Only at `/api`. */
+      /** As data URLs. */
       images?: string[];
-      /** Only at `/api`. */
       files?: TextFile[];
     }
   | {

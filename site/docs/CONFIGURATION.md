@@ -188,7 +188,7 @@ The repository has a commented [config.example.yml](https://github.com/alshlabs/
 
 ### `model_config`
 
-The models offered in the chat at `/`. Embedding pages choose their own models and ignore this list.
+The models offered in the chat at `/`. Embedding pages choose their own models; for those, only `capabilities` matters here.
 
 | Field | Required | Description |
 | --- | --- | --- |
@@ -197,7 +197,7 @@ The models offered in the chat at `/`. Embedding pages choose their own models a
 | `access` | yes | The [levels](#4-bifrost) that see the model. Keep it in step with Bifrost's own rules. |
 | `sort` | no | Position in the menu, lowest first. Models without one come last, by alias. |
 | `reasoning_levels` | no | Levels to offer, lowest first. Sent as `reasoning_effort`. |
-| `capabilities` | no | `[image]` lets people attach images. Every provider model behind the name must accept them. |
+| `capabilities` | no | `[image]` lets people attach images, at `/` and in embedded chats. Every provider model behind the name must accept them. |
 | `settings` | no | `temperature` and `top_p` to send with each message. |
 
 ### `model_reporting_mappings`

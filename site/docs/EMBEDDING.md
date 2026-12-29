@@ -137,6 +137,8 @@ Several entries may share a `modelID` with different system prompts, to act as d
 
 Spark adds its own instructions after `systemPrompt`, which let the model draw charts and [Mermaid](https://mermaid.js.org) diagrams in replies.
 
+People attach images and plain-text files with the **+** button or by pasting into the message box. Text files work with any model. Images need the entry's `modelID` to be in the chat server's [`model_config`](./CONFIGURATION.md#7-models) with the capability `image`; for any other model only text files can be attached. `createSparkFrame` has no option for attachments.
+
 ---
 
 ## 6. Tools in your page

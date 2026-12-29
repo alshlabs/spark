@@ -4,4 +4,3 @@
 - Save partial reply to fix resumed chats
 - interactive choices tool
 - share chat
-- file upload for iframe

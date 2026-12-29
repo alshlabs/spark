@@ -91,17 +91,17 @@ Like the iframe's endpoints, but with a history of their own: chats made here an
 
 `mcpServers` may name any `server` from [`GET /api/tools`](#get-apitools); any other is ignored. A saved chat also has `mcpServers`: the list its first saved turn was sent with (`[]` for chats saved before it was recorded), or the one set since with `PATCH`. Later turns don't change it. It also has `updatedAt` and `pinned`, and so does each chat in the list, which has the pinned chats first, newest first, then the others.
 
-`POST /api/chat` also takes `images`: at most 6 base64 `data:` URLs of JPEG, PNG, WebP or GIF images, shown to the model after `message`, which is still required. Its body may be 16 MiB. `400` if the model doesn't have the capability `image` in [`model_config`](iframe.md#models).
+Both `POST /api/chat` and [`POST /iframe/api/chat`](iframe.md#post-iframeapichat) take `images`: at most 6 base64 `data:` URLs of JPEG, PNG, WebP or GIF images, shown to the model after `message`, which is still required. Either body may be 16 MiB. `400` if the model doesn't have the capability `image` in [`model_config`](iframe.md#models).
 
 - Images are saved in the chat's history, and a user turn in `GET /api/conversations/<id>` has them as `images`, left out if there are none.
 - Every model call gets the newest 6 images of the chat (Sail's limit for DeepSeek); a note replaces older ones. A model without the capability gets a note instead of each image, so a chat can go on with one.
-- The page sends an image as it is if it is one of those types, at most 1 MiB and at most 2048 pixels on its longer side. Otherwise it is shrunk to that size and sent as a JPEG.
+- In both chats, the page sends an image as it is if it is one of those types, at most 1 MiB and at most 2048 pixels on its longer side. Otherwise it is shrunk to that size and sent as a JPEG.
 
-It also takes `files`, for any model: at most 5 plain-text files as `{"name": "notes.txt", "text": "…"}`, `name` 1 to 255 bytes without control characters, the texts at most 200,000 bytes together, else `400`.
+Both also take `files`, for any model: at most 5 plain-text files as `{"name": "notes.txt", "text": "…"}`, `name` 1 to 255 bytes without control characters, the texts at most 200,000 bytes together, else `400`.
 
 - The model gets each as a text part after `message`: `<file name="notes.txt">`, the text and `</file>`, on lines of their own. Every later model call of the chat gets them again.
 - They are saved in the chat's history, and a user turn in `GET /api/conversations/<id>` has them as `files`, left out if there are none.
-- The page reads UTF-8, UTF-16 (little-endian, with a byte order mark) and Windows-1252, whatever the file's extension, and refuses binary files such as PDF and Word. It cuts what doesn't fit, adds `[truncated]` and tells the user.
+- In both chats, the page reads UTF-8, UTF-16 (little-endian, with a byte order mark) and Windows-1252, whatever the file's extension, and refuses binary files such as PDF and Word. It cuts what doesn't fit, adds `[truncated]` and tells the user.
 
 The naming model and the search use neither images nor files.
 

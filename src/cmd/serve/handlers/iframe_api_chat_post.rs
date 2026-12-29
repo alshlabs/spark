@@ -15,13 +15,14 @@ use super::session_user;
 use super::text;
 use super::unix_now;
 use super::user_variables;
+use crate::platform::bifrost::Capability;
 use crate::platform::chat;
 use crate::platform::chat::ChatRequest;
 use crate::platform::chat::Message;
 use crate::platform::chat::TurnEvent;
 use crate::repository;
 
-const MAX_BODY: u64 = 1 << 20;
+const MAX_BODY: u64 = 16 << 20;
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
 const STREAM_BUFFER: usize = 64 << 10;
 
@@ -51,13 +52,7 @@ pub async fn iframe_api_chat_post(
       );
     }
   };
-  if !request.files.is_empty() {
-    return text(
-      res,
-      uhttp::StatusCode::BAD_REQUEST,
-      "bad request: files are not supported here",
-    );
-  }
+  request.reads_images = ctx.keys.has_capability(&request.model, Capability::Image);
   if let Err(err) = request.validate() {
     return text(
       res,
