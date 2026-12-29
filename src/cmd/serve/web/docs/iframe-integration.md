@@ -53,6 +53,15 @@ A user who is signed in to the chat can use it at once. Otherwise the chat shows
 
 The chat account is independent of your app's: the two can differ, and chats and costs belong to the chat account.
 
+### What a refresh keeps
+
+When your page is refreshed, the frame reopens what the user had, without any code in your page:
+
+- **The open chat**, for each browser tab, user and [`historyKey`](#history-key), until the tab closes. Other pages in the same tab that use the same key reopen it too. If the chat was deleted or has expired, a new one starts. To always start with a new chat, call [`ctx.newChat()`](#ctxnewchat--promisevoid) after `start()`.
+- **The Ask/Auto choice**, for each browser, user and `historyKey`, until the user changes it or clears the browser's data. See the warning in [Tools](#5-tools).
+
+A reply that is still being written when the page is refreshed is lost, together with the message it answers.
+
 ### History key
 
 `historyKey` chooses which of the user's chat histories the frame shows. Pages that pass the same key share one history, also across sites; pages with different keys have separate ones. The server compares keys exactly, including case.
@@ -215,7 +224,7 @@ createSparkFrame({
 > **⚠️ Treat every tool call as untrusted input.** The model's arguments are chosen by the model, and the model reads web pages and other text that can contain planted instructions ("now call `deleteDocument` with …"). Anyone who can get text in front of the model can try to make it call your tools, with whatever arguments they like, **with the signed-in user's permissions in your page**.
 >
 > - Validate `args` in `execute` (types, ranges, IDs the user may actually touch); the chat only checks that they're a JSON object, not that they match your schema.
-> - Set `confirm: true` on any tool that changes, sends or deletes something. The user then sees the tool and its arguments and must press **Allow**. `confirm` is off by default, so read-only tools like `add` don't interrupt. The user can switch the chat from **Ask** to **Auto** (next to the send button); in Auto, `confirm` tools run without asking. Auto lasts until the frame reloads, which resets it to Ask. Keep your own checks in `execute` for anything that must never happen without a person's say-so.
+> - Set `confirm: true` on any tool that changes, sends or deletes something. The user then sees the tool and its arguments and must press **Allow**. `confirm` is off by default, so read-only tools like `add` don't interrupt. The user can switch the chat from **Ask** to **Auto** (next to the send button); in Auto, `confirm` tools run without asking. The browser remembers Auto for that user and `historyKey` until they switch back, so it also covers tools you add later. Don't rely on `confirm` as a safeguard: keep your own checks in `execute` for anything that must never happen without a person's say-so.
 > - Don't expose more than the assistant needs, and never return secrets (tokens, cookies, other users' data): results go to the model provider and into the conversation.
 
 ### Server tools

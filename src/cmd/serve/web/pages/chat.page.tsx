@@ -67,6 +67,8 @@ export class ChatPageViewModel {
   #email = "";
   #checking = false;
   #signOuts = 0;
+  /** Counts chats opened or started, to drop a late answer for an older one. */
+  #opens = 0;
   #unsubscribe: Array<() => void> = [];
   readonly #embed: EmbedService;
   readonly #backend: BackendService;
@@ -77,6 +79,10 @@ export class ChatPageViewModel {
     this.settings = embed.settings;
     this.modelId = embed.settings.defaultModel;
     this.chosenLevel = embed.settings.defaultReasoningLevel;
+    // Not in onInit, which can run after a host's newChat() that follows start().
+    this.#unsubscribe.push(
+      embed.onHostCommand("newChat", () => this.newChat()),
+    );
   }
 
   get model(): Model | undefined {
@@ -107,7 +113,6 @@ export class ChatPageViewModel {
       }),
       embed.onHostCommand("setModel", (id) => (this.modelId = id)),
       embed.onHostCommand("setReasoningLevel", (l) => (this.chosenLevel = l)),
-      embed.onHostCommand("newChat", () => this.newChat()),
     );
     // The user can sign in or out, or as someone else, in another tab: look
     // again when they come back.
@@ -138,8 +143,19 @@ export class ChatPageViewModel {
       if (signOuts !== this.#signOuts) return;
       // Nothing new: the host has heard it, and `created` stays on show.
       if (this.me.state === "ok" && email === this.#email) return;
-      if (this.#email && this.#email !== email) this.#forgetUser();
+      const first = !this.#email;
+      if (!first && this.#email !== email) this.#forgetUser();
       this.#email = email;
+      this.approval =
+        localStorage.getItem(this.#storageKey("approval")) === "auto"
+          ? "auto"
+          : "ask";
+      const saved = sessionStorage.getItem(this.#storageKey("chat"));
+      if (first && saved && this.#opens === 0) {
+        // Before `me` is set, so that nothing can be sent until it has loaded.
+        await this.openChat(saved);
+        if (signOuts !== this.#signOuts) return;
+      } else this.#saveChat();
       this.me = { state: "ok", email, created: !!key_created };
       this.#embed.notifyHost("signedIn", { email });
     } catch (err) {
@@ -173,7 +189,19 @@ export class ChatPageViewModel {
     this.newChat();
     this.draft = "";
     this.history = { state: "loading" };
-    this.approval = "ask";
+  }
+
+  // Neither a history key nor an email contains a space.
+  #storageKey(name: "chat" | "approval"): string {
+    return `spark-${name} ${this.#backend.historyKey} ${this.#email}`;
+  }
+
+  /** Remembers the open chat, so that it is still open after a page refresh. */
+  #saveChat() {
+    if (!this.#email) return;
+    const key = this.#storageKey("chat");
+    if (this.turns.length) sessionStorage.setItem(key, this.conversation);
+    else sessionStorage.removeItem(key);
   }
 
   #refresh() {
@@ -181,10 +209,12 @@ export class ChatPageViewModel {
   }
 
   newChat() {
+    this.#opens++;
     this.#abort?.abort();
     this.historyOpen = false;
     this.turns = [];
     this.conversation = crypto.randomUUID();
+    this.#saveChat();
     this.input?.focus();
   }
 
@@ -208,11 +238,12 @@ export class ChatPageViewModel {
   }
 
   async openChat(id: string) {
+    const open = ++this.#opens;
     this.#abort?.abort();
     const email = this.#email;
     try {
       const chat = await this.#backend.conversation(id);
-      if (email !== this.#email) return;
+      if (email !== this.#email || open !== this.#opens) return;
       this.turns = chat.turns.map((t) =>
         t.role === "user"
           ? t
@@ -229,6 +260,7 @@ export class ChatPageViewModel {
             },
       );
       this.conversation = id;
+      this.#saveChat();
       this.historyOpen = false;
       this.stick = true;
       this.input?.focus();
@@ -256,6 +288,7 @@ export class ChatPageViewModel {
       this.#abort?.abort();
       this.turns = [];
       this.conversation = crypto.randomUUID();
+      this.#saveChat();
     }
   }
 
@@ -265,6 +298,7 @@ export class ChatPageViewModel {
 
   toggleApproval() {
     this.approval = this.approval === "ask" ? "auto" : "ask";
+    localStorage.setItem(this.#storageKey("approval"), this.approval);
   }
 
   onKey(e: KeyboardEvent) {
@@ -285,6 +319,7 @@ export class ChatPageViewModel {
       { role: "user", text: message },
       { role: "assistant", turn },
     ];
+    this.#saveChat();
     this.stick = true;
     this.busy = true;
     const ctrl = new AbortController();
@@ -704,6 +739,7 @@ export function ChatPage() {
                   ? "Ask before running tools (click for Auto)"
                   : "Run tools without asking (click for Ask)"
               }
+              disabled={!vm.signedIn}
               onClick={() => vm.toggleApproval()}
             >
               <svg
