@@ -106,6 +106,17 @@ export type SavedChat = {
   /** Only at `/api`. */
   pinned?: boolean;
 };
+/** A chat's share link and how many of its turns it shows. Only at `/api`. */
+export type Share = {
+  shareId: string;
+  turns: number;
+  total: number;
+};
+/** A shared chat's title and turns, as `GET /api/shared/<shareId>` returns them. Only at `/api`. */
+export type SharedChat = {
+  title: string;
+  turns: SavedTurn[];
+};
 export type SavedTurn =
   | {
       role: "user";
@@ -299,6 +310,46 @@ export class BackendService {
     await this.#request(this.#conversationPath(id), { method: "DELETE" });
   }
 
+  /** The chat's share link, or `null` if it isn't shared. Only at `/api`. */
+  async conversationShare(id: string): Promise<Share | null> {
+    return (await this.#request(this.#conversationPath(id) + "/share")).json();
+  }
+
+  /** Shares every saved turn; keeps the link if the chat is already shared. Only at `/api`. */
+  async shareConversation(id: string): Promise<Share> {
+    return (
+      await this.#request(this.#conversationPath(id) + "/share", {
+        method: "PUT",
+      })
+    ).json();
+  }
+
+  /** Stops sharing the chat, also if it wasn't shared. Only at `/api`. */
+  async unshareConversation(id: string): Promise<void> {
+    await this.#request(this.#conversationPath(id) + "/share", {
+      method: "DELETE",
+    });
+  }
+
+  /** A shared chat's title and turns. Only at `/api`. */
+  async sharedChat(shareId: string): Promise<SharedChat> {
+    return (await this.#request(this.#sharedPath(shareId))).json();
+  }
+
+  /** Copies a shared chat's turns into the user's chat `id`. Only at `/api`. */
+  async forkSharedChat(
+    shareId: string,
+    id: string,
+    turns: number,
+    mcpServers: string[],
+  ): Promise<void> {
+    await this.#request(this.#sharedPath(shareId) + "/fork", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, turns, mcpServers }),
+    });
+  }
+
   /** Hands a client tool's result to the turn waiting for it. */
   async sendToolResult(
     conversation: string,
@@ -375,5 +426,9 @@ export class BackendService {
 
   #conversationPath(id: string): string {
     return `${this.#base}/conversations/${encodeURIComponent(id)}`;
+  }
+
+  #sharedPath(shareId: string): string {
+    return `${this.#base}/shared/${encodeURIComponent(shareId)}`;
   }
 }

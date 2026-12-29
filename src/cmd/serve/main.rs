@@ -195,6 +195,23 @@ pub async fn main(args: &ServeCommand) -> anyhow::Result<()> {
     "/api/conversations/:id",
     handlers::api_conversations_id_delete,
   );
+  app.get(
+    "/api/conversations/:id/share",
+    handlers::api_conversations_id_share_get,
+  );
+  app.put(
+    "/api/conversations/:id/share",
+    handlers::api_conversations_id_share_put,
+  );
+  app.delete(
+    "/api/conversations/:id/share",
+    handlers::api_conversations_id_share_delete,
+  );
+  app.get("/api/shared/:shareId", handlers::api_shared_share_id_get);
+  app.post(
+    "/api/shared/:shareId/fork",
+    handlers::api_shared_share_id_fork_post,
+  );
   app.post("/api/search", handlers::api_search_post);
   app.get("/iframe", handlers::iframe_get);
   app.get("/iframe/", handlers::iframe_files_get);

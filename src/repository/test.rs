@@ -5,11 +5,14 @@ use sqlx::AnyConnection;
 use sqlx::Connection;
 
 use super::UserVariable;
+use super::copy_step_summaries;
 use super::delete_conversation;
 use super::delete_conversations_before;
 use super::delete_user_variable;
 use super::get_conversation;
 use super::get_conversation_summary;
+use super::get_share;
+use super::get_shared_conversation;
 use super::get_user_name;
 use super::last_mcp_servers;
 use super::list_conversations;
@@ -25,6 +28,8 @@ use super::save_user_name;
 use super::save_user_variable;
 use super::search_conversations;
 use super::set_mcp_servers;
+use super::share_conversation;
+use super::unshare_conversation;
 
 const A: &str = "a@example.com";
 const B: &str = "b@example.com";
@@ -591,4 +596,221 @@ async fn user_names() {
     Some("Zoë O'Neil")
   );
   assert_eq!(get_user_name(&mut conn, B).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn sharing_keeps_the_first_id_and_changes_turns() {
+  let mut conn = db().await;
+  save_conversation(&mut conn, A, WIKI, "c1", "t", "m", "[1]", "[]", 100)
+    .await
+    .unwrap();
+  assert_eq!(
+    share_conversation(&mut conn, A, WIKI, "c1", "s1", 1)
+      .await
+      .unwrap()
+      .as_deref(),
+    Some("s1")
+  );
+  assert_eq!(
+    share_conversation(&mut conn, A, WIKI, "c1", "s2", 2)
+      .await
+      .unwrap()
+      .as_deref(),
+    Some("s1")
+  );
+  let share = get_share(&mut conn, A, WIKI, "c1").await.unwrap().unwrap();
+  assert_eq!(share.share_id, "s1");
+  assert_eq!(share.shared_turns, 2);
+  save_conversation(&mut conn, A, WIKI, "c1", "t", "m", "[1,2]", "[]", 200)
+    .await
+    .unwrap();
+  let share = get_share(&mut conn, A, WIKI, "c1").await.unwrap().unwrap();
+  assert_eq!(share.share_id, "s1");
+  assert_eq!(share.shared_turns, 2);
+  let shared = get_shared_conversation(&mut conn, "s1", 0)
+    .await
+    .unwrap()
+    .unwrap();
+  assert_eq!(shared.owner, A);
+  assert_eq!(shared.history_key, WIKI);
+  assert_eq!(shared.id, "c1");
+  assert_eq!(shared.title, "t");
+  assert_eq!(shared.model, "m");
+  assert_eq!(shared.messages, "[1,2]");
+  assert_eq!(shared.shared_turns, 2);
+}
+
+#[tokio::test]
+async fn unsharing_ends_the_link() {
+  let mut conn = db().await;
+  save_conversation(&mut conn, A, WIKI, "c1", "t", "m", "[]", "[]", 100)
+    .await
+    .unwrap();
+  assert_eq!(
+    share_conversation(&mut conn, A, WIKI, "c1", "s1", 1)
+      .await
+      .unwrap()
+      .as_deref(),
+    Some("s1")
+  );
+  unshare_conversation(&mut conn, A, WIKI, "c1")
+    .await
+    .unwrap();
+  assert_eq!(get_share(&mut conn, A, WIKI, "c1").await.unwrap(), None);
+  assert!(
+    get_shared_conversation(&mut conn, "s1", 0)
+      .await
+      .unwrap()
+      .is_none()
+  );
+  assert_eq!(
+    share_conversation(&mut conn, A, WIKI, "c1", "s2", 1)
+      .await
+      .unwrap()
+      .as_deref(),
+    Some("s2")
+  );
+  assert!(
+    get_shared_conversation(&mut conn, "s1", 0)
+      .await
+      .unwrap()
+      .is_none()
+  );
+  assert!(
+    get_shared_conversation(&mut conn, "s2", 0)
+      .await
+      .unwrap()
+      .is_some()
+  );
+}
+
+#[tokio::test]
+async fn only_the_owner_can_share() {
+  let mut conn = db().await;
+  assert_eq!(
+    share_conversation(&mut conn, A, WIKI, "c1", "s1", 1)
+      .await
+      .unwrap(),
+    None
+  );
+  save_conversation(&mut conn, A, WIKI, "c1", "t", "m", "[]", "[]", 100)
+    .await
+    .unwrap();
+  assert_eq!(
+    share_conversation(&mut conn, B, WIKI, "c1", "s1", 1)
+      .await
+      .unwrap(),
+    None
+  );
+  assert_eq!(
+    share_conversation(&mut conn, A, "", "c1", "s1", 1)
+      .await
+      .unwrap(),
+    None
+  );
+  share_conversation(&mut conn, A, WIKI, "c1", "s1", 1)
+    .await
+    .unwrap();
+  assert_eq!(get_share(&mut conn, B, WIKI, "c1").await.unwrap(), None);
+  unshare_conversation(&mut conn, B, WIKI, "c1")
+    .await
+    .unwrap();
+  assert!(
+    get_shared_conversation(&mut conn, "s1", 0)
+      .await
+      .unwrap()
+      .is_some()
+  );
+}
+
+#[tokio::test]
+async fn shared_chats_expire_and_delete_like_any_other() {
+  let mut conn = db().await;
+  for (id, share, now) in [("old", "s-old", 100), ("new", "s-new", 200)] {
+    save_conversation(&mut conn, A, WIKI, id, "t", "m", "[]", "[]", now)
+      .await
+      .unwrap();
+    share_conversation(&mut conn, A, WIKI, id, share, 1)
+      .await
+      .unwrap();
+  }
+  pin_conversation(&mut conn, A, WIKI, "old", true, 100)
+    .await
+    .unwrap();
+  for (since, old, new) in [(150, true, true), (250, true, false)] {
+    assert_eq!(
+      get_shared_conversation(&mut conn, "s-old", since)
+        .await
+        .unwrap()
+        .is_some(),
+      old,
+      "{since}"
+    );
+    assert_eq!(
+      get_shared_conversation(&mut conn, "s-new", since)
+        .await
+        .unwrap()
+        .is_some(),
+      new,
+      "{since}"
+    );
+  }
+  delete_conversations_before(&mut conn, 250).await.unwrap();
+  assert!(
+    get_shared_conversation(&mut conn, "s-new", 0)
+      .await
+      .unwrap()
+      .is_none()
+  );
+  assert!(
+    get_shared_conversation(&mut conn, "s-old", 0)
+      .await
+      .unwrap()
+      .is_some()
+  );
+  delete_conversation(&mut conn, A, WIKI, "old")
+    .await
+    .unwrap();
+  assert!(
+    get_shared_conversation(&mut conn, "s-old", 0)
+      .await
+      .unwrap()
+      .is_none()
+  );
+}
+
+#[tokio::test]
+async fn copied_step_summaries_outlive_the_original() {
+  let mut conn = db().await;
+  for (owner, id) in [(A, "original"), (B, "copy")] {
+    save_conversation(&mut conn, owner, WIKI, id, "t", "m", "[]", "[]", 100)
+      .await
+      .unwrap();
+  }
+  for (steps, summary) in [("s1", "one"), ("s2", "two")] {
+    save_step_summary(&mut conn, A, WIKI, "original", steps, summary)
+      .await
+      .unwrap();
+  }
+  copy_step_summaries(&mut conn, (A, WIKI, "original"), (B, WIKI, "copy"))
+    .await
+    .unwrap();
+  save_step_summary(&mut conn, A, WIKI, "original", "s1", "changed")
+    .await
+    .unwrap();
+  delete_conversation(&mut conn, A, WIKI, "original")
+    .await
+    .unwrap();
+  let copy = list_step_summaries(&mut conn, B, WIKI, "copy")
+    .await
+    .unwrap();
+  assert_eq!(copy.len(), 2);
+  assert_eq!(copy["s1"], "one");
+  assert_eq!(copy["s2"], "two");
+  assert!(
+    list_step_summaries(&mut conn, A, WIKI, "original")
+      .await
+      .unwrap()
+      .is_empty()
+  );
 }

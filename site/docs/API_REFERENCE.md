@@ -59,7 +59,7 @@ SPARK=http://127.0.0.1:8080
 curl -s -H 'X-Forwarded-Email: you@example.com' $SPARK/api/me
 ```
 
-There are no roles. Every caller can use every endpoint, and only ever sees their own data.
+There are no roles. Every caller can use every endpoint, and only ever sees their own data, except for a chat another user shared, through its link.
 
 ---
 
@@ -71,6 +71,7 @@ There are no roles. Every caller can use every endpoint, and only ever sees thei
 | `GET /api/config` | no | [Public endpoints](#public-endpoints) |
 | `POST /api/chat` | yes | [Send a message](#send-a-message) |
 | `GET /api/conversations`, `GET /api/conversations/:id`, `PATCH /api/conversations/:id`, `DELETE /api/conversations/:id` | yes | [Chats](#chats) |
+| `GET /api/conversations/:id/share`, `PUT /api/conversations/:id/share`, `DELETE /api/conversations/:id/share`, `GET /api/shared/:shareId`, `POST /api/shared/:shareId/fork` | yes | [Sharing a chat](#sharing-a-chat) |
 | `POST /api/search` | yes | [Chats](#chats) |
 | `GET /api/events` | yes | [Live changes](#live-changes) |
 | `GET /api/models` | yes | [Models](#models) |
@@ -321,6 +322,49 @@ Errors: `400` for an invalid field or none at all, `404` for a chat that isn't s
 ### `DELETE /api/conversations/:id`
 
 Response: `204`, also if there was no such chat.
+
+### Sharing a chat
+
+A share shows the first turns of a saved chat to any signed-in user who has the link. The link includes the attachments, tool arguments and tool results of the shared turns. Later turns stay private until the next `PUT`. Without one, a rename, a retry of the last shared reply, and turns rewritten by a lower `keepTurns` still show. The link uses a server-made share id (a v4 UUID) and stops at `DELETE /api/conversations/:id/share`, when the chat is deleted, or when it expires; sharing again makes a new link. Forks stay after the link stops.
+
+#### `GET /api/conversations/:id/share`
+
+Response `200`: `{ "shareId": "...", "turns": 4, "total": 10 }`, or JSON `null` if the chat isn't shared. `turns` is how many turns are shared (at most `total`, the turns the chat has).
+
+Errors: `404` if the id is invalid or there is no such chat.
+
+#### `PUT /api/conversations/:id/share`
+
+Takes no body. Shares every saved turn, keeping the existing `shareId` if the chat is already shared.
+
+Response `200`: as `GET /api/conversations/:id/share`.
+
+Errors: `404` if the chat isn't saved yet, or the id is invalid.
+
+```bash
+curl -s -X PUT -H 'X-Forwarded-Email: you@example.com' \
+  $SPARK/api/conversations/test-1/share
+```
+
+#### `DELETE /api/conversations/:id/share`
+
+Response: `204`, also if the chat wasn't shared or doesn't exist. Errors: `404` if the id is invalid.
+
+#### `GET /api/shared/:shareId`
+
+Response `200`: `{ "title": "Rust release notes", "turns": [...] }`, with `turns` as in [`GET /api/conversations/:id`](#get-apiconversationsid), limited to the shared turns and including their step summaries. It doesn't include the owner's email or chat id.
+
+Errors: `404` if the link was stopped, or its chat was deleted or expired.
+
+#### `POST /api/shared/:shareId/fork`
+
+Copies the shared turns into the caller's own saved chat. The body may be at most 4096 bytes.
+
+Request: `{ "id": "<new chat id>", "turns": 4, "mcpServers": ["web_search"] }`. `turns` is how many turns the caller saw; the fork takes at most that many and at most the shared turns. The fork gets the shared title and model, the caller's `mcpServers`, and copies of the shared step summaries.
+
+Response `204`.
+
+Errors: `400` if the body is malformed, `turns` is `0`, `id` is invalid or `mcpServers` is invalid; `404` as for `GET /api/shared/:shareId`; `409 this chat already exists` if the caller already has a chat with `id`.
 
 ### `POST /api/search`
 

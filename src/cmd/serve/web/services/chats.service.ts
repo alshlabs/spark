@@ -373,6 +373,21 @@ export class ChatsService {
     return chat.id;
   }
 
+  /** Copies a shared chat into the user's chats with the selected tools. */
+  async fork(shareId: string, turns: number): Promise<Chat> {
+    const id = crypto.randomUUID();
+    await this.#backend.forkSharedChat(
+      shareId,
+      id,
+      turns,
+      this.#tools.selected(),
+    );
+    const chat = this.#create(id);
+    await chat.load();
+    if (chat.status === "failed") throw new Error(chat.error);
+    return chat;
+  }
+
   /** Sends a message to the selected model. */
   send(chat: Chat, message: string, attached: Attached) {
     void chat.send(message, attached, this.#options(chat));

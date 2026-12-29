@@ -1,0 +1,85 @@
+.share-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 15px;
+
+  p {
+    width: 100%;
+    margin: 0 0 7px;
+    overflow-wrap: anywhere;
+  }
+
+  .share-form-error {
+    color: var(--danger);
+  }
+
+  .share-form-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+
+    input {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+
+      &:focus {
+        outline: 0;
+      }
+    }
+
+    button {
+      display: flex;
+      flex: none;
+      padding: 5px;
+      border-radius: 8px;
+
+      &:hover {
+        background: var(--hover);
+      }
+    }
+  }
+
+  .share-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    width: 100%;
+
+    button {
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+
+      &:hover {
+        background: var(--hover);
+      }
+
+      &:disabled {
+        border-color: var(--border-strong);
+        color: var(--placeholder);
+        cursor: default;
+      }
+    }
+
+    .share-form-danger {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .share-form input {
+    font-size: 16px; // smaller makes iOS zoom in on focus
+  }
+}

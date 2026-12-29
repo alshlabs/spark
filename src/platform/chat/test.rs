@@ -14,6 +14,7 @@ use super::TurnConfig;
 use super::TurnEvent;
 use super::add_summaries;
 use super::conversation_title;
+use super::count_turns;
 use super::display_turns;
 use super::keep_turns;
 use super::mentions;
@@ -968,4 +969,37 @@ fn live_events_have_the_documented_shape() {
     serde_json::to_value(chat).unwrap(),
     serde_json::json!({"type": "chat", "id": "1", "title": "t", "updatedAt": 5, "pinned": true})
   );
+}
+
+#[tokio::test]
+async fn keep_turns_counts_user_turns_with_tools_and_files() {
+  let (url, _) = fake_model(&[MCP_REPLY, TEXT_REPLY]).await;
+  let mut req = file_request(&serde_json::json!([
+    { "name": "a.txt", "text": "hello" },
+  ]));
+  req.mcp_servers = vec!["web_search".to_owned()];
+  assert!(req.validate().is_ok());
+  let (mut history, _) = turn(url.clone(), &req, vec![req.user_message()]).await;
+  req.message = "two".to_owned();
+  history.push(req.user_message());
+  let (history, _) = turn(url, &req, history).await;
+
+  let user_turns = count_turns(&history);
+  assert_eq!(user_turns, 2);
+  let turns = serde_json::to_value(display_turns(&history)).unwrap();
+  assert_eq!(
+    turns
+      .as_array()
+      .unwrap()
+      .iter()
+      .filter(|turn| turn["role"] == "user")
+      .count(),
+    user_turns
+  );
+  let mut kept = history.clone();
+  keep_turns(&mut kept, user_turns);
+  assert_eq!(kept, history);
+  keep_turns(&mut kept, user_turns - 1);
+  assert_eq!(kept, history[..history.len() - 2]);
+  assert_eq!(count_turns(&kept), 1);
 }

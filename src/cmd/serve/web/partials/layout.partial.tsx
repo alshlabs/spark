@@ -61,6 +61,11 @@ export function Layout({
           if (id === currentId)
             navigation.navigate("/", { history: "replace" });
         }}
+        onShare={(id) =>
+          navigation.navigate(
+            router.href({ overlay: `share/${encodeURIComponent(id)}` }),
+          )
+        }
         currentId={currentId}
         allChats={allChats}
         userName={user.firstName}

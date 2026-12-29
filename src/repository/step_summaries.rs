@@ -83,3 +83,28 @@ pub async fn save_step_summary(
   .map_err(RepositoryError::SaveStepSummary)?;
   Ok(())
 }
+
+/// Copies every summary of the conversation `from` to the conversation `to`, each
+/// `(owner, history_key, conversation id)`. Does nothing if `from` does not exist.
+pub async fn copy_step_summaries(
+  conn: &mut AnyConnection,
+  from: (&str, &str, &str),
+  to: (&str, &str, &str),
+) -> Result<(), RepositoryError> {
+  sqlx::query(
+    "INSERT INTO step_summaries (owner_email, host, conversation_id, steps_id, summary)
+     SELECT CAST($1 AS TEXT), CAST($2 AS TEXT), CAST($3 AS TEXT), steps_id, summary
+     FROM step_summaries
+     WHERE owner_email = $4 AND host = $5 AND conversation_id = $6",
+  )
+  .bind(to.0)
+  .bind(to.1)
+  .bind(to.2)
+  .bind(from.0)
+  .bind(from.1)
+  .bind(from.2)
+  .execute(&mut *conn)
+  .await
+  .map_err(RepositoryError::SaveStepSummary)?;
+  Ok(())
+}

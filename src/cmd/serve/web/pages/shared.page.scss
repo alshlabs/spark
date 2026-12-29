@@ -1,0 +1,35 @@
+.shared-note {
+  flex: none;
+  margin: 0 0 0 auto;
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Narrow screens: the note wraps to two lines in the 48px header, and the
+// title truncates first.
+@media (max-width: 768px) {
+  .conversation-header:has(.shared-note) {
+    height: 48px;
+    gap: 8px;
+
+    h1 {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+
+  .shared-note {
+    flex: 0 1 auto;
+    max-width: 65%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 15px;
+    overflow: hidden;
+    text-overflow: clip;
+    white-space: normal;
+  }
+}

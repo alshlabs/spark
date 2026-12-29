@@ -20,13 +20,14 @@ const ITEMS: MenuItem[] = [
   { label: "Delete", icon: "trash", key: "Backspace" },
 ];
 
-/** The "…" button and its menu, which is a bottom sheet on narrow screens. Share session only closes the menu for now. */
+/** The "…" button and its menu, which is a bottom sheet on narrow screens. */
 export function ChatMenu({
   title,
   pinned,
   onPin,
   onRename,
   onDelete,
+  onShare,
 }: {
   /** The chat's name. */
   title: string;
@@ -37,6 +38,7 @@ export function ChatMenu({
   onRename: (title: string) => Promise<void>;
   /** Rejects with the message to show if the chat can't be deleted. */
   onDelete: () => Promise<void>;
+  onShare: () => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -102,6 +104,7 @@ export function ChatMenu({
                   setPinError(err instanceof Error ? err.message : String(err)),
                 );
               if (label === "Rename") setRenaming(true);
+              if (label === "Share session") onShare();
               if (label === "Delete") setDeleting(true);
             }}
           >

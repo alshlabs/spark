@@ -2,4 +2,3 @@
 - tool call limit for chat
 - Save partial reply to fix resumed chats
 - interactive choices tool
-- share chat

@@ -29,6 +29,7 @@ export function Sidebar({
   onPin,
   onRename,
   onDelete,
+  onShare,
   currentId,
   allChats = false,
   userName,
@@ -51,6 +52,7 @@ export function Sidebar({
   onRename: (id: string, title: string) => Promise<void>;
   /** Rejects with the message to show if the chat can't be deleted. */
   onDelete: (id: string) => Promise<void>;
+  onShare: (id: string) => void;
   /** The open chat, if any. */
   currentId?: string;
   /** Whether the list of all chats is open. */
@@ -148,6 +150,7 @@ export function Sidebar({
               onPin={(pinned) => onPin(chat.id, pinned)}
               onRename={(title) => onRename(chat.id, title)}
               onDelete={() => onDelete(chat.id)}
+              onShare={() => onShare(chat.id)}
             />
           </div>
         ))}

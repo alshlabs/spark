@@ -63,6 +63,17 @@ pub fn conversation_title(message: &str) -> String {
   }
 }
 
+/// The number of turns in `messages`, each starting with a user's message.
+pub fn count_turns(messages: &[Message]) -> usize {
+  let mut turns: usize = 0;
+  for message in messages {
+    if starts_turn(message) {
+      turns = turns.saturating_add(1);
+    }
+  }
+  turns
+}
+
 /// Cuts `messages` to its first `turns` turns, each starting with a user's message.
 pub fn keep_turns(
   messages: &mut Vec<Message>,
@@ -70,10 +81,7 @@ pub fn keep_turns(
 ) {
   let mut seen: usize = 0;
   for (i, message) in messages.iter().enumerate() {
-    // Tool results are user messages too.
-    let starts_turn = matches!(message, Message::User { content }
-      if content.iter().any(|part| matches!(part, UserContent::Text(_))));
-    if !starts_turn {
+    if !starts_turn(message) {
       continue;
     }
     if seen == turns {
@@ -82,6 +90,12 @@ pub fn keep_turns(
     }
     seen = seen.saturating_add(1);
   }
+}
+
+fn starts_turn(message: &Message) -> bool {
+  // Tool results are user messages too.
+  matches!(message, Message::User { content }
+    if content.iter().any(|part| matches!(part, UserContent::Text(_))))
 }
 
 /// Whether the user or the assistant wrote `text`, which must be lowercase, in

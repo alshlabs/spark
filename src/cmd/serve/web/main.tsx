@@ -3,8 +3,10 @@ import { PreactRouter } from "./libs/rx.ts";
 import { ChatsPage } from "./pages/chats.page.tsx";
 import { ConversationPage } from "./pages/conversation.page.tsx";
 import { HomePage } from "./pages/home.page.tsx";
+import { SharedPage } from "./pages/shared.page.tsx";
 import { Layout } from "./partials/layout.partial.tsx";
 import { Search } from "./partials/search.partial.tsx";
+import { Share } from "./partials/share.partial.tsx";
 import { Settings } from "./partials/settings.partial.tsx";
 import { BackendService } from "./services/backend.service.ts";
 import { ChatsService } from "./services/chats.service.ts";
@@ -62,6 +64,15 @@ router.path("/chats/:id", ({ mount, params }) =>
   ),
 );
 
+// The key gives each shared chat its own draft and scroll position.
+router.path("/shared/:shareId", ({ mount, params }) =>
+  mount(
+    <Layout>
+      <SharedPage key={params.shareId} />
+    </Layout>,
+  ),
+);
+
 // Overlays open over any page: `/(settings/tools)`.
 const overlay = router.outlet("overlay", {
   root: document.getElementById("overlay"),
@@ -69,5 +80,6 @@ const overlay = router.outlet("overlay", {
 });
 overlay.path("/search", ({ mount }) => mount(Search));
 overlay.path("/settings/:tab?", ({ mount }) => mount(Settings));
+overlay.path("/share/:chatId", ({ mount }) => mount(Share));
 
 router.bootstrap();

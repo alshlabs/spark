@@ -4,12 +4,17 @@ mod api_conversations_get;
 mod api_conversations_id_delete;
 mod api_conversations_id_get;
 mod api_conversations_id_patch;
+mod api_conversations_id_share_delete;
+mod api_conversations_id_share_get;
+mod api_conversations_id_share_put;
 mod api_events_get;
 mod api_health_live_get;
 mod api_me_get;
 mod api_me_patch;
 mod api_models_get;
 mod api_search_post;
+mod api_shared_share_id_fork_post;
+mod api_shared_share_id_get;
 mod api_tools_get;
 mod api_usage_get;
 mod api_variables_name_delete;
@@ -35,12 +40,17 @@ pub use api_conversations_get::api_conversations_get;
 pub use api_conversations_id_delete::api_conversations_id_delete;
 pub use api_conversations_id_get::api_conversations_id_get;
 pub use api_conversations_id_patch::api_conversations_id_patch;
+pub use api_conversations_id_share_delete::api_conversations_id_share_delete;
+pub use api_conversations_id_share_get::api_conversations_id_share_get;
+pub use api_conversations_id_share_put::api_conversations_id_share_put;
 pub use api_events_get::api_events_get;
 pub use api_health_live_get::api_health_live_get;
 pub use api_me_get::api_me_get;
 pub use api_me_patch::api_me_patch;
 pub use api_models_get::api_models_get;
 pub use api_search_post::api_search_post;
+pub use api_shared_share_id_fork_post::api_shared_share_id_fork_post;
+pub use api_shared_share_id_get::api_shared_share_id_get;
 pub use api_tools_get::api_tools_get;
 pub use api_usage_get::api_usage_get;
 pub use api_variables_name_delete::api_variables_name_delete;
@@ -56,6 +66,7 @@ pub use iframe_debug_get::iframe_debug_get;
 pub use iframe_files_get::iframe_files_get;
 pub use iframe_get::iframe_get;
 use reqwest::header::HeaderMap;
+use sqlx::AnyConnection;
 use sqlx::AnyPool;
 use tokio::io::AsyncRead;
 use tokio::io::AsyncReadExt;
@@ -66,6 +77,7 @@ use crate::platform::chat::ChatRequest;
 use crate::platform::chat::Conversations;
 use crate::platform::chat::LiveChats;
 use crate::platform::chat::LiveEvent;
+use crate::platform::chat::Message;
 use crate::platform::chat::PendingToolCalls;
 use crate::platform::chat::Steps;
 use crate::platform::chat::TurnConfig;
@@ -395,4 +407,38 @@ pub async fn publish_chat(
   if let Err(err) = publish.await {
     eprintln!("chat {email} {id}: telling open tabs: {err:#}");
   }
+}
+
+/// A shared chat cut to its shared turns.
+pub struct SharedChat {
+  pub owner: String,
+  pub history_key: String,
+  pub id: String,
+  pub title: String,
+  pub model: String,
+  pub messages: Vec<Message>,
+}
+
+/// Reads the chat shared as `share_id`, cut to its shared turns; `None` if it
+/// is not shared or has expired.
+pub async fn load_shared(
+  conn: &mut AnyConnection,
+  share_id: &str,
+  since: i64,
+) -> anyhow::Result<Option<SharedChat>> {
+  let Some(shared) = repository::get_shared_conversation(conn, share_id, since).await? else {
+    return Ok(None);
+  };
+  let shared_turns = usize::try_from(shared.shared_turns)
+    .map_err(|err| anyhow::anyhow!("shared turns out of range: {err}"))?;
+  let mut messages: Vec<Message> = serde_json::from_str(&shared.messages)?;
+  chat::keep_turns(&mut messages, shared_turns);
+  Ok(Some(SharedChat {
+    owner: shared.owner,
+    history_key: shared.history_key,
+    id: shared.id,
+    title: shared.title,
+    model: shared.model,
+    messages,
+  }))
 }

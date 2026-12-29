@@ -19,6 +19,7 @@ pub use charts::with_chart_instructions;
 pub use conversations::Conversations;
 pub use error::ChatError;
 pub use history::conversation_title;
+pub use history::count_turns;
 pub use history::display_turns;
 pub use history::keep_turns;
 pub use history::mentions;
