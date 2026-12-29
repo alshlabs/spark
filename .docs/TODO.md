@@ -1,4 +1,3 @@
-- iframe history
 - tool call limit for iframe
 - tool call limit for chat
 - Save partial reply to fix resumed chats
