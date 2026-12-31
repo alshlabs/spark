@@ -37,6 +37,7 @@ curl -L https://github.com/alshlabs/spark/releases/latest/download/spark-linux-a
 - It needs access to `api.github.com` and `github.com`, and write permission on the executable and its directory.
 - A running server keeps the old version until you restart it.
 - Development builds (version `0.0.0-local`) are never replaced.
+- If a package manager installed `spark`, it changes nothing, prints the command to run instead and exits with `1`.
 - It exits with `0` on success, when already up to date, and when `--check` finds an update. Any failure exits with `1`.
 
 ---

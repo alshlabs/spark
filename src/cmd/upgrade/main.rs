@@ -1,5 +1,7 @@
 use std::env::consts::ARCH;
 use std::env::consts::OS;
+use std::io::ErrorKind;
+use std::path::Path;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -69,11 +71,37 @@ fn upgrade(check: bool) -> anyhow::Result<()> {
     return Ok(());
   }
 
+  // Homebrew and Scoop run it through links, and the marker is next to the real file.
+  let exe = std::env::current_exe()
+    .and_then(|exe| exe.canonicalize())
+    .context("unable to find the running executable")?;
+  if let Some(command) = managed_by(&exe)? {
+    anyhow::bail!("spark was installed by a package manager; to upgrade it, run: {command}");
+  }
+
   match update.update()? {
     VersionStatus::Updated(version) => println!("Upgraded {CURRENT_VERSION} -> {version}"),
     _ => println!("Already on the latest version ({CURRENT_VERSION})"),
   }
   Ok(())
+}
+
+/// The command that upgrades this install, from the marker a package manager's package adds.
+fn managed_by(exe: &Path) -> anyhow::Result<Option<String>> {
+  let dir = exe.with_file_name("");
+  let marker = if cfg!(windows) {
+    dir.join("managed-by")
+  } else {
+    dir.join("../share").join("spark").join("managed-by")
+  };
+
+  match std::fs::read_to_string(&marker) {
+    Ok(command) => Ok(Some(command.trim().to_owned())),
+    Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+      Ok(None)
+    }
+    Err(error) => Err(error).with_context(|| format!("read {}", marker.display())),
+  }
 }
 
 fn progress() -> impl Fn(u64, Option<u64>) + Send + Sync + 'static {
@@ -86,5 +114,30 @@ fn progress() -> impl Fn(u64, Option<u64>) + Send + Sync + 'static {
     if reported.fetch_max(quarter, Ordering::Relaxed) < quarter {
       println!("Downloaded {}%", quarter.saturating_mul(25));
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn reads_the_upgrade_command_of_a_package_manager() {
+    let root = std::env::temp_dir().join(format!("spark-managed-by-{}", std::process::id()));
+    let (exe, marker) = if cfg!(windows) {
+      (root.join("spark.exe"), root.join("managed-by"))
+    } else {
+      (root.join("bin/spark"), root.join("share/spark/managed-by"))
+    };
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+
+    assert_eq!(managed_by(&exe).unwrap(), None);
+    std::fs::write(&marker, "brew upgrade spark\n").unwrap();
+    assert_eq!(
+      managed_by(&exe).unwrap().as_deref(),
+      Some("brew upgrade spark")
+    );
+    std::fs::remove_dir_all(&root).unwrap();
   }
 }
